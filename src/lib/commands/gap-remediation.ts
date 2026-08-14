@@ -34,9 +34,7 @@ import {
   loadCollectionBySlug,
 } from "@/lib/providers/collections";
 import { listCrawlSourcesForCollection } from "@/lib/sources/crawl-sources";
-import { listRerankModels, loadRerankModel } from "@/lib/providers/rerank-models";
-import { listCatalogEntries, SOURCE_CATALOG } from "@/lib/source-catalog";
-import { ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
+import { listCatalogEntries, loadCatalogEntry } from "@/lib/source-catalog/store";
 import { slugify } from "@/lib/text/slug";
 import {
   GapRemediationProposalSchema,
@@ -49,7 +47,6 @@ import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
 import { createCollectionCommand } from "./collections";
 import { installCatalogSourceCommand } from "./source-catalog";
 import { updateSourceCommand } from "./sources";
-import { updateMcpServerParametersCommand } from "./mcp-servers";
 import { actorFields } from "./audit";
 
 // ---------------------------------------------------------------------------
@@ -95,9 +92,6 @@ const SYSTEM_PROMPT = [
   "- tune_crawl: adjust an existing crawl source (by sourceId, must be one listed for the gap's space).",
   "  Raise depth or widen crawlScope when content is too shallow; shorten refreshIntervalMinutes when",
   "  content is stale. Only use sourceIds listed for the gap's space.",
-  "- tune_retrieval: enable a reranker (by rerankModelId from the provided list) for the gap space's",
-  "  search. Best for low_score gaps where the content exists but ranks weakly. Only suggest this when",
-  "  a rerank model is available.",
   "- create_space: propose a NEW knowledge space (name, URL-safe slug, audienceDescription, example",
   "  questions) only when the theme is a domain that NO existing space serves.",
   "",
@@ -119,17 +113,16 @@ export async function suggestGapRemediationCommand(
   if (!cluster) return { ok: false, reason: "cluster_not_found" };
   if (!cluster.collectionId) return { ok: false, reason: "no_collection" };
 
-  const [spaces, rerankModels] = await Promise.all([
-    listCollectionsWithStats(),
-    listRerankModels(),
-  ]);
+  const spaces = await listCollectionsWithStats();
   const gapCollection = spaces.find((s) => s.id === cluster.collectionId);
   if (!gapCollection) return { ok: false, reason: "no_collection" };
 
   const sources = await listCrawlSourcesForCollection(gapCollection.slug);
   // Only feed/crawl presets are one-click installable; datasets/e-services need
   // params the model can't supply, so they stay out of the remediation surface.
-  const catalog = listCatalogEntries().filter((e) => e.kind === "feed" || e.kind === "crawl");
+  const catalog = (await listCatalogEntries()).filter(
+    (e) => e.kind === "feed" || e.kind === "crawl",
+  );
 
   const sourcesContext = sources.map((s) => ({
     sourceId: s.id,
@@ -151,7 +144,6 @@ export async function suggestGapRemediationCommand(
   const otherSpaces = spaces
     .filter((s) => s.id !== cluster.collectionId)
     .map((s) => ({ slug: s.slug, name: s.name, description: s.audienceDescription }));
-  const rerankContext = rerankModels.map((m) => ({ rerankModelId: m.id, modelName: m.modelName }));
 
   const { object, modelId } = await runHelperObject({
     helperModelId: helper.id,
@@ -167,7 +159,6 @@ export async function suggestGapRemediationCommand(
       "",
       `Source catalog presets (JSON):\n${JSON.stringify(catalogContext)}`,
       `Other knowledge spaces (JSON):\n${JSON.stringify(otherSpaces)}`,
-      `Available rerank models (JSON):\n${JSON.stringify(rerankContext)}`,
     ].join("\n"),
     attribution: { phase: "gap-remediation" },
     featureKey: "operator-assist",
@@ -180,7 +171,6 @@ export async function suggestGapRemediationCommand(
     spaceNameBySlug: new Map(spaces.map((s) => [s.slug, s.name])),
     sourceById: new Map(sources.map((s) => [s.id, { label: s.url }])),
     catalogById: new Map(catalog.map((e) => [e.id, { label: e.label }])),
-    rerankById: new Map(rerankModels.map((m) => [m.id, { modelName: m.modelName }])),
   });
 
   // De-duplicate proposed slugs for any create_space action (needs the DB).
@@ -206,7 +196,6 @@ type HydrateContext = {
   spaceNameBySlug: Map<string, string>;
   sourceById: Map<string, { label: string }>;
   catalogById: Map<string, { label: string }>;
-  rerankById: Map<string, { modelName: string }>;
 };
 
 const CRAWL_SCOPES = new Set(["depth_limited", "path_prefix"]);
@@ -277,24 +266,6 @@ export function hydrateRemediation(
           confidence: a.confidence,
         },
         label: src.label,
-        targetSpace: ctx.gapSpaceName,
-        reason: a.reason,
-        confidence: a.confidence,
-      });
-      continue;
-    }
-
-    if (a.kind === "tune_retrieval") {
-      const rr = a.rerankModelId ? ctx.rerankById.get(a.rerankModelId) : undefined;
-      if (!rr || !a.rerankModelId) continue;
-      out.push({
-        action: {
-          kind: "tune_retrieval",
-          rerankModelId: a.rerankModelId,
-          reason: a.reason,
-          confidence: a.confidence,
-        },
-        label: rr.modelName,
         targetSpace: ctx.gapSpaceName,
         reason: a.reason,
         confidence: a.confidence,
@@ -412,7 +383,7 @@ async function applyOne(
         runNow: true,
       }),
     );
-    const label = SOURCE_CATALOG.find((e) => e.id === action.entryId)?.label ?? action.entryId;
+    const label = (await loadCatalogEntry(action.entryId))?.label ?? action.entryId;
     const targetSpace = action.targetSlug
       ? ((await loadCollectionBySlug(action.targetSlug))?.name ?? action.targetSlug)
       : gapCollection.name;
@@ -429,23 +400,6 @@ async function applyOne(
     return {
       kind: action.kind,
       label: updated?.url ?? action.sourceId,
-      targetSpace: gapCollection.name,
-      appliedAt,
-    };
-  }
-
-  if (action.kind === "tune_retrieval") {
-    // Enable the reranker on the space's paired knowledge endpoint (the
-    // search_knowledge tool's `rerank_model_id` parameter). Idempotent re-set.
-    const server = await ensurePairedKnowledgeEndpoint(gapCollection);
-    await updateMcpServerParametersCommand(authz, server.slug, {
-      ...server.parameterValues,
-      rerank_model_id: action.rerankModelId,
-    });
-    const rerank = await loadRerankModel(action.rerankModelId);
-    return {
-      kind: action.kind,
-      label: rerank?.modelName ?? "rerank",
       targetSpace: gapCollection.name,
       appliedAt,
     };
@@ -468,7 +422,6 @@ async function applyOne(
 const ACTION_VERB: Record<RemediationAction["kind"], string> = {
   install_catalog_source: "Install source",
   tune_crawl: "Tune crawl",
-  tune_retrieval: "Enable rerank",
   create_space: "Create space",
 };
 

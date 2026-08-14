@@ -5,9 +5,9 @@
  *     grant + the id-jag grant profile — the field MCP clients use to detect
  *     enterprise-managed authorization.
  *   - /api/oauth/jwks serves the active signing key's public JWK.
- *   - The per-slug PRM doc switches `authorization_servers` to the embedded
- *     AS for enterprise_oauth rows while plain oauth rows keep the external
- *     IdP (backward compatibility).
+ *   - The runtime PRM doc (`/.well-known/oauth-protected-resource/mcp/
+ *     runtime/{channelRef}`) points enterprise_oauth channels at the
+ *     embedded AS with the channel's effective scopes.
  *   - Everything 404s when neither IDJAG_TRUSTED_ISSUER nor OAUTH_ISSUER is
  *     configured.
  */
@@ -16,14 +16,17 @@ import { sql } from "drizzle-orm";
 
 import { GET as asMetadata } from "@/app/api/oauth-authorization-server/route";
 import { GET as asJwks } from "@/app/api/oauth/jwks/route";
-import { GET as prmPerSlug } from "@/app/api/oauth-protected-resource/mcp/[slug]/route";
-import { GET as prmConsolidated } from "@/app/api/oauth-protected-resource/route";
+import { GET as prmRuntime } from "@/app/api/oauth-protected-resource/mcp/runtime/[channelRef]/route";
 import { _resetSigningKeyCache } from "@/lib/auth/as/keys";
 import { _resetDiscoveryCache } from "@/lib/auth/oauth/discovery";
 import { _resetConfigCache } from "@/lib/config";
 import { db } from "@/lib/db/client";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { createApiKey } from "@/lib/auth/api-keys";
+import { attachServiceChannel, createService } from "@/lib/services/store";
+import { runtimeEndpointFor } from "@/lib/runtime/urls";
+import { serviceChannel } from "@/lib/db/schema";
 import { closeQueueConnections } from "@/lib/queue/queues";
+import { eq } from "drizzle-orm";
 import "@/mcp-templates";
 
 const BASE_URL = "http://localhost:3001";
@@ -40,7 +43,7 @@ beforeEach(async () => {
   process.env.IDJAG_TRUSTED_ISSUER = IDP_ISSUER;
   delete process.env.OAUTH_ISSUER;
   _resetConfigCache();
-  await db.execute(sql`TRUNCATE mcp_server RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE service, service_channel, api_key RESTART IDENTITY CASCADE`);
 });
 
 afterEach(() => {
@@ -49,19 +52,15 @@ afterEach(() => {
   _resetConfigCache();
 });
 
-async function createServer(slug: string, mode: "oauth" | "enterprise_oauth") {
-  return createMcpServerFromTemplate({
-    slug,
-    name: `AS metadata ${slug}`,
-    templateId: "grounding",
-    parameterValues: {
-      organization_name: "Test",
-      language: "en",
-      timezone: "UTC",
-      extra_context: "",
-    },
-    auth: { mode, requiredScopes: ["mcp:basic"] },
+/** An SSO channel with an explicit scope override. */
+async function createSsoChannel(slug: string, requiredScopes: string[] | null) {
+  const grant = await createApiKey({ name: `AS metadata ${slug}`, surfaces: ["mcp"] });
+  const svc = await createService({ slug, name: `AS metadata ${slug}` });
+  const channel = await attachServiceChannel(svc.id, grant.id, slug, "managed_integration", {
+    credentialMode: "enterprise_oauth",
   });
+  await db.update(serviceChannel).set({ requiredScopes }).where(eq(serviceChannel.id, channel.id));
+  return channel;
 }
 
 describe("authorization server metadata", () => {
@@ -102,46 +101,39 @@ describe("authorization server metadata", () => {
   });
 });
 
-describe("PRM authorization_servers switch", () => {
-  it("enterprise_oauth rows point at the embedded AS; oauth rows keep the external IdP", async () => {
-    process.env.OAUTH_ISSUER = IDP_ISSUER;
-    _resetConfigCache();
-    const enterprise = await createServer("prm-enterprise", "enterprise_oauth");
-    const external = await createServer("prm-external", "oauth");
-
-    const entRes = await prmPerSlug(new Request(`${BASE_URL}/x`), {
-      params: Promise.resolve({ slug: enterprise.slug }),
+describe("runtime PRM (enterprise_oauth channels)", () => {
+  it("points the channel at the embedded AS with its effective scopes", async () => {
+    const channel = await createSsoChannel("prm-sso", ["mcp:basic"]);
+    const res = await prmRuntime(new Request(`${BASE_URL}/x`), {
+      params: Promise.resolve({ channelRef: channel.channelRef }),
     });
-    expect(entRes.status).toBe(200);
-    const entBody = (await entRes.json()) as Record<string, unknown>;
-    expect(entBody.authorization_servers).toEqual([BASE_URL]);
-    expect(entBody.resource).toBe(`${BASE_URL}/mcp/${enterprise.slug}`);
-    expect(entBody.scopes_supported).toEqual(["mcp:basic"]);
-
-    const extRes = await prmPerSlug(new Request(`${BASE_URL}/x`), {
-      params: Promise.resolve({ slug: external.slug }),
-    });
-    expect(extRes.status).toBe(200);
-    const extBody = (await extRes.json()) as Record<string, unknown>;
-    expect(extBody.authorization_servers).toEqual([IDP_ISSUER]);
-  });
-
-  it("consolidated PRM unions the issuers actually in use", async () => {
-    process.env.OAUTH_ISSUER = IDP_ISSUER;
-    _resetConfigCache();
-    await createServer("prm-union-enterprise", "enterprise_oauth");
-    await createServer("prm-union-external", "oauth");
-
-    const res = await prmConsolidated();
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { authorization_servers: string[] };
-    expect(new Set(body.authorization_servers)).toEqual(new Set([IDP_ISSUER, BASE_URL]));
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.authorization_servers).toEqual([BASE_URL]);
+    expect(body.resource).toBe(runtimeEndpointFor(channel.channelRef));
+    expect(body.scopes_supported).toEqual(["mcp:basic"]);
   });
 
-  it("per-slug PRM works for enterprise rows without OAUTH_ISSUER", async () => {
-    const enterprise = await createServer("prm-idjag-only", "enterprise_oauth");
-    const res = await prmPerSlug(new Request(`${BASE_URL}/x`), {
-      params: Promise.resolve({ slug: enterprise.slug }),
+  it("404s for api_key channels and unknown refs — no oracle for SSO surfaces", async () => {
+    const grant = await createApiKey({ name: "prm-static", surfaces: ["mcp"] });
+    const svc = await createService({ slug: "prm-static", name: "PRM static" });
+    const staticChannel = await attachServiceChannel(svc.id, grant.id, "k", "direct_mcp", {});
+
+    const staticRes = await prmRuntime(new Request(`${BASE_URL}/x`), {
+      params: Promise.resolve({ channelRef: staticChannel.channelRef }),
+    });
+    expect(staticRes.status).toBe(404);
+
+    const ghost = await prmRuntime(new Request(`${BASE_URL}/x`), {
+      params: Promise.resolve({ channelRef: "no-such-ref" }),
+    });
+    expect(ghost.status).toBe(404);
+  });
+
+  it("works with IDJAG_TRUSTED_ISSUER alone (no OAUTH_ISSUER)", async () => {
+    const channel = await createSsoChannel("prm-idjag-only", null);
+    const res = await prmRuntime(new Request(`${BASE_URL}/x`), {
+      params: Promise.resolve({ channelRef: channel.channelRef }),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;

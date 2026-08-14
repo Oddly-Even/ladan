@@ -47,7 +47,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_collection, service_channel, api_key, mcp_server, collection, embedding_model, provider_credential, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_collection, service_channel, api_key, collection, embedding_model, provider_credential, audit_log RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -80,7 +80,8 @@ async function seedCollections(): Promise<{ colA: string; colB: string }> {
   return { colA: a.id, colB: b.id };
 }
 
-async function seedGrant(name: string, collectionIds: string[]): Promise<string> {
+/** `collectionIds: null` mints an UNRESTRICTED grant; an array is the exact ceiling. */
+async function seedGrant(name: string, collectionIds: string[] | null): Promise<string> {
   const created = await createApiKey({ name, collectionIds, capabilities: ["knowledge"] });
   return created.id;
 }
@@ -155,27 +156,28 @@ describe("service CRUD", () => {
 });
 
 describe("service draft auto-provision", () => {
-  it("auto-creates a dedicated content-default space named after the service", async () => {
+  it("creates NO knowledge space — a corpus is one input path among several", async () => {
     await seedCollections(); // first model becomes the deployment default
     const detail = await createServiceDraftCommand(ctx("admin"), {
       name: "Kolada-assistenten",
       purpose: "Svarar på analytikers frågor om Kolada-nyckeltal.",
     });
-    expect(detail.collections).toHaveLength(1);
-    expect(detail.collections[0]?.name).toBe("Kolada-assistenten");
-    expect(detail.collections[0]?.contentDefault).toBe(true);
+    // Auto-provisioning pre-decided the question the Inputs step exists to ask,
+    // and left an empty unused space behind on every file-analysis service.
+    expect(detail.collections).toHaveLength(0);
+    expect(detail.setupState?.step).toBe("inputs");
     expect(await auditRows("admin.service.create")).toHaveLength(1);
-    expect(await auditRows("admin.collection.create")).toHaveLength(1);
+    // The two seeded spaces are untouched: no new collection was created.
+    expect(await auditRows("admin.collection.create")).toHaveLength(0);
   });
 
-  it("still lands the draft when no default embedding model exists", async () => {
+  it("lands the draft with no default embedding model configured", async () => {
     const detail = await createServiceDraftCommand(ctx("admin"), {
       name: "Modellös tjänst",
       purpose: "Skapad innan någon modell konfigurerats.",
     });
     expect(detail.collections).toHaveLength(0);
     expect(await auditRows("admin.service.create")).toHaveLength(1);
-    // withAudit records the failed collection attempt, but no collection lands.
     expect(await db.select().from(collection)).toHaveLength(0);
   });
 });
@@ -315,7 +317,7 @@ describe("channel attachments", () => {
 
   it("always rejects unrestricted grants", async () => {
     const { colA } = await seedCollections();
-    const grantId = await seedGrant("Obegränsad", []);
+    const grantId = await seedGrant("Obegränsad", null);
     await createServiceCommand(ctx("admin"), CREATE_INPUT);
     await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colA });
 
@@ -435,7 +437,7 @@ describe("adopt candidate", () => {
   });
 
   it("refuses an unrestricted candidate and creates nothing", async () => {
-    const grantId = await seedGrant("Obegränsad", []);
+    const grantId = await seedGrant("Obegränsad", null);
 
     await expect(
       adoptServiceCandidateCommand(ctx("admin"), {

@@ -14,8 +14,6 @@
  * The relevance judge is injected (deterministic) so no real completion
  * model is called; the embedder is the deterministic test embedder.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -27,8 +25,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { runDeepRetrieve, type DeepRetrieveJudge } from "@/lib/llm/graphs/deep-retrieve";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled `knowledge` template.
@@ -48,7 +45,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -116,61 +113,53 @@ async function setupCollection(slug: string, bodyHtml: string) {
   };
 }
 
-async function connectedClient(mcpServerId: string, judge: DeepRetrieveJudge) {
-  const server = await createMcpServerInstance({
-    mcpServerId,
-    ctx: {
-      mcpServerId,
-      mcpServerSlug: "test",
-      publicBaseUrl: "http://localhost:3001",
-      caller: null,
-    },
+async function connectedClient(collectionIds: string[], judge: DeepRetrieveJudge) {
+  // The runtime surface over the ceiling — the judge runs on the deployment
+  // default completion model (the fixture's first registered model), with the
+  // graph itself injected via toolDeps like on the wire.
+  return connectRuntimeSurface({
+    collectionIds,
+    capabilities: ["knowledge", "deep_retrieve"],
     toolDeps: {
       searchDeps: { embedQuery: deterministicQueryEmbed },
       deepRetrieveGraphDeps: { judge },
     },
   });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  const client = new Client({ name: "test-client", version: "1.0.0" });
-  await client.connect(clientTransport);
-  return { client };
 }
 
-async function knowledgeServerWithDeepRetrieve(slug: string, bodyHtml: string) {
+async function knowledgeSurfaceWithDeepRetrieve(slug: string, bodyHtml: string) {
   const { collection, providerCredentialId, sourceDomain } = await setupCollection(slug, bodyHtml);
-  const judgeModel = await createCompletionModel({
+  // First completion model on the deployment ⇒ the default the runtime
+  // surface's synthesis ladder runs on.
+  await createCompletionModel({
     name: `${slug}-judge`,
     providerCredentialId,
     modelName: "gpt-4o-mini",
   });
-  const server = await createMcpServerFromTemplate({
-    slug: `${slug}-mcp`,
-    name: `Deep retrieve ${slug}`,
-    templateId: "knowledge",
-    parameterValues: {
-      collections: [collection.slug],
-      enable_deep_retrieve: true,
-      judge_model_id: judgeModel.id,
-    },
-  });
-  return { collection, server, sourceDomain };
+  return { collection, sourceDomain };
 }
 
 describe("deep_retrieve tool kind", () => {
   it("knowledge template exposes deep_retrieve alongside search_knowledge and returns ranked chunks", async () => {
     const text = "Stadshuset har öppet måndag till fredag 08-17. Stängt på helger.";
-    const { server, sourceDomain } = await knowledgeServerWithDeepRetrieve(
+    const { collection, sourceDomain } = await knowledgeSurfaceWithDeepRetrieve(
       "deep-basic",
       `<p>${text}</p>`,
     );
-    const { client } = await connectedClient(server.id, passthroughJudge);
+    const { client } = await connectedClient([collection.id], passthroughJudge);
 
     const tools = await client.listTools();
     const names = tools.tools.map((t) => t.name).sort();
+    // The runtime surface emits the whole `knowledge` bundle plus the granted
+    // `deep_retrieve` and the always-on primitives — no per-tool toggles.
     expect(names).toEqual([
       "ask_user",
+      "browse_documents",
       "deep_retrieve",
+      "expand_context",
+      "get_chat_grounding",
+      "get_document",
+      "list_recent_changes",
       "search_knowledge",
       "what_i_can_help_with",
     ]);
@@ -210,11 +199,11 @@ describe("deep_retrieve tool kind", () => {
   });
 
   it("emits progress notifications while the loop runs", async () => {
-    const { server } = await knowledgeServerWithDeepRetrieve(
+    const { collection } = await knowledgeSurfaceWithDeepRetrieve(
       "deep-progress",
       "<p>Återvinning och sophämtning sköts av kommunen.</p>",
     );
-    const { client } = await connectedClient(server.id, passthroughJudge);
+    const { client } = await connectedClient([collection.id], passthroughJudge);
 
     const messages: string[] = [];
     await client.callTool(

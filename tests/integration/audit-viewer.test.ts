@@ -118,7 +118,8 @@ describe("langfuseTraceUrl", () => {
 
 describe("auditTargetHref / auditActorHref", () => {
   it("links slug-routed targets via the resolved slug", () => {
-    expect(auditTargetHref("mcp_server", "any-id", "my-server")).toBe("/mcp-servers/my-server");
+    // The configured-endpoint generation is deleted — rows stay readable, unlinked.
+    expect(auditTargetHref("mcp_server", "any-id", "my-server")).toBeNull();
     expect(auditTargetHref("collection", "any-id", "kb")).toBe("/collections/kb");
     // No resolved slug → no link (we won't guess the route param).
     expect(auditTargetHref("mcp_server", "any-id", null)).toBeNull();
@@ -127,7 +128,7 @@ describe("auditTargetHref / auditActorHref", () => {
     expect(auditTargetHref("crawl_source", "cs-1", null)).toBe("/crawls/cs-1");
     expect(auditTargetHref("data_source", "ds-1", null)).toBe("/sources/ds-1");
     expect(auditTargetHref("user", "u-1", null)).toBe("/users/u-1");
-    expect(auditTargetHref("api_key", "k-1", null)).toBe("/api-keys/k-1");
+    expect(auditTargetHref("api_key", "k-1", null)).toBe("/services/matrix");
   });
   it("links provider models to the providers list", () => {
     expect(auditTargetHref("embedding_model", "m-1", null)).toBe("/providers");
@@ -141,7 +142,7 @@ describe("auditTargetHref / auditActorHref", () => {
   });
   it("links the actor to its own resource page where one exists", () => {
     expect(auditActorHref("operator", "u-1")).toBe("/users/u-1");
-    expect(auditActorHref("api-key", "k-1")).toBe("/api-keys/k-1");
+    expect(auditActorHref("api-key", "k-1")).toBe("/services/matrix");
     expect(auditActorHref("anonymous", "srv-1")).toBeNull();
     expect(auditActorHref("operator", null)).toBeNull();
   });

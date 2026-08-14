@@ -45,7 +45,7 @@ export default async function PushSourceDetailPage({ params }: { params: Params 
     .map((tg) => ({ key: tg.key, label: tg.label }));
 
   // Wizard inputs for "Create API key" from the push source page — mirrors the
-  // /api-keys + Collection MCP-tab flow: the collection picker offers every
+  // key-minting flow: the collection picker offers every
   // collection (this source's collection pre-checked).
   const wizardCollections = allCollections.map((col) => ({
     id: col.id,

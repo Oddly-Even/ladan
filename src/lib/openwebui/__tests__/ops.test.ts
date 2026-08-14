@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OpenWebUiClient } from "@/lib/openwebui/client";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
-import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows } from "@/lib/recipes/store";
 import { allApiKeyServerToolKinds } from "@/lib/mcp/effective-tools";
 import { OPENWEBUI_OPS_BY_NAME } from "@/lib/openwebui/ops";
 
@@ -11,7 +11,7 @@ vi.mock("@/lib/openwebui/defaults", async (orig) => ({
   ...(await orig<typeof import("@/lib/openwebui/defaults")>()),
   resolveOrgContext: vi.fn(),
 }));
-vi.mock("@/lib/recipes/store", () => ({ loadRecipeOverrides: vi.fn() }));
+vi.mock("@/lib/recipes/store", () => ({ loadRecipeRows: vi.fn() }));
 vi.mock("@/lib/mcp/effective-tools", () => ({ allApiKeyServerToolKinds: vi.fn() }));
 
 function stubClient(): OpenWebUiClient {
@@ -186,7 +186,7 @@ describe("OpenWebUI prompt ops", () => {
 
   it("provision_knowledge_prompts installs the tool-gated recipe set, updating existing by command", async () => {
     vi.mocked(resolveOrgContext).mockResolvedValueOnce({ organizationName: "Org", language: "en" });
-    vi.mocked(loadRecipeOverrides).mockResolvedValueOnce(null);
+    vi.mocked(loadRecipeRows).mockResolvedValueOnce([]);
     // Only overview + search_knowledge are exposed → overview/research/answer/factcheck.
     vi.mocked(allApiKeyServerToolKinds).mockResolvedValueOnce(
       new Set(["overview", "search_knowledge"]),
@@ -215,7 +215,7 @@ describe("OpenWebUI prompt ops", () => {
 
   it("remove_knowledge_prompts deletes the recipe commands found in the list (ungated)", async () => {
     vi.mocked(resolveOrgContext).mockResolvedValueOnce({ organizationName: "Org", language: "en" });
-    vi.mocked(loadRecipeOverrides).mockResolvedValueOnce(null);
+    vi.mocked(loadRecipeRows).mockResolvedValueOnce([]);
     const client = stubClient();
     (client.listPrompts as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
       { id: "uuid-overview", command: "/overview", content: "x" },

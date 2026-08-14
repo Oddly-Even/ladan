@@ -67,6 +67,39 @@ appears inside the sidebar for collections and crawl sources. The bulk "Tag"
 action on each list opens the same sidebar (with vocabulary + in-use suggestion
 chips) and applies the chosen tag to every selected row.
 
+## Document tags and the search filter
+
+Beyond collections and sources, individual documents carry content tags in a
+dedicated junction (`source_document_tag` — a real FK with cascade, not the
+polymorphic `resource_tag`, because documents number in the hundreds of
+thousands). Three write paths, all restricted to approved vocabulary keys
+(unapproved keys are silently dropped, never an error):
+
+- **Push payloads.** The push API's document body accepts `tags: [...]` —
+  replaced wholesale on every push that includes the field, applied even when
+  the content itself is unchanged (tags live outside the content hash, so
+  retagging never re-embeds). Dropped keys are echoed back as `ignoredTags`.
+- **Curated frontmatter.** OKF `tags:` labels are normalized to vocabulary keys
+  and materialized as document tags; the verbatim labels stay in `metadata` for
+  export round-trip.
+- **Operator command.** `set_document_tags` (management MCP + web action)
+  replaces a document's operator tags; pipeline tags stay untouched, so a
+  re-sync and an operator edit never clobber each other.
+
+Tags are a retrieval axis: `filters.tags` on `search_knowledge` /
+`deep_retrieve` / `research` / `browse_documents` matches a document when it
+**or its owning source** carries a requested key — so source-level tagging
+(the existing Add-tags sidebar) makes content filterable before any
+per-document tag exists. A grant's knowledge axis can pin a tag slice
+(avgränsning) that callers only narrow within; see
+[rag-retrieval-modes.md](rag-retrieval-modes.md) and
+[access-model.md](access-model.md). The vocabulary table on `/tags` shows each
+key's document reach (the Dokument column) so an operator can see what a slice
+would cover before scoping a grant by it.
+
+Source: `src/lib/document-tags.ts`, `src/lib/data-sources/documents.ts`,
+`src/lib/commands/tags.ts`.
+
 ## The /tags surface
 
 The Tags page is where the vocabulary is curated:

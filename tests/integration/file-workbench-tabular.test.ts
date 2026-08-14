@@ -24,14 +24,15 @@ import { chunk, uploadedFile } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
-import { mintApiKeyForServer } from "../helpers/api-key";
 import { createMcpServerInstance } from "@/lib/mcp/server";
+import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
+import { runtimeToolResolver } from "@/lib/runtime/surface";
+import { seedWorkbenchChannel } from "../helpers/seed-collection";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { materializeCsvFromS3, runQuery } from "@/lib/files/tabular/duckdb";
-import { POST as mcpRoutePost } from "@/app/mcp/[slug]/route";
+import { POST as mcpRoutePost } from "@/app/mcp/runtime/[channelRef]/route";
 // Side-effect: register the bundled file-workbench template.
 import "@/mcp-templates";
 
@@ -51,7 +52,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -72,19 +73,14 @@ async function setupServer(slug: string) {
     providerCredentialId: cred.id,
     modelName: "gpt-4o-mini",
   });
-  const baseServer = await createMcpServerFromTemplate({
-    slug,
-    name: `Workbench ${slug}`,
-    templateId: "file-workbench",
-    parameterValues: {
-      embedding_model_id: model.id,
-      completion_model_id: chatModelRow.id,
-      file_ttl_hours: 24,
-      max_files_per_session: 20,
-    },
-  });
-  const mcpBearerToken = await mintApiKeyForServer(baseServer.id, `fw-tabular ${slug}`);
-  const server = { ...baseServer, mcpBearerToken };
+  // Collection-less service channel: its id is the surface identity, its own
+  // grant is the wire bearer (the runtime tightening), its ref the wire URL.
+  const { surface, grant, channel } = await seedWorkbenchChannel(slug);
+  const server = {
+    ...surface,
+    mcpBearerToken: grant.cleartext,
+    channelRef: channel.channelRef,
+  };
   return { server, model, cred, chatModelRow };
 }
 
@@ -94,6 +90,7 @@ async function connectedClient(
   sessionId: string | undefined,
   toolDeps?: Parameters<typeof createMcpServerInstance>[0]["toolDeps"],
 ) {
+  const models = await resolveDeploymentRuntimeModels();
   const server = await createMcpServerInstance({
     mcpServerId,
     ctx: {
@@ -102,6 +99,13 @@ async function connectedClient(
       publicBaseUrl: "http://localhost:3001",
       caller: null,
     },
+    access: {
+      apiKeyId: "11111111-1111-1111-1111-111111111111",
+      identity: null,
+      keyCeiling: { collectionIds: [], capabilities: ["file_workbench"] },
+    },
+    resolveTools: runtimeToolResolver(models),
+    exposureSettings: { modes: ["flat"], pinned: [] },
     toolDeps,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -134,13 +138,13 @@ const CSV_FIXTURE = [
 ].join("\n");
 
 async function uploadCsv(
-  slug: string,
+  server: { id: string; slug: string },
   sessionId: string,
   filename = "people.csv",
   body = CSV_FIXTURE,
 ) {
   const file = new File([body], filename, { type: "text/csv" });
-  const upload = await performMcpUpload(slug, sessionId, file);
+  const upload = await performMcpUpload(server, sessionId, file);
   // The tabular ingest path doesn't touch the embedder; no need to inject one.
   await processFileIngest(uuidOf(upload.file_id));
   return upload;
@@ -172,10 +176,14 @@ async function makeTwoSheetXlsx(): Promise<Buffer> {
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-async function uploadXlsx(slug: string, sessionId: string, filename = "report.xlsx") {
+async function uploadXlsx(
+  server: { id: string; slug: string },
+  sessionId: string,
+  filename = "report.xlsx",
+) {
   const bytes = await makeTwoSheetXlsx();
   const file = new File([new Uint8Array(bytes)], filename, { type: XLSX_MIME });
-  const upload = await performMcpUpload(slug, sessionId, file);
+  const upload = await performMcpUpload(server, sessionId, file);
   await processFileIngest(uuidOf(upload.file_id));
   return upload;
 }
@@ -189,6 +197,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
       "ask_user",
       "assert_table",
       "delete_file",
+      "get_chat_grounding",
       "ingest_urls",
       "inspect_table",
       "list_files",
@@ -201,7 +210,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("tabular ingest: skips chunks, caches schema + sample in tabular_metadata", async () => {
     const { server } = await setupServer("workbench-tab-ingest");
     const sessionId = "session-ingest";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const [row] = await db
       .select()
@@ -229,7 +238,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("inspect_table: returns the cached schema and sample rows", async () => {
     const { server } = await setupServer("workbench-tab-inspect");
     const sessionId = "session-inspect";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -278,7 +287,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("query_table: COUNT(*) returns the row count", async () => {
     const { server } = await setupServer("workbench-tab-count");
     const sessionId = "session-count";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -301,7 +310,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("query_table: clean CSV reports full coverage (parsed_rows, rejected_rows: 0)", async () => {
     const { server } = await setupServer("workbench-tab-cov-clean");
     const sessionId = "session-cov-clean";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -329,7 +338,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     ].join("\n");
     const { server } = await setupServer("workbench-tab-cov-messy");
     const sessionId = "session-cov-messy";
-    const upload = await uploadCsv(server.slug, sessionId, "messy.csv", messy);
+    const upload = await uploadCsv(server, sessionId, "messy.csv", messy);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -362,7 +371,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("query_table: SUM + GROUP BY returns the expected aggregate", async () => {
     const { server } = await setupServer("workbench-tab-agg");
     const sessionId = "session-agg";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -393,7 +402,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // duplicate tool-call card in the trace.
     const { server } = await setupServer("workbench-tab-semi");
     const sessionId = "session-semi";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -410,7 +419,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("query_table: explain=true returns the plan with estimated cardinality, without executing", async () => {
     const { server } = await setupServer("workbench-tab-explain");
     const sessionId = "session-explain";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -439,7 +448,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("query_table: DuckDB errors surface verbatim so the LLM can self-correct", async () => {
     const { server } = await setupServer("workbench-tab-err");
     const sessionId = "session-err";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -456,7 +465,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("assert_table: runs every check and reports pass/fail with the failing value or error", async () => {
     const { server } = await setupServer("workbench-tab-assert");
     const sessionId = "session-assert";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -496,7 +505,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("assert_table: a NULL first cell fails the check (aggregate over zero rows)", async () => {
     const { server } = await setupServer("workbench-tab-assert-null");
     const sessionId = "session-assert-null";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -520,7 +529,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
 
   it("assert_table: refuses when the session header is missing", async () => {
     const { server } = await setupServer("workbench-tab-assert-nosession");
-    const upload = await uploadCsv(server.slug, "session-assert-owner");
+    const upload = await uploadCsv(server, "session-assert-owner");
 
     const { client } = await connectedClient(server.id, server.slug, undefined);
     const result = (await client.callTool({
@@ -536,7 +545,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("qa: rejects a tabular file_id with a pointer to query_table", async () => {
     const { server } = await setupServer("workbench-tab-qa-reject");
     const sessionId = "session-qa-reject";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId, {
       searchDeps: {
@@ -559,7 +568,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("summarize: rejects a tabular file_id with a pointer to query_table", async () => {
     const { server } = await setupServer("workbench-tab-sum-reject");
     const sessionId = "session-sum-reject";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId, {
       summarizeGraphDeps: { buildChatModel: () => deterministicChatModel() },
@@ -579,7 +588,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // Upload a plain-text (non-tabular) file and drive it through the chunk
     // ingest path with a deterministic embedder.
     const textFile = new File(["plain content"], "notes.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, textFile);
+    const upload = await performMcpUpload(server, sessionId, textFile);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -598,7 +607,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     const { server } = await setupServer("workbench-tab-iso");
     const sessionA = "session-A";
     const sessionB = "session-B";
-    const upload = await uploadCsv(server.slug, sessionA);
+    const upload = await uploadCsv(server, sessionA);
 
     const { client } = await connectedClient(server.id, server.slug, sessionB);
     const result = await client.callTool({
@@ -613,7 +622,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("query_table: refuses when the session header is missing", async () => {
     const { server } = await setupServer("workbench-tab-no-session");
     const sessionId = "session-real";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, undefined);
     const result = await client.callTool({
@@ -632,7 +641,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // populated; expiresAt is still in the future. Both calls must succeed.
     const { server } = await setupServer("workbench-tab-twice");
     const sessionId = "session-twice";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
 
@@ -674,7 +683,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // 1. Upload + ingest under that exact session id, using the same
     //    service helpers a host would use (this binds the file to the
     //    session).
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     // 2. Build a tools/call request directly against the route — no
     //    initialize, no SESSIONS entry. This is what the host's first
@@ -688,7 +697,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
         arguments: { file_id: upload.file_id, sql: "SELECT COUNT(*) AS n FROM t" },
       },
     };
-    const req = new Request(`http://localhost:3001/mcp/${server.slug}`, {
+    const req = new Request(`http://localhost:3001/mcp/runtime/${server.channelRef}`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${server.mcpBearerToken}`,
@@ -699,7 +708,9 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
       body: JSON.stringify(jsonRpc),
     });
 
-    const res = await mcpRoutePost(req, { params: Promise.resolve({ slug: server.slug }) });
+    const res = await mcpRoutePost(req, {
+      params: Promise.resolve({ channelRef: server.channelRef }),
+    });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       jsonrpc: string;
@@ -716,7 +727,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
 
   it("route: rejects an Mcp-Session-Id with invalid characters", async () => {
     const { server } = await setupServer("workbench-tab-badsid");
-    const req = new Request(`http://localhost:3001/mcp/${server.slug}`, {
+    const req = new Request(`http://localhost:3001/mcp/runtime/${server.channelRef}`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${server.mcpBearerToken}`,
@@ -726,7 +737,9 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
     });
-    const res = await mcpRoutePost(req, { params: Promise.resolve({ slug: server.slug }) });
+    const res = await mcpRoutePost(req, {
+      params: Promise.resolve({ channelRef: server.channelRef }),
+    });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string };
     expect(body.error).toMatch(/invalid Mcp-Session-Id/i);
@@ -743,7 +756,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("sandbox: rejects multi-statement SQL with a clear LLM-facing message", async () => {
     const { server } = await setupServer("workbench-sandbox-multi");
     const sessionId = "session-sandbox-multi";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -762,7 +775,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("sandbox: rejects non-SELECT statements (DROP) up front", async () => {
     const { server } = await setupServer("workbench-sandbox-drop");
     const sessionId = "session-sandbox-drop";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -778,7 +791,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("sandbox: rejects INSTALL / LOAD (cannot bring in extensions to escape)", async () => {
     const { server } = await setupServer("workbench-sandbox-install");
     const sessionId = "session-sandbox-install";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -794,7 +807,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("sandbox: blocks read_csv_auto against an arbitrary host path", async () => {
     const { server } = await setupServer("workbench-sandbox-readcsv");
     const sessionId = "session-sandbox-readcsv";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     // Even though this is a SELECT (structurally allowed), the
@@ -822,7 +835,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // silently regress.
     const { server } = await setupServer("workbench-sandbox-copy");
     const sessionId = "session-sandbox-copy";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -845,7 +858,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // a normal aggregate on a fresh call.
     const { server } = await setupServer("workbench-sandbox-after");
     const sessionId = "session-sandbox-after";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const bad = await client.callTool({
@@ -874,7 +887,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // — long enough to confidently trip a 500ms timeout.
     const { server } = await setupServer("workbench-sandbox-timeout");
     const sessionId = "session-sandbox-timeout";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
     const [row] = await db
       .select({ storageKey: uploadedFile.storageKey })
       .from(uploadedFile)
@@ -903,7 +916,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // can't leave the next call's DB in a bad state.
     const { server } = await setupServer("workbench-sandbox-after-timeout");
     const sessionId = "session-sandbox-after-timeout";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
     const [row] = await db
       .select({ storageKey: uploadedFile.storageKey })
       .from(uploadedFile)
@@ -935,7 +948,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // = ~400MB raw + overhead, well above the 256MB memory_limit.
     const { server } = await setupServer("workbench-sandbox-membomb");
     const sessionId = "session-sandbox-membomb";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
     const [row] = await db
       .select({ storageKey: uploadedFile.storageKey })
       .from(uploadedFile)
@@ -963,7 +976,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // must blow a 32MB cap. If the knob weren't wired, this would pass.
     const { server } = await setupServer("workbench-sandbox-memknob");
     const sessionId = "session-sandbox-memknob";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
     const [row] = await db
       .select({ storageKey: uploadedFile.storageKey })
       .from(uploadedFile)
@@ -992,7 +1005,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // statement-type gate.
     const { server } = await setupServer("workbench-sandbox-lock");
     const sessionId = "session-sandbox-lock";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
     const [row] = await db
       .select({ storageKey: uploadedFile.storageKey })
       .from(uploadedFile)
@@ -1034,7 +1047,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     // inspection appears, swap to a "skip the wrap for EXPLAIN" branch.
     const { server } = await setupServer("workbench-sandbox-explain");
     const sessionId = "session-sandbox-explain";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -1054,7 +1067,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("xlsx ingest: produces one TabularMetadata sheet per non-empty worksheet", async () => {
     const { server } = await setupServer("workbench-xlsx-ingest");
     const sessionId = "session-xlsx-ingest";
-    const upload = await uploadXlsx(server.slug, sessionId);
+    const upload = await uploadXlsx(server, sessionId);
 
     const [row] = await db
       .select()
@@ -1080,7 +1093,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("inspect_table on xlsx: defaults to the first sheet when `sheet` is omitted", async () => {
     const { server } = await setupServer("workbench-xlsx-inspect-default");
     const sessionId = "session-xlsx-inspect-default";
-    const upload = await uploadXlsx(server.slug, sessionId);
+    const upload = await uploadXlsx(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -1101,7 +1114,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("inspect_table on xlsx: returns the requested sheet when `sheet` is supplied", async () => {
     const { server } = await setupServer("workbench-xlsx-inspect-named");
     const sessionId = "session-xlsx-inspect-named";
-    const upload = await uploadXlsx(server.slug, sessionId);
+    const upload = await uploadXlsx(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -1119,7 +1132,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("query_table on xlsx: honors `sheet` arg, queries the right per-sheet CSV", async () => {
     const { server } = await setupServer("workbench-xlsx-query-sheet");
     const sessionId = "session-xlsx-query-sheet";
-    const upload = await uploadXlsx(server.slug, sessionId);
+    const upload = await uploadXlsx(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
 
@@ -1151,7 +1164,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("query_table on xlsx: unknown sheet errors with the available list", async () => {
     const { server } = await setupServer("workbench-xlsx-bad-sheet");
     const sessionId = "session-xlsx-bad-sheet";
-    const upload = await uploadXlsx(server.slug, sessionId);
+    const upload = await uploadXlsx(server, sessionId);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const result = await client.callTool({
@@ -1169,7 +1182,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   it("file_id helper: composite shape for csv preserves the .csv extension", async () => {
     const { server } = await setupServer("workbench-tab-slug");
     const sessionId = "session-slug";
-    const upload = await uploadCsv(server.slug, sessionId, "Q4 Sales Report.csv");
+    const upload = await uploadCsv(server, sessionId, "Q4 Sales Report.csv");
     expect(upload.file_id).toMatch(/^q4-sales-report\.csv#[0-9a-f-]{36}$/);
     expect(buildFileRef(uuidOf(upload.file_id), "Q4 Sales Report.csv")).toBe(upload.file_id);
   });

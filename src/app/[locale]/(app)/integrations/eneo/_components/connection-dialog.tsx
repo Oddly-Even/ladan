@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
 import { FormDialog } from "@/components/ui/form-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,11 +41,16 @@ export function ConnectionDialog({
   const [baseUrl, setBaseUrl] = useState(connection?.baseUrl ?? "");
   const [serviceKey, setServiceKey] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Save validates the credential against the live instance, so a failure is a
+  // property of the form the operator has to fix — it stays in the dialog next
+  // to the fields rather than flashing past as a toast behind it.
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   function reset() {
     setLabel(connection?.label ?? "");
     setBaseUrl(connection?.baseUrl ?? "");
     setServiceKey("");
+    setSaveError(null);
   }
 
   function close() {
@@ -54,6 +61,7 @@ export function ConnectionDialog({
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
+    setSaveError(null);
     try {
       if (connection) {
         await updateEneoConnectionAction(connection.id, {
@@ -73,7 +81,7 @@ export function ConnectionDialog({
         router.refresh();
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("toastFailed"));
+      setSaveError(err instanceof Error ? err.message : t("toastFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -98,6 +106,13 @@ export function ConnectionDialog({
         submitting={submitting}
         submitDisabled={!label || !baseUrl || (!editing && !serviceKey)}
       >
+        {saveError ? (
+          <Alert variant="destructive">
+            <TriangleAlert />
+            <AlertTitle>{t("validationFailedTitle")}</AlertTitle>
+            <AlertDescription>{saveError}</AlertDescription>
+          </Alert>
+        ) : null}
         <div className="grid gap-2">
           <Label htmlFor="eneo-label">{t("labelLabel")}</Label>
           <Input
@@ -116,7 +131,10 @@ export function ConnectionDialog({
             required
             placeholder={t("baseUrlPlaceholder")}
             value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
+            onChange={(e) => {
+              setBaseUrl(e.target.value);
+              setSaveError(null);
+            }}
           />
           <p className="text-muted-foreground text-xs">{t("baseUrlHelp")}</p>
         </div>
@@ -133,7 +151,10 @@ export function ConnectionDialog({
                 : undefined
             }
             value={serviceKey}
-            onChange={(e) => setServiceKey(e.target.value)}
+            onChange={(e) => {
+              setServiceKey(e.target.value);
+              setSaveError(null);
+            }}
           />
           <p className="text-muted-foreground text-xs">{t("keyHelp")}</p>
         </div>

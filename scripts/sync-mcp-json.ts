@@ -31,7 +31,12 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { apiKey, service, serviceChannel } from "@/lib/db/schema";
+import { listSystemMounts } from "@/lib/mcp/system-mounts";
+import { runtimeEndpointFor } from "@/lib/runtime/urls";
+import { loadConfig } from "@/lib/config";
 import { createApiKey } from "@/lib/auth/api-keys";
 
 type Args = {
@@ -50,7 +55,7 @@ type McpJson = {
   mcpServers: Record<string, McpEntry>;
 };
 
-const OAUTH_PLACEHOLDER = "Bearer TODO-replace-with-oauth-access-token";
+const BEARER_PLACEHOLDER = "Bearer TODO-paste-the-channel-bearer";
 
 /** The host-side view of an endpoint URL (see the header comment). */
 function hostSideUrl(url: string): string {
@@ -100,82 +105,88 @@ async function loadExisting(path: string): Promise<McpJson> {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const existing = await loadExisting(args.file);
-  const servers = await listMcpServers();
-  const dbSlugs = new Set(servers.map((s) => s.slug));
+
+  // The connectable surfaces: the code-registered system mounts on
+  // /mcp/{slug}, plus every published service channel's derived runtime
+  // endpoint (/mcp/runtime/{channelRef}).
+  const mounts = listSystemMounts();
+  const channels = await db
+    .select({
+      channelRef: serviceChannel.channelRef,
+      credentialMode: serviceChannel.credentialMode,
+      serviceSlug: service.slug,
+      revokedAt: apiKey.revokedAt,
+    })
+    .from(serviceChannel)
+    .innerJoin(service, eq(service.id, serviceChannel.serviceId))
+    .innerJoin(apiKey, eq(apiKey.id, serviceChannel.apiKeyId));
+  const liveChannels = channels.filter((c) => c.revokedAt === null);
+
+  const publicBaseUrl = loadConfig().PUBLIC_BASE_URL;
+  const mountUrl = (slug: string) => hostSideUrl(`${publicBaseUrl}/mcp/${slug}`);
 
   const next: Record<string, McpEntry> = {};
   const minted: string[] = [];
   const refreshed: string[] = [];
   const oauthPlaceholders: string[] = [];
   const openServers: string[] = [];
+  const liveKeys = new Set<string>();
 
-  for (const server of servers) {
-    const url = hostSideUrl(mcpEndpointFor(server.slug));
-    const prior = existing.mcpServers[server.slug];
-
+  for (const mount of mounts) {
+    liveKeys.add(mount.slug);
+    const url = mountUrl(mount.slug);
+    const prior = existing.mcpServers[mount.slug];
     if (prior) {
-      next[server.slug] = {
-        type: "http",
-        url,
-        headers: prior.headers ?? {},
-      };
-      refreshed.push(server.slug);
+      next[mount.slug] = { type: "http", url, headers: prior.headers ?? {} };
+      refreshed.push(mount.slug);
       continue;
     }
-
-    if (server.authMode === "oauth") {
-      next[server.slug] = {
-        type: "http",
-        url,
-        headers: { Authorization: OAUTH_PLACEHOLDER },
-      };
-      oauthPlaceholders.push(server.slug);
-      continue;
-    }
-
-    if (server.authMode === "none") {
-      next[server.slug] = {
-        type: "http",
-        url,
-        headers: {},
-      };
-      openServers.push(server.slug);
-      continue;
-    }
-
-    // api_key mode: mint an mcp-surface key for this entry.
     if (args.dryRun) {
-      next[server.slug] = {
+      next[mount.slug] = {
         type: "http",
         url,
         headers: { Authorization: "Bearer <would-mint-on-real-run>" },
       };
-      minted.push(server.slug);
+      minted.push(mount.slug);
       continue;
     }
-
-    // Privileged templates are gated by explicit-only capabilities — mint them,
+    // The management mount is gated by the explicit-only capability — mint it,
     // or the synced entry's tools resolve to an empty surface.
-    const capabilities =
-      server.templateId === "management"
-        ? (["management"] as const)
-        : server.templateId === "openwebui-models"
-          ? (["openwebui_admin"] as const)
-          : undefined;
     const key = await createApiKey({
-      name: `mcp.json sync (${server.slug})`,
+      name: `mcp.json sync (${mount.slug})`,
       surfaces: ["mcp"],
-      ...(capabilities ? { capabilities: [...capabilities] } : {}),
+      ...(mount.slug === "management" ? { capabilities: ["management" as const] } : {}),
     });
-    next[server.slug] = {
+    next[mount.slug] = {
       type: "http",
       url,
       headers: { Authorization: `Bearer ${key.cleartext}` },
     };
-    minted.push(server.slug);
+    minted.push(mount.slug);
   }
 
-  const stale = Object.keys(existing.mcpServers).filter((slug) => !dbSlugs.has(slug));
+  for (const channel of liveChannels) {
+    const entryKey = channel.serviceSlug;
+    liveKeys.add(entryKey);
+    const url = hostSideUrl(runtimeEndpointFor(channel.channelRef));
+    const prior = existing.mcpServers[entryKey];
+    if (prior) {
+      next[entryKey] = { type: "http", url, headers: prior.headers ?? {} };
+      refreshed.push(entryKey);
+      continue;
+    }
+    if (channel.credentialMode === "none") {
+      next[entryKey] = { type: "http", url, headers: {} };
+      openServers.push(entryKey);
+      continue;
+    }
+    // A channel's bearer is bound at publish and never re-revealed — the
+    // operator pastes it in (enterprise_oauth channels take per-user tokens).
+    next[entryKey] = { type: "http", url, headers: { Authorization: BEARER_PLACEHOLDER } };
+    oauthPlaceholders.push(entryKey);
+  }
+
+  const stale = Object.keys(existing.mcpServers).filter((slug) => !liveKeys.has(slug));
   for (const slug of stale) {
     if (args.prune) continue;
     next[slug] = existing.mcpServers[slug]!;
@@ -205,7 +216,7 @@ async function main(): Promise<void> {
   }
   if (oauthPlaceholders.length > 0) {
     console.warn(
-      `warn: ${oauthPlaceholders.length} oauth-mode server(s) got a placeholder bearer; replace with an access token from your IdP.`,
+      `warn: ${oauthPlaceholders.length} channel entr(y/ies) got a placeholder bearer; paste the channel bearer (or a per-user token for SSO channels).`,
     );
   }
 }

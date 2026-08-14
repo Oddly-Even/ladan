@@ -47,35 +47,23 @@ export function defaultAssistantName(language: OrgLanguage, organizationName: st
 }
 
 /**
- * Resolve the org's name + language from the seeded `grounding` server's params,
- * falling back to the deployment's `MCP_DEFAULT_LOCALE`. A BCP-47 `language`
- * (e.g. "sv-SE") collapses to the two content variants Ladan ships ("sv"/"en").
+ * Resolve the org's name + language from the instance settings (migration
+ * 0163 moved the grounding params there), falling back to the deployment's
+ * `MCP_DEFAULT_LOCALE`.
  */
 export async function resolveOrgContext(): Promise<OrgContext> {
   const fallbackLang: OrgLanguage = loadConfig().MCP_DEFAULT_LOCALE === "en" ? "en" : "sv";
   try {
-    // Lazy import: a static dependency on mcp-servers would form a module cycle
-    // (mcp-servers → templates → ops → defaults) that trips a TDZ at load time.
-    const { loadMcpServerBySlug } = await import("@/lib/mcp/mcp-servers");
-    const grounding = await loadMcpServerBySlug("grounding");
-    const params = grounding?.parameterValues ?? {};
-    const name =
-      typeof params.organization_name === "string" ? params.organization_name.trim() : "";
-    const langTag = typeof params.language === "string" ? params.language : "";
+    const { loadInstanceSettingsRow } = await import("@/lib/instance-settings/store");
+    const row = await loadInstanceSettingsRow();
     return {
-      organizationName: name,
-      language: normalizeLanguage(langTag) ?? fallbackLang,
+      organizationName: row.instanceName?.trim() ?? "",
+      language:
+        row.defaultLocale === "en" ? "en" : row.defaultLocale === "sv" ? "sv" : fallbackLang,
     };
   } catch {
     return { organizationName: "", language: fallbackLang };
   }
-}
-
-function normalizeLanguage(tag: string): OrgLanguage | null {
-  const lower = tag.trim().toLowerCase();
-  if (lower.startsWith("sv")) return "sv";
-  if (lower.startsWith("en")) return "en";
-  return null;
 }
 
 /**

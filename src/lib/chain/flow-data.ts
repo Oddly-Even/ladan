@@ -1,142 +1,211 @@
 /**
- * The Flöde board's data projection — names, kinds, and connectivity only.
- * Flöde is the in-app system map and is readable by every operator role, so
- * this projection must never carry bearers, token previews, or config blobs;
- * the integration test guards exactly that.
+ * Flöde's data projection — the deployment seen as its knowledge services,
+ * plus everything that belongs to none of them.
+ *
+ * The board used to be four peer lanes (källa → yta → åtkomst → verktyg). That
+ * model predates the service aggregate: a source, a space, and a grant are now
+ * PARTS of a service, not peers of it, and two service shapes cannot be drawn
+ * in it at all — a `file_workbench` / `dataportal` service has no source and no
+ * space, so a lane board renders a complete, publishable service as a severed
+ * chain. So the spine is the service, and each row carries the service's own
+ * anatomy in the vocabulary its detail page already uses:
+ *
+ *   Inmatning → Beteende → Kanal → Destination
+ *
+ * The genuinely unique job left for this page is the SECOND half: what is NOT
+ * in a service. Spaces no service declares, grants no service channel owns,
+ * connections nothing is bound to — that is where drift hides, and no other
+ * surface answers it.
+ *
+ * Readable by every operator role, so this projection ships names and
+ * connectivity ONLY — never bearers, token previews, or provider config. The
+ * runtime endpoint URL is built by the VIEW from `channelRef`, and only for
+ * operators who can manage grants. The integration test pins exactly that.
  */
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { listCollections } from "@/lib/providers/collections";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { findBindingsForGrants } from "@/lib/grants/target-bindings";
-import { listCompletionEndpoints } from "@/lib/completion-endpoints/store";
 import { listAllIntegrationConnections } from "@/lib/integrations/registry";
-import { listTopLevelTopics } from "@/lib/topics/queries";
 import { mapServicesByCollectionIds, mapServicesByGrantIds } from "@/lib/services/relations";
+import { loadServiceCommandView } from "@/lib/services/command-view";
+import { enabledGroups, type ServiceCapabilityGroup } from "@/lib/services/capability-groups";
+import { resolveInputPaths, type ServiceInputPath } from "@/lib/services/input-paths";
+import type { ServiceOverviewChannel } from "@/lib/services/overview";
+import type { ServiceLifecycleState } from "@/lib/services/lifecycle";
+import type { ServiceChannelMode } from "@/lib/schemas/service";
 
-export type FlowData = {
-  sources: {
-    id: string;
-    name: string;
-    kind: string;
-    collectionId: string;
-    attention: boolean;
-  }[];
-  spaces: { id: string; slug: string; name: string }[];
-  deliveries: {
-    id: string;
-    name: string;
-    /** Collection ceiling; empty ⇒ unrestricted (reaches every space). */
-    spaceIds: string[];
-    toolKey: string | null;
-  }[];
-  tools: { key: string; vendor: string; label: string; href: string }[];
-  /** Top-level mined topics per space — the sources lane's aggregate altitude. */
-  topics: { id: string; spaceId: string; label: string; docCount: number }[];
+/** Where a channel's users actually meet it. */
+export type ServiceMapDestination =
   /**
-   * The service LENS (not a fifth lane): each service with the deliveries
-   * (channel grants) and spaces it declares, so selecting one highlights its
-   * whole chain across the four technical lanes.
+   * A downstream tool (an Eneo space, an OpenWebUI model). `live` separates a
+   * provisioned binding from a publication intent that has not landed yet —
+   * both name their destination, only one is serving.
    */
-  services: {
-    id: string;
-    slug: string;
-    name: string;
-    deliveryIds: string[];
-    spaceIds: string[];
-  }[];
+  | { kind: "integration"; integrationLabel: string; destinationLabel: string; live: boolean }
+  /** Served by the channel's own derived runtime endpoint (`/mcp/runtime/…`). */
+  | { kind: "runtime"; channelRef: string }
+  /** Managed publication with neither a binding nor a recorded destination. */
+  | { kind: "pending" };
+
+export type ServiceMapChannel = {
+  id: string;
+  label: string;
+  mode: ServiceChannelMode;
+  revoked: boolean;
+  destination: ServiceMapDestination;
 };
 
-export async function loadFlowData(opts: {
-  locale: string;
-  /** Localized vendor label for quickstart-chat endpoints in the tools lane. */
-  chatToolLabel: string;
-}): Promise<FlowData> {
-  const { locale } = opts;
-  const [sources, collections, grants, chatEndpoints, integrationConnections] = await Promise.all([
-    listAllDataSources(),
+export type ServiceMapRow = {
+  id: string;
+  slug: string;
+  name: string;
+  state: ServiceLifecycleState;
+  /** How content reaches the service: durable corpus / caller-supplied / external. */
+  inputPaths: ServiceInputPath[];
+  /** The declared spaces, with the source count each contributes. */
+  spaces: { id: string; slug: string; name: string; sourceCount: number }[];
+  /** What the service may DO, in the activity vocabulary the builder uses. */
+  behavior: ServiceCapabilityGroup[];
+  channels: ServiceMapChannel[];
+};
+
+/**
+ * Everything outside every service. Not an error state by itself — a
+ * standalone grant is legitimate — but this is the one view that surfaces it.
+ */
+export type ServiceMapOrphans = {
+  /** Spaces no service declares, with the sources stranded in them. */
+  spaces: { id: string; slug: string; name: string; sourceCount: number }[];
+  /** Active grants that are not a service channel. */
+  grants: { id: string; name: string }[];
+  /** Configured integration connections with no grant bound to them. */
+  connections: { id: string; vendorLabel: string; label: string; hubHref: string }[];
+};
+
+export type ServiceMapData = {
+  services: ServiceMapRow[];
+  orphans: ServiceMapOrphans;
+  /** True when the deployment has no service at all — drives the empty state. */
+  empty: boolean;
+};
+
+export async function loadServiceMap(): Promise<ServiceMapData> {
+  const [view, collections, sources, grants, integrationConnections] = await Promise.all([
+    loadServiceCommandView(),
     listCollections(),
+    listAllDataSources(),
     listApiKeys(),
-    listCompletionEndpoints(),
     listAllIntegrationConnections(),
   ]);
-  // The topic altitude: on selection the sources lane shows the connected
-  // spaces' mined topics instead of unbounded source cards.
-  const topics = await listTopLevelTopics(collections.map((c) => c.id));
-  const activeGrants = grants.filter((g) => g.revokedAt === null);
-  const [serviceByGrant, servicesByCollection] = await Promise.all([
-    mapServicesByGrantIds(activeGrants.map((g) => g.id)),
-    mapServicesByCollectionIds(collections.map((c) => c.id)),
-  ]);
-  // Fold the two relation maps into one aggregate per service.
-  const serviceAgg = new Map<
-    string,
-    { id: string; slug: string; name: string; deliveryIds: string[]; spaceIds: string[] }
-  >();
-  const aggFor = (ref: { id: string; slug: string; name: string }) => {
-    const existing = serviceAgg.get(ref.id);
-    if (existing) return existing;
-    const created = { id: ref.id, slug: ref.slug, name: ref.name, deliveryIds: [], spaceIds: [] };
-    serviceAgg.set(ref.id, created);
-    return created;
-  };
-  for (const [grantId, ref] of serviceByGrant) aggFor(ref).deliveryIds.push(grantId);
-  for (const [collectionId, refs] of servicesByCollection) {
-    for (const ref of refs) aggFor(ref).spaceIds.push(collectionId);
+
+  // The manual_upload row is a container, not a source an operator added. It is
+  // excluded from the source mix everywhere else (see `loadServiceSourceStats`),
+  // so counting it here would make Flöde the only page reporting a phantom
+  // source per space — which is exactly what the old lane board did.
+  const sourceCountByCollection = new Map<string, number>();
+  for (const source of sources) {
+    if (source.kind === "manual_upload") continue;
+    sourceCountByCollection.set(
+      source.collectionId,
+      (sourceCountByCollection.get(source.collectionId) ?? 0) + 1,
+    );
   }
-  const bindings = await findBindingsForGrants(activeGrants.map((g) => g.id));
-  const bindingByGrant = new Map(bindings.map((b) => [b.apiKeyId, b]));
-  // A chat grant's tool is the completion endpoint that owns it.
-  const chatEndpointByGrant = new Map(
-    chatEndpoints.flatMap((e) => (e.grantId ? [[e.grantId, e] as const] : [])),
-  );
+
+  const activeGrants = grants.filter((g) => g.revokedAt === null);
+  const activeGrantIds = activeGrants.map((g) => g.id);
+  const [servicesByCollection, serviceByGrant, bindings] = await Promise.all([
+    mapServicesByCollectionIds(collections.map((c) => c.id)),
+    mapServicesByGrantIds(activeGrantIds),
+    findBindingsForGrants(activeGrantIds),
+  ]);
+  const boundConnectionIds = new Set(bindings.map((b) => b.connectionId));
+
+  const services: ServiceMapRow[] = view.ordered.map((overview) => {
+    const { detail, lifecycle, channels } = overview;
+    return {
+      id: detail.id,
+      slug: detail.slug,
+      name: detail.name,
+      state: lifecycle.state,
+      inputPaths: resolveInputPaths(detail.capabilityScope, detail.collections.length).paths,
+      spaces: detail.collections.map((c) => ({
+        id: c.collectionId,
+        slug: c.slug,
+        name: c.name,
+        sourceCount: sourceCountByCollection.get(c.collectionId) ?? 0,
+      })),
+      behavior: enabledGroups(detail.capabilityScope),
+      channels: channels.map((channel) => ({
+        id: channel.id,
+        label: channel.label,
+        mode: channel.mode,
+        revoked: channel.grantRevoked,
+        destination: destinationFor(channel),
+      })),
+    };
+  });
 
   return {
-    sources: sources.map((s) => ({
-      id: s.id,
-      name: s.name,
-      kind: s.kind,
-      collectionId: s.collectionId,
-      attention: s.failedDocumentCount > 0,
-    })),
-    // Every space, including externally managed (Eneo-provisioned) ones —
-    // their sources and deliveries render in the other lanes, so hiding the
-    // space itself would break the selection trace.
-    spaces: collections
-      .map((c) => ({ id: c.id, slug: c.slug, name: c.name }))
-      .sort((a, b) => a.name.localeCompare(b.name, "sv")),
-    deliveries: activeGrants.map((g) => {
-      const binding = bindingByGrant.get(g.id);
-      const chat = chatEndpointByGrant.get(g.id);
-      return {
-        id: g.id,
-        name: g.name,
-        // [] ⇒ unrestricted ceiling (reaches every space).
-        spaceIds: g.collectionIds,
-        toolKey: binding ? `conn:${binding.connectionId}` : chat ? `chat:${chat.id}` : null,
-      };
-    }),
-    tools: [
-      ...integrationConnections.flatMap(({ integration, connections }) =>
-        connections.map((c) => ({
-          key: `conn:${c.id}`,
-          vendor: integration.vendorLabel,
-          label: c.label,
-          href: integration.hubHref,
-        })),
-      ),
-      ...chatEndpoints.map((e) => ({
-        key: `chat:${e.id}`,
-        vendor: opts.chatToolLabel,
-        label: e.name,
-        href: "/completion-endpoints",
-      })),
-    ],
-    topics: topics.map((topic) => ({
-      id: topic.id,
-      spaceId: topic.collectionId,
-      label: locale === "en" ? topic.labelEn : topic.labelSv,
-      docCount: topic.docCount,
-    })),
-    services: [...serviceAgg.values()].sort((a, b) => a.name.localeCompare(b.name, "sv")),
+    services,
+    orphans: {
+      spaces: collections
+        .filter((c) => (servicesByCollection.get(c.id)?.length ?? 0) === 0)
+        .map((c) => ({
+          id: c.id,
+          slug: c.slug,
+          name: c.name,
+          sourceCount: sourceCountByCollection.get(c.id) ?? 0,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, "sv")),
+      grants: activeGrants
+        .filter((g) => !serviceByGrant.has(g.id))
+        .map((g) => ({ id: g.id, name: g.name }))
+        .sort((a, b) => a.name.localeCompare(b.name, "sv")),
+      connections: integrationConnections
+        .flatMap(({ integration, connections }) =>
+          connections
+            .filter((c) => !boundConnectionIds.has(c.id))
+            .map((c) => ({
+              id: c.id,
+              vendorLabel: integration.vendorLabel,
+              label: c.label,
+              hubHref: integration.hubHref,
+            })),
+        )
+        .sort((a, b) => a.label.localeCompare(b.label, "sv")),
+    },
+    empty: services.length === 0,
   };
+}
+
+/**
+ * A channel's destination, derived exactly as the service page derives it: a
+ * live binding wins, a recorded publication target is the pending intent, and
+ * a direct-MCP channel is served by its own runtime endpoint. The last case is
+ * why the old board's Verktyg lane looked empty — it only ever drew bindings,
+ * so every direct-MCP channel dead-ended one lane early.
+ */
+function destinationFor(channel: ServiceOverviewChannel): ServiceMapDestination {
+  if (channel.channel?.type === "integration") {
+    return {
+      kind: "integration",
+      integrationLabel:
+        channel.publicationPresentation?.integrationLabel ?? channel.channel.vendorLabel,
+      destinationLabel: channel.publicationPresentation?.destinationLabel ?? channel.label,
+      live: true,
+    };
+  }
+  if (channel.mode === "managed_integration") {
+    const presentation = channel.publicationPresentation;
+    return presentation
+      ? {
+          kind: "integration",
+          integrationLabel: presentation.integrationLabel,
+          destinationLabel: presentation.destinationLabel,
+          live: false,
+        }
+      : { kind: "pending" };
+  }
+  return { kind: "runtime", channelRef: channel.channelRef };
 }

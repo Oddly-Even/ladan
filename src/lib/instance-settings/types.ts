@@ -33,6 +33,8 @@ export type InstanceSettingsRow = {
   queryTrackingEnabled: boolean | null;
   /** Per-source-type enable map; missing key ⇒ coded default (push OFF). */
   sourceTypeSettings: Partial<SourceTypeSettings> | null;
+  /** Free-form markdown the grounding tool appends (system mount + runtime channels). */
+  groundingExtraContext: string | null;
 };
 
 /**
@@ -47,6 +49,8 @@ export type InstanceSettingsEditor = {
   accentColor: AccentColor;
   chatDisplayName: string;
   welcomeMessage: string;
+  /** Grounding-tool extra context (Allmänt section); empty when unset. */
+  groundingExtraContext: string;
   displayNamePlaceholder: string;
   welcomePlaceholder: string;
   logoUrl: string | null;

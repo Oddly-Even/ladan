@@ -45,7 +45,7 @@ The suggested action on a cluster is prose. The remediation assistant turns it i
 
 The model only proposes. Every id it returns is re-resolved against source-of-truth before the operator sees it: catalog ids not in the catalog, crawl source ids not in the space, rerank ids not registered, and target slugs that do not exist are dropped, and crawl-tune values are clamped to their ranges. The drawer presents the highest-confidence fix as a **recommended** primary button (usually one that targets the gap's existing space, e.g. "Add source to …") with the remaining fixes as `or` alternatives. Clicking any one applies that single action; this is the panel's only primary control, so the footer's status buttons stay secondary and a fix is never confused with bare "mark addressed". (Over MCP, `apply_gap_remediation` still applies a whole chosen set at once.)
 
-Applying composes the existing audited commands, so each change carries its own row (`admin.crawl_source.create`, `admin.crawl_source.update`, `admin.mcp_server.update`, `admin.collection.create`) under one `admin.gap_cluster.remediate` row that records the chosen action set. On apply the cluster is marked addressed.
+Applying composes the existing audited commands, so each change carries its own row (`admin.crawl_source.create`, `admin.crawl_source.update`, `admin.collection.create`) under one `admin.gap_cluster.remediate` row that records the chosen action set. On apply the cluster is marked addressed.
 
 Each applied fix is recorded on the cluster as a resolution trail (what was applied, to which space, and when). The drawer shows that trail so a returning operator sees the gap was acted on, and the list badges the cluster with the applied count. Applying more fixes appends to the trail.
 
@@ -62,7 +62,7 @@ The `/fix` (`/åtgärda`) prompt recipe drives the flow from chat: list the gaps
 
 ## Space-topic mining
 
-The insights machinery also powers the **space topic map**: a background job that clusters each knowledge space's document vectors (averaged per document from the Tier-2 embedding tables) with spherical k-means, splits oversized clusters one level down, and labels every cluster in Swedish and English with one helper-model call from the most central documents' titles. The result is 5–100 `space_topic` rows per space — the drillable "Ämnen" tab on the collection page and the topic altitude in the Flöde lens. See [Operator console IA](./operator-console.md).
+The insights machinery also powers the **space topic map**: a background job that clusters each knowledge space's document vectors (averaged per document from the Tier-2 embedding tables) with spherical k-means, splits oversized clusters one level down, and labels every cluster in Swedish and English with one helper-model call from the most central documents' titles. The result is 5–100 `space_topic` rows per space — the drillable "Ämnen" tab on the collection page. See [Operator console IA](./operator-console.md).
 
 It runs daily on the `worker-eval` worker plus a debounced per-collection re-mine after content changes, and skips any space whose ready-document set is unchanged. Spaces under 8 documents get no topics. Labeling cost is recorded under the `topic-label` call phase and rolls up into the same `insights` feature bucket, toggle, and cap as gap mining. With no helper model configured, topics still record, labeled by their most central document title.
 

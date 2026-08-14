@@ -62,7 +62,8 @@ describe("resolveActors", () => {
 
     const apiKey = resolved.get(actorKey("api-key", grant.id));
     expect(apiKey?.name).toBe("Eneo Integration");
-    expect(apiKey?.href).toBe(`/api-keys/${grant.id}`);
+    // Grants have no page of their own — the matrix is the access overview.
+    expect(apiKey?.href).toBe("/services/matrix");
 
     // A worker has no ref to resolve, and a deleted/unknown user resolves to no
     // name (the UI falls back to the kind label + ref).

@@ -8,7 +8,6 @@
  * Errors are RFC 6749 §5.2 JSON bodies. Every successful mint is audited
  * (`oauth.token.issue`) — Ladan audits all credential events.
  */
-import { eq } from "drizzle-orm";
 
 import { idJagTrustedIssuer, validateIdJag } from "@/lib/auth/as/idjag";
 import { mintAccessToken } from "@/lib/auth/as/mint";
@@ -21,10 +20,8 @@ import { resolveEffectiveScopes } from "@/lib/auth/oauth/resolve-scopes";
 import { recordAudit } from "@/lib/audit/recorder";
 import { auditSourceIp, clientIpFromRequest } from "@/lib/audit/source-ip";
 import { loadConfig } from "@/lib/config";
-import { db } from "@/lib/db/client";
-import { mcpServer } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
-import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { audienceForChannel, listSsoChannelRefs } from "@/lib/runtime/resolve";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -69,34 +66,28 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const idJag = await validateIdJag({ assertion, clientId });
 
-    // Resolve the assertion's `resource` to an enterprise_oauth server whose
-    // audience matches — same audience derivation as the resource-server
-    // verifier (`OAUTH_AUDIENCE` global override, else the per-slug endpoint
-    // URL), so mint and verify can never disagree.
-    const rows = await db
-      .select({
-        slug: mcpServer.slug,
-        id: mcpServer.id,
-        requiredScopes: mcpServer.requiredScopes,
-      })
-      .from(mcpServer)
-      .where(eq(mcpServer.authMode, "enterprise_oauth"));
-    const target = rows.find(
-      (r) => (config.OAUTH_AUDIENCE ?? mcpEndpointFor(r.slug)) === idJag.resource,
-    );
+    // Resolve the assertion's `resource` to an enterprise_oauth service channel
+    // whose audience matches — same derivation as the resource-server verifier
+    // (`OAUTH_AUDIENCE` override, else the channel's runtime URL), so mint and
+    // verify can never disagree. Channels are the only SSO surface: the legacy
+    // enterprise_oauth `mcp_server` rows are gone (see migration 0156).
+    const channels = await listSsoChannelRefs();
+    const target = channels.find((c) => audienceForChannel(c.channelRef) === idJag.resource);
     if (!target) {
-      logger.warn({ resource: idJag.resource }, "as: no enterprise_oauth server for resource");
+      logger.warn({ resource: idJag.resource }, "as: no SSO channel for resource");
       throw new IdJagValidationError(
         "invalid_grant",
-        "invalid_target: `resource` does not identify an enterprise-managed MCP server on this deployment",
+        "invalid_target: `resource` does not identify an enterprise-managed MCP surface on this deployment",
       );
     }
 
-    // Scope: the slug's effective scopes, narrowed by the assertion's `scope`
-    // claim when the IdP downscoped. The intersection can be empty — that
-    // mints a scopeless token, which the resource's scope gate then rejects
+    // Scope: the resource's effective scopes, narrowed by the assertion's
+    // `scope` claim when the IdP downscoped. The intersection can be empty —
+    // that mints a scopeless token, which the resource's scope gate then rejects
     // if it requires scopes (correct: the IdP granted less than required).
-    const effective = resolveEffectiveScopes(target.requiredScopes, config.OAUTH_DEFAULT_SCOPES);
+    // Channels carry no per-row scope override — the deployment default is the
+    // requirement, matching `resolveRuntimeChannelForRequest`.
+    const effective = resolveEffectiveScopes(null, config.OAUTH_DEFAULT_SCOPES);
     const scopes =
       idJag.scopes === null
         ? effective
@@ -116,8 +107,8 @@ export async function POST(request: Request): Promise<Response> {
       action: "oauth.token.issue",
       actorKind: "mcp-user",
       actorRef: idJag.sub,
-      targetType: "mcp_server",
-      targetId: target.id,
+      targetType: "service_channel",
+      targetId: target.channelId,
       params: {
         clientId: idJag.clientId,
         resource: idJag.resource,

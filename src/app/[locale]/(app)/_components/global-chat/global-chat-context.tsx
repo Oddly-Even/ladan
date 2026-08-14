@@ -8,15 +8,15 @@
  *     stays where the operator left it across pages and reloads;
  *   - the active `mode` — `admin` (management MCP tools under the operator's
  *     own session) vs `impersonation` (a grant's effective scope);
- *   - the page-registered impersonation `target`: the grant detail page and the
- *     endpoint detail page mount a registrar that publishes their grant +
- *     selected endpoint + live playground session here, which is what makes the
- *     mode switch appear;
+ *   - the page-registered impersonation `target`: a page that mounts the
+ *     registrar publishes a grant + surface + live playground session here,
+ *     which is what makes the mode switch appear. No page mounts it today —
+ *     grant-scoped inspection lives in the service page's channel diagnosis;
  *   - a ref to the topbar launcher button, so the widget can return focus to
  *     it when the panel closes (WCAG 2.4.3).
  *
  * `mode` is intentionally NOT persisted — impersonation only exists while a
- * grant page is mounted.
+ * registrar-mounting page is open.
  */
 import {
   createContext,
@@ -35,7 +35,7 @@ export type GlobalChatTarget = {
   kind: "grant";
   apiKeyId: string;
   grantName: string;
-  /** The grant page's currently selected endpoint (a grant can reach several). */
+  /** Label of the surface the impersonation runs against. */
   endpointSlug: string;
   /**
    * The page's live playground-session value. Bridged into the impersonation
@@ -100,7 +100,7 @@ export function GlobalChatProvider({ children }: { children: ReactNode }) {
     }
   }, [open, size]);
 
-  // Last-write-wins: only one grant page is mounted at a time, but on remounts
+  // Last-write-wins: only one registrar page is mounted at a time, but on remounts
   // (endpoint switch re-keys the page provider) the new registration may land
   // before the old cleanup — the apiKeyId guard makes either order safe.
   const registerTarget = useCallback((t: GlobalChatTarget) => {
@@ -111,7 +111,7 @@ export function GlobalChatProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Drop to admin mode when the impersonation target is gone (operator
-  // navigated off the grant page). Done in an effect rather than inside
+  // navigated off the registrar page). Done in an effect rather than inside
   // `unregisterTarget` so an unregister+register pair in the same commit (the
   // page's endpoint switch) never flips the mode — the null target is never
   // rendered in that case.

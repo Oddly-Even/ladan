@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PromptsPage() {
-  await requireCan("manage", "McpServer");
+  await requireCan("manage", "Recipe");
   const t = await getTranslations("Prompts");
   const { effective, overrides, gateToolKinds } = await loadRecipesAction();
 

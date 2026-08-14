@@ -18,10 +18,12 @@ import { _resetSigningKeyCache } from "@/lib/auth/as/keys";
 import { _resetDiscoveryCache } from "@/lib/auth/oauth/discovery";
 import { _resetConfigCache } from "@/lib/config";
 import { db } from "@/lib/db/client";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { startMockIdp, type MockIdp } from "../helpers/mock-idp";
 import "@/mcp-templates";
+import { createApiKey } from "@/lib/auth/api-keys";
+import { attachServiceChannel, createService } from "@/lib/services/store";
+import { runtimeEndpointFor } from "@/lib/runtime/urls";
 
 const BASE_URL = "http://localhost:3001";
 const CLIENT_ID = "requesting-app";
@@ -42,7 +44,9 @@ beforeEach(async () => {
   process.env.OAUTH_DEFAULT_SCOPES = "";
   delete process.env.OAUTH_ISSUER;
   _resetConfigCache();
-  await db.execute(sql`TRUNCATE mcp_server RESTART IDENTITY CASCADE`);
+  await db.execute(
+    sql`TRUNCATE service, service_channel, service_collection, api_key RESTART IDENTITY CASCADE`,
+  );
 });
 
 afterEach(async () => {
@@ -52,19 +56,21 @@ afterEach(async () => {
   _resetConfigCache();
 });
 
-async function createEnterpriseServer(slug: string, requiredScopes: string[] | null) {
-  return createMcpServerFromTemplate({
-    slug,
-    name: `AS token ${slug}`,
-    templateId: "grounding",
-    parameterValues: {
-      organization_name: "Test",
-      language: "en",
-      timezone: "UTC",
-      extra_context: "",
-    },
-    auth: { mode: "enterprise_oauth", requiredScopes },
+/**
+ * An `enterprise_oauth` service channel — the only SSO resource on a deployment
+ * now that the legacy enterprise_oauth `mcp_server` rows are retired. Its
+ * runtime URL is the `resource` an ID-JAG must name.
+ *
+ * Channels carry no per-row scope override: the deployment default
+ * (`OAUTH_DEFAULT_SCOPES`) IS the requirement, so scope tests set the env.
+ */
+async function createSsoChannel(slug: string): Promise<string> {
+  const grant = await createApiKey({ name: `AS token ${slug}`, surfaces: ["mcp"] });
+  const svc = await createService({ slug, name: `AS token ${slug}` });
+  const channel = await attachServiceChannel(svc.id, grant.id, slug, "managed_integration", {
+    credentialMode: "enterprise_oauth",
   });
+  return runtimeEndpointFor(channel.channelRef);
 }
 
 function tokenRequest(params: Record<string, string>): Request {
@@ -100,8 +106,9 @@ async function expectTokenError(res: Response, status: number, code: string): Pr
 
 describe("token endpoint — happy path", () => {
   it("exchanges a valid ID-JAG for a Ladan-signed audience-restricted access token", async () => {
-    const server = await createEnterpriseServer("token-happy", ["mcp:basic"]);
-    const resource = `${BASE_URL}/mcp/${server.slug}`;
+    process.env.OAUTH_DEFAULT_SCOPES = "mcp:basic";
+    _resetConfigCache();
+    const resource = await createSsoChannel("token-happy");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
@@ -137,14 +144,16 @@ describe("token endpoint — happy path", () => {
     expect(decodeProtectedHeader(body.access_token).typ).toBe("at+jwt");
   });
 
-  it("intersects assertion scope with the slug's effective scopes", async () => {
-    const server = await createEnterpriseServer("token-scope-narrow", ["mcp:basic", "mcp:admin"]);
+  it("intersects assertion scope with the deployment's effective scopes", async () => {
+    process.env.OAUTH_DEFAULT_SCOPES = "mcp:basic mcp:admin";
+    _resetConfigCache();
+    const resource = await createSsoChannel("token-scope-narrow");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
-      // IdP grants basic + something the slug never accepts.
+      resource,
+      // IdP grants basic + something the deployment never accepts.
       scope: "mcp:basic mcp:unrelated",
     });
     const res = await exchange(assertion);
@@ -153,13 +162,15 @@ describe("token endpoint — happy path", () => {
     expect(body.scope).toBe("mcp:basic");
   });
 
-  it("grants the slug's effective scopes when the assertion carries no scope", async () => {
-    const server = await createEnterpriseServer("token-scope-default", ["mcp:basic"]);
+  it("grants the deployment's effective scopes when the assertion carries no scope", async () => {
+    process.env.OAUTH_DEFAULT_SCOPES = "mcp:basic";
+    _resetConfigCache();
+    const resource = await createSsoChannel("token-scope-default");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource,
     });
     const res = await exchange(assertion);
     expect(res.status).toBe(200);
@@ -169,12 +180,12 @@ describe("token endpoint — happy path", () => {
 
 describe("token endpoint — rejection matrix", () => {
   it("rejects a plain-JWT assertion (typ confusion tripwire)", async () => {
-    const server = await createEnterpriseServer("token-typ", null);
+    const resource = await createSsoChannel("token-typ");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource,
       typOverride: "JWT",
     });
     const desc = await expectTokenError(await exchange(assertion), 400, "invalid_grant");
@@ -182,20 +193,19 @@ describe("token endpoint — rejection matrix", () => {
   });
 
   it("rejects an assertion with no typ header at all", async () => {
-    const server = await createEnterpriseServer("token-no-typ", null);
+    const resource = await createSsoChannel("token-no-typ");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource,
       typOverride: null,
     });
     await expectTokenError(await exchange(assertion), 400, "invalid_grant");
   });
 
   it("rejects an assertion addressed to the resource instead of the AS issuer", async () => {
-    const server = await createEnterpriseServer("token-aud", null);
-    const resource = `${BASE_URL}/mcp/${server.slug}`;
+    const resource = await createSsoChannel("token-aud");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: resource, // wrong: must be the AS issuer
@@ -206,24 +216,24 @@ describe("token endpoint — rejection matrix", () => {
   });
 
   it("rejects an assertion from an untrusted issuer", async () => {
-    const server = await createEnterpriseServer("token-iss", null);
+    const resource = await createSsoChannel("token-iss");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource,
       issuerOverride: "https://rogue.example.test",
     });
     await expectTokenError(await exchange(assertion), 400, "invalid_grant");
   });
 
   it("rejects an expired assertion", async () => {
-    const server = await createEnterpriseServer("token-exp", null);
+    const resource = await createSsoChannel("token-exp");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource,
       expiresInSeconds: -120,
     });
     const desc = await expectTokenError(await exchange(assertion), 400, "invalid_grant");
@@ -231,12 +241,12 @@ describe("token endpoint — rejection matrix", () => {
   });
 
   it("rejects a replayed assertion (single-use jti)", async () => {
-    const server = await createEnterpriseServer("token-replay", null);
+    const resource = await createSsoChannel("token-replay");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource,
     });
     expect((await exchange(assertion)).status).toBe(200);
     const desc = await expectTokenError(await exchange(assertion), 400, "invalid_grant");
@@ -244,29 +254,29 @@ describe("token endpoint — rejection matrix", () => {
   });
 
   it("rejects an assertion without a jti", async () => {
-    const server = await createEnterpriseServer("token-no-jti", null);
+    const resource = await createSsoChannel("token-no-jti");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource,
       jti: null,
     });
     await expectTokenError(await exchange(assertion), 400, "invalid_grant");
   });
 
   it("rejects a client_id mismatch between POST param and assertion claim", async () => {
-    const server = await createEnterpriseServer("token-client", null);
+    const resource = await createSsoChannel("token-client");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource,
     });
     await expectTokenError(await exchange(assertion, "someone-else"), 401, "invalid_client");
   });
 
-  it("rejects a resource that maps to no enterprise_oauth server", async () => {
+  it("rejects a resource that maps to no SSO channel", async () => {
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
@@ -277,37 +287,30 @@ describe("token endpoint — rejection matrix", () => {
     expect(desc).toContain("invalid_target");
   });
 
-  it("rejects a resource that is a plain oauth server (not enterprise-managed)", async () => {
-    const server = await createMcpServerFromTemplate({
-      slug: "token-plain-oauth",
-      name: "Plain oauth",
-      templateId: "grounding",
-      parameterValues: {
-        organization_name: "Test",
-        language: "en",
-        timezone: "UTC",
-        extra_context: "",
-      },
-      auth: { mode: "oauth" },
-    });
+  it("rejects a resource that is a bearer channel (not enterprise-managed)", async () => {
+    // A bearer channel has a real runtime URL, but it is not an SSO resource:
+    // callers present the channel's own grant there, never a brokered token.
+    const grant = await createApiKey({ name: "bearer chan", surfaces: ["mcp"] });
+    const svc = await createService({ slug: "token-bearer", name: "Bearer" });
+    const channel = await attachServiceChannel(svc.id, grant.id, "bearer", "direct_mcp");
     const assertion = await idp.signIdJag({
       sub: "user-1",
       audience: BASE_URL,
       clientId: CLIENT_ID,
-      resource: `${BASE_URL}/mcp/${server.slug}`,
+      resource: runtimeEndpointFor(channel.channelRef),
     });
     await expectTokenError(await exchange(assertion), 400, "invalid_grant");
   });
 
   it("rejects an assertion signed by a key outside the IdP's JWKS", async () => {
-    const server = await createEnterpriseServer("token-foreign", null);
+    const resource = await createSsoChannel("token-foreign");
     const assertion = await idp.signWithForeignKey({
       sub: "user-1",
       audience: BASE_URL,
       typOverride: "oauth-id-jag+jwt",
       extraClaims: {
         client_id: CLIENT_ID,
-        resource: `${BASE_URL}/mcp/${server.slug}`,
+        resource,
         jti: crypto.randomUUID(),
       },
     });

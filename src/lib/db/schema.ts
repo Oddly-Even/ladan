@@ -15,7 +15,6 @@ import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import type { DcatState } from "@/lib/dcat/consumer/types";
-import type { StoredRecipe } from "@/lib/recipes/types";
 import type { GoalExample } from "@/lib/goal-settings/types";
 import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
@@ -24,6 +23,15 @@ import type { ServicePublicationPresentation, ServiceSetupState } from "@/lib/sc
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
+import { RUNTIME_POLICY_MODES } from "@/lib/runtime/policy-modes";
+import { DATASET_PROVIDER_IDS, type CatalogSector } from "@/lib/source-catalog/types";
+import {
+  BUNDLE_RESOURCE_STATES,
+  BUNDLE_SIGNATURE_STATES,
+  BUNDLE_TARGET_TYPES,
+} from "@/lib/bundles/types";
+import type { BundleManifest as BundleManifestJson } from "@/lib/bundles/manifest";
+import { UPSTREAM_STATES, type UpstreamSweepStats } from "@/lib/integrations/upstream-status";
 import { DATA_LOCALITY_VALUES, SENSITIVITY_LEVEL_VALUES } from "@/lib/confidentiality/levels";
 import {
   type AnyPgColumn,
@@ -40,6 +48,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -185,20 +194,116 @@ export const openwebuiContent = pgTable(
 /**
  * Vendor-neutral curated prompt recipes — the single source projected to BOTH
  * the MCP `prompts` primitive (Eneo, native clients) and OpenWebUI slash-command
- * presets, so an org sees the same recipes whichever integration it uses. A
- * single row (`id` pinned to 'singleton' by a CHECK). `recipes` null ⇒ fall back
- * to the coded default catalog in `src/lib/recipes/catalog.ts` (resolved per
- * locale); a list (even empty) replaces it wholesale. Edited on /prompts; read
- * via `resolveRecipeOverrides` / the two projectors.
+ * presets, so an org sees the same recipes whichever integration it uses.
+ *
+ * One row per recipe, keyed on the stable id derived from the command
+ * (`idFromCommand`). The table is an OVERLAY on the coded default catalog in
+ * `src/lib/recipes/catalog.ts`, not a replacement for it: a row whose id matches
+ * a coded default overrides that default in place, a row with a new id appends,
+ * and a **tombstone** (`deleted_at` set, content columns null) suppresses a coded
+ * default the operator removed. An empty table ⇒ pure coded defaults. The merge
+ * lives in `resolveStoredRecipes`.
+ *
+ * The overlay grain is what lets a bundle own one recipe, notice that the
+ * operator edited *that* recipe, and offer adopt-or-keep on it — impossible
+ * against the wholesale array this replaced.
  */
-export const recipeOverride = pgTable(
-  "recipe_override",
+export const recipe = pgTable(
+  "recipe",
   {
-    id: text("id").primaryKey().default("singleton"),
-    recipes: jsonb("recipes").$type<StoredRecipe[]>(),
+    /** Stable recipe id (`idFromCommand`), e.g. "overview". Also the MCP prompt name. */
+    id: text("id").primaryKey(),
+    /** Authoring order in the effective list; coded defaults carry their catalog index. */
+    position: integer("position").notNull(),
+    command: text("command"),
+    title: text("title"),
+    /** Instruction template with `{{var}}` placeholders. */
+    body: text("body"),
+    /** ANY-OF tool-kind gate ([] ⇒ always available). */
+    requiresTools: jsonb("requires_tools").$type<string[]>().notNull().default([]),
+    /** Tombstone marker: a coded default the operator removed. Content columns are null. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** Provenance. A bundle-owned recipe is tracked by `bundle_resource`. */
+    source: text("source", { enum: ["operator", "bundle"] })
+      .notNull()
+      .default("operator"),
+    bundleId: uuid("bundle_id").references(() => bundle.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check("recipe_override_singleton", sql`${t.id} = 'singleton'`)],
+  (t) => [
+    check(
+      "recipe_content_or_tombstone",
+      sql`${t.deletedAt} IS NOT NULL OR (${t.command} IS NOT NULL AND ${t.title} IS NOT NULL AND ${t.body} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * The source catalog (källkatalog) — the curated registry of open-data sources
+ * an operator can install without hunting for URLs. Externalized from the
+ * in-repo arrays (`src/lib/source-catalog/{feeds,crawls,datasets}.ts`) so a
+ * distributable bundle can own catalog rows the same way it owns recipes.
+ *
+ * The repo stays the source of truth for BUILTIN content: the arrays are
+ * reconciled into this table on every `db:migrate` (`syncBuiltinCatalogEntries`),
+ * so adding an entry upstream is still a one-line array edit. The table is not
+ * operator-editable — which is why a bundle can claim a builtin entry by id
+ * with no conflict to resolve.
+ *
+ * Kind-specific columns are null off-kind and required on-kind (see the CHECK).
+ * `providerId` names a code-registered `DatasetProvider` — provider CODE is
+ * never bundle content, only the configuration that points at it.
+ */
+export const catalogEntry = pgTable(
+  "catalog_entry",
+  {
+    /** Stable catalog id, e.g. "riksdagen-sfs". The picker key and the tag suffix. */
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["feed", "crawl", "dataset"] }).notNull(),
+    /** Authoring order across the whole catalog, so the picker stays stable. */
+    position: integer("position").notNull(),
+    /** Grouping label shown to the operator (e.g. "Riksdagen", "Boverket"). */
+    provider: text("provider").notNull(),
+    label: text("label").notNull(),
+    description: text("description").notNull(),
+    /** `CatalogSector[]` — opt-in filtering tags. */
+    sectors: jsonb("sectors").$type<CatalogSector[]>().notNull().default([]),
+    /** Seeded onto the installed source's `data_source.authority_tier`. */
+    authority: text("authority", { enum: AUTHORITY_TIER_VALUES }),
+    /** kind=feed: the RSS/Atom URL, or a page that autodiscovers one. */
+    feedUrl: text("feed_url"),
+    /** kind=crawl: the verified seed URL. */
+    seedUrl: text("seed_url"),
+    crawlType: text("crawl_type", { enum: ["crawl", "sitemap"] }),
+    depth: integer("depth"),
+    crawlScope: text("crawl_scope", { enum: ["depth_limited", "path_prefix"] }),
+    /** kind=dataset: `DatasetProvider` registry id (src/lib/source-catalog/providers/). */
+    providerId: text("provider_id", { enum: DATASET_PROVIDER_IDS }),
+    /**
+     * Provenance. `builtin` rows are reconciled from the in-repo arrays on every
+     * migrate; `bundle` rows are owned by an installed bundle and left alone by
+     * that sweep. A bundle install CLAIMS a builtin entry by id — pure ownership
+     * transfer, no conflict, because the catalog was never operator-editable.
+     */
+    source: text("source", { enum: ["builtin", "bundle"] })
+      .notNull()
+      .default("builtin"),
+    bundleId: uuid("bundle_id").references(() => bundle.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_entry_kind_idx").on(t.kind),
+    check(
+      "catalog_entry_kind_fields",
+      sql`CASE ${t.kind}
+        WHEN 'feed' THEN ${t.feedUrl} IS NOT NULL
+        WHEN 'crawl' THEN ${t.seedUrl} IS NOT NULL AND ${t.crawlType} IS NOT NULL AND ${t.depth} IS NOT NULL AND ${t.crawlScope} IS NOT NULL
+        WHEN 'dataset' THEN ${t.providerId} IS NOT NULL
+        ELSE false END`,
+    ),
+  ],
 );
 
 /**
@@ -260,6 +365,21 @@ export const instanceSettings = pgTable(
       jsonb("source_type_settings").$type<
         Partial<Record<"web" | "push" | "curated" | "open-data", boolean>>
       >(),
+    /**
+     * Free-form markdown the grounding tool (`get_chat_grounding`, served by
+     * the `grounding` system mount and every runtime channel) appends to its
+     * response — deployment terminology, fiscal year, primary website. Was the
+     * grounding endpoint's `extra_context` template parameter before the
+     * mount consolidation (migration 0163).
+     */
+    groundingExtraContext: text("grounding_extra_context"),
+    /**
+     * DCAT publishing config for the `management` system mount's files surface
+     * (`/dcat/management/…`). Was `mcp_server.dcat` on the seeded management
+     * row before the mount consolidation (migration 0163). Null ⇒ not
+     * published.
+     */
+    managementDcat: jsonb("management_dcat").$type<DcatEndpointConfig | null>(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("instance_settings_singleton", sql`${t.id} = 'singleton'`)],
@@ -651,7 +771,7 @@ export const transcriptionModel = pgTable(
  * with a pinned embedding model. MCP endpoints reference collections
  * explicitly through their template `parameterValues`; creating a collection
  * also mints a paired knowledge endpoint scoped to exactly that collection
- * (`pairedMcpServerId`), and operators can wire any collection into further
+ * and operators wire any collection into an endpoint by hand,
  * endpoints from the MCP servers page.
  */
 export const collection = pgTable("collection", {
@@ -685,16 +805,6 @@ export const collection = pgTable("collection", {
    * servers inherit this flag from their collection.
    */
   externallyManaged: boolean("externally_managed").notNull().default(false),
-  /**
-   * The knowledge MCP endpoint auto-paired at collection creation
-   * (`ensurePairedKnowledgeEndpoint`): a plain template-backed `mcp_server`
-   * scoped to exactly this collection. Deleting the collection deletes the
-   * paired server in the same transaction; deleting the server manually just
-   * nulls this pointer (the collection survives and can be re-paired).
-   */
-  pairedMcpServerId: uuid("paired_mcp_server_id").references((): AnyPgColumn => mcpServer.id, {
-    onDelete: "set null",
-  }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -801,100 +911,6 @@ export const modelMigrationCollection = pgTable(
 );
 
 /**
- * MCP server: a separately-addressable endpoint with its own tool list and
- * auth model. Slug is part of the URL: `/mcp/{slug}`.
- *
- * Every server is **template-backed**: `templateId` references a code-defined
- * template in `src/mcp-templates/`; `parameterValues` carries the operator's
- * answers to the template's parameter prompts (collections are explicit
- * parameters — there is no implicit membership). Tools are materialized on
- * every request from `template.materialize(parameterValues)`.
- */
-export const mcpServer = pgTable("mcp_server", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  /**
-   * Operator-facing free-text summary of what this server is for. Used only by
-   * the admin UI (listing, filtering, detail page) — never sent over the MCP
-   * wire. The `/mcp/{slug}` surface stays governed by per-tool descriptions.
-   * Empty string = no description written yet.
-   */
-  description: text("description").notNull().default(""),
-  /**
-   * Authentication mode for the `/mcp/{slug}` endpoint:
-   *   - `api_key` — caller presents an `api_key` row's cleartext token as a
-   *     bearer. The key's scope (global or restricted to specific MCP servers)
-   *     determines whether this server accepts it. Machine-to-machine; no
-   *     caller identity beyond the key id.
-   *   - `oauth` — OAuth 2.1 JWT validated against the deployment's
-   *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from the
-   *     token and flows into ToolContext.caller. `requiredScopes` gates
-   *     access; NULL inherits OAUTH_DEFAULT_SCOPES.
-   *   - `enterprise_oauth` — enterprise-managed authorization (MCP SEP-990 /
-   *     ID-JAG): tokens are minted by Ladan's own embedded AS
-   *     (`/api/oauth/token`) in exchange for an IdP-issued ID-JAG assertion,
-   *     and verified against the local AS issuer. Same identity/scope/ABAC
-   *     semantics as `oauth`; only the issuer differs.
-   *   - `none` — no authentication. Every inbound request is accepted; the
-   *     endpoint is publicly callable. Intended for local development and
-   *     for servers that intentionally expose a fully-open tool surface.
-   *     Caller identity is null; `requiredScopes` is ignored.
-   */
-  authMode: text("auth_mode", { enum: ["api_key", "oauth", "enterprise_oauth", "none"] })
-    .notNull()
-    .default("api_key"),
-  /**
-   * OAuth scope strings the token's `scope` claim must contain to access
-   * this server. Tri-state:
-   *   NULL   → inherit OAUTH_DEFAULT_SCOPES
-   *   []     → explicit "no scope check" (any authenticated caller)
-   *   [...]  → replace the default (NOT additive)
-   * Only meaningful when authMode='oauth'.
-   */
-  requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
-  /**
-   * Backing grant for an `oauth`-mode server (NULL otherwise, and ignored on
-   * `api_key`/`none` modes). The grant supplies the collection ceiling
-   * (`api_key_collection`) and ABAC bindings (`api_key_user_binding`) that the
-   * verified JWT identity is narrowed against at request time — its bearer is
-   * never presented on the OAuth path. NULL ⇒ the endpoint is unscoped (every
-   * verified caller reaches the full corpus). See `src/lib/auth/api-keys.ts`
-   * `narrowCollectionCeilingForSubject`.
-   */
-  grantId: uuid("grant_id").references(() => apiKey.id, { onDelete: "set null" }),
-  /** Template id (e.g. "knowledge"). */
-  templateId: text("template_id").notNull(),
-  /**
-   * Operator-supplied values for the template's declared parameters. Shape
-   * is template-dependent; validated against the template's parameter schema
-   * at write time. Secrets are encrypted via `encryptString` before storage.
-   */
-  parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>().notNull().default({}),
-  /**
-   * Per-materialized-tool metadata overrides for template-backed servers.
-   * Keyed by the tool wire name returned from template.materialize().
-   * Freeform servers keep their row-level mcp_server_tool.description.
-   */
-  toolOverrides: jsonb("tool_overrides").$type<Record<string, unknown>>().notNull().default({}),
-  /**
-   * Lifecycle hint, not an authorization gate. `true` means an upstream
-   * integration provisioned this server and expects it to stay consistent
-   * with its own state — the operator UI still allows edits + deletes
-   * but collapses these rows into an accordion. Auto-spawned paired MCPs
-   * inherit this from their collection.
-   */
-  externallyManaged: boolean("externally_managed").notNull().default(false),
-  /**
-   * DCAT publishing config for this endpoint (`/dcat/{slug}/…` routes). Null =
-   * the DCAT surface is off (routes 404). Requires the endpoint's template to
-   * declare a files provider. See `src/lib/dcat/endpoint-config.ts`.
-   */
-  dcat: jsonb("dcat").$type<DcatEndpointConfig | null>(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-/**
  * Signing keys for Ladan's embedded OAuth authorization server (the ID-JAG
  * token endpoint, `src/lib/auth/as/`). One row per key; exactly one `active`
  * row signs new access tokens. Retired keys stay published in the local JWKS
@@ -931,7 +947,8 @@ export const asSigningKey = pgTable(
 
 /**
  * API key (the **Access grant**): a first-class bearer credential operators
- * mint and manage from the `/api-keys` page. THE access object — a grant's
+ * minted by a service when it publishes a channel, and inspected on the service
+ * page's Technical details panel or `/services/matrix`. THE access object — a grant's
  * reach is its `surfaces` (where the bearer is valid) intersected with its
  * collection ceiling (`api_key_collection`), capability ceiling
  * (`capabilityScope`), and the end-user plane. Endpoints carry no per-grant
@@ -972,7 +989,31 @@ export const apiKey = pgTable(
      */
     capabilityScope: jsonb("capability_scope").$type<Capability[] | null>(),
     /**
-     * Who minted this grant — the navigation axis for the `/api-keys` list.
+     * Collection-axis tri-state. `api_key_collection` alone cannot tell "this
+     * grant reaches everything" from "this grant reaches nothing" — both are
+     * zero rows. This flag disambiguates:
+     *   - `true`  ⇒ unrestricted: every collection, now and future.
+     *   - `false` ⇒ the ceiling IS the `api_key_collection` rows, including
+     *     the empty set (a collection-less service reaches no corpus at all).
+     * A service published without durable knowledge (an ephemeral file-analysis
+     * service) mints `false` with zero rows, which must never widen to "all".
+     * See `src/lib/auth/api-keys.ts` and docs/access-model.md.
+     */
+    collectionsUnrestricted: boolean("collections_unrestricted").notNull().default(false),
+    /**
+     * Content-tag slice of the knowledge axis (avgränsning): controlled-
+     * vocabulary keys the grant's retrieval is limited to, ANY-of, matched on
+     * the document OR its owning source. `NULL` ⇒ no slice (the whole reachable
+     * corpus — the default and the common case). Composes WITH the collection
+     * ceiling: reach = collections ∩ tag slice. Threaded as the `tags` ceiling
+     * on every tag-capable retrieval tool (`stampToolDefTagCeiling`), where the
+     * caller's `filters.tags` may only narrow within it. An empty array is
+     * normalized to NULL at the write path — "empty slice" (reach nothing) is
+     * expressed on the collection axis, not here.
+     */
+    knowledgeTags: text("knowledge_tags").array(),
+    /**
+     * Who minted this grant — the grouping axis on the access matrix.
      * Free text owned by the minting path, never branched on by core
      * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,
      * `openwebui`. New integrations introduce their own constant. Backs the
@@ -1525,6 +1566,13 @@ export const sourceDocument = pgTable(
     index("source_document_pii_matches_gin")
       .using("gin", t.piiMatches.op("jsonb_path_ops"))
       .where(sql`pii_matches IS NOT NULL AND pii_matches <> '{}'::jsonb`),
+    // Backs the caller-supplied `filters.metadata` containment probe
+    // (`metadata @> '{"department": "miljö"}'`) in search/browse. Same shape as
+    // the PII register index above: `jsonb_path_ops` because `@>` is the only
+    // operator, partial because many rows carry no metadata.
+    index("source_document_metadata_gin")
+      .using("gin", t.metadata.op("jsonb_path_ops"))
+      .where(sql`metadata IS NOT NULL`),
     index("source_document_collection_status_idx").on(t.collectionId, t.status),
     index("source_document_data_source_idx").on(t.dataSourceId),
     index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
@@ -1712,6 +1760,26 @@ export const grantTargetBinding = pgTable(
      * `@/lib/grants/provision-fingerprint`.
      */
     provisionedSnapshot: jsonb("provisioned_snapshot").$type<GrantProvisionSnapshot | null>(),
+    /**
+     * Last read of the DESTINATION — a different axis from the fingerprint above.
+     * The fingerprint answers "have we changed since the push"; this answers "is
+     * what we pushed still there". Detaching Ladan's MCP server in the vendor's
+     * own UI moves this and leaves the fingerprint untouched, which is exactly
+     * why both are stored. Cached because the read is a network call the service
+     * page cannot afford on every render. See `src/lib/integrations/upstream-status.ts`.
+     */
+    upstreamState: text("upstream_state", { enum: UPSTREAM_STATES }).notNull().default("unknown"),
+    /** Short vendor specifics for the operator (an id we looked for). Never a raw body. */
+    upstreamDetail: text("upstream_detail"),
+    upstreamCheckedAt: timestamp("upstream_checked_at", { withTimezone: true }),
+    /**
+     * How far the last extra-attachments sweep could see. The findings
+     * themselves live as `channel_enablement` rows (origin `discovered` /
+     * `adopted`) — this column keeps only the honesty stats ("swept N spaces,
+     * truncated") so a clean verdict never overclaims. Written by the explicit
+     * re-check's sweep, never by the render-path probe.
+     */
+    upstreamExtra: jsonb("upstream_extra").$type<UpstreamSweepStats | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("grant_target_binding_api_key_uq").on(t.apiKeyId)],
@@ -1725,15 +1793,29 @@ export const grantTargetBinding = pgTable(
  * both integrations; `chips` only for OpenWebUI.
  */
 export type GrantProvisionSnapshot = {
+  /** Snapshot format. v2 replaced the endpoint list with the single channel. */
   v: number;
   type: "openwebui" | "eneo";
-  endpoints: Array<{
-    slug: string;
+  /**
+   * The one runtime endpoint the push installs — a service channel's derived
+   * surface. v1 stored a LIST of configured endpoints resolved from the grant's
+   * collections; every v1 fingerprint therefore reads stale after the pivot,
+   * which is the correct signal (the installed URL really did change).
+   */
+  channel: {
+    ref: string;
     url: string;
     name: string;
-    /** How the endpoint authenticates — decides bearer vs SSO registration. */
-    authMode: "api_key" | "oauth" | "enterprise_oauth";
-  }>;
+    /**
+     * How callers authenticate there — decides bearer vs SSO registration.
+     * `none` never actually occurs in a stored snapshot (public channels are
+     * never provisioned to a target); it is here so the type matches
+     * `service_channel.credential_mode` verbatim.
+     */
+    credentialMode: "api_key" | "enterprise_oauth" | "none";
+  };
+  /** Collection slugs the channel's grant reaches. `null` ⇒ unrestricted. */
+  collections: string[] | null;
   toolKinds: string[];
   steering?: string;
   chips?: string[];
@@ -1772,7 +1854,7 @@ export const resourceTag = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     resourceType: text("resource_type", {
-      enum: ["collection", "crawl_source", "data_source", "mcp_server", "api_key"],
+      enum: ["collection", "crawl_source", "data_source", "api_key", "service"],
     }).notNull(),
     resourceId: uuid("resource_id").notNull(),
     key: text("key").notNull(),
@@ -1834,6 +1916,39 @@ export const tagVocabulary = pgTable(
   (t) => [
     uniqueIndex("tag_vocabulary_key_uq").on(t.key),
     index("tag_vocabulary_status_idx").on(t.status),
+  ],
+);
+
+/**
+ * Per-document content tags — the document-grain sibling of `resource_tag`.
+ * A dedicated junction (real FK, cascade) instead of the polymorphic table:
+ * documents number in the hundreds of thousands, so orphan rows and the
+ * denormalized per-row label `resource_tag` tolerates would be real costs here.
+ * Keys come from the controlled vocabulary (`tag_vocabulary`, `approved` only);
+ * labels are resolved through it at read time. Deliberately OUTSIDE
+ * `content_hash`/`index_hash` (like `authority_tier`), so retagging never
+ * re-chunks or re-embeds. The search-time tag filter matches a document when
+ * it or its owning source (`resource_tag` on `data_source`/`crawl_source`,
+ * scope `content`) carries the key.
+ */
+export const sourceDocumentTag = pgTable(
+  "source_document_tag",
+  {
+    sourceDocumentId: uuid("source_document_id")
+      .references(() => sourceDocument.id, { onDelete: "cascade" })
+      .notNull(),
+    /** Canonical vocabulary key — same regex as `resource_tag.key`. */
+    key: text("key").notNull(),
+    /** Who applied it: a pipeline (`system`: push payloads, curated frontmatter) or an operator (`user`). */
+    kind: text("kind", { enum: ["system", "user"] })
+      .notNull()
+      .default("user"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sourceDocumentId, t.key] }),
+    // Backs the search-time `key = ANY(...)` EXISTS probe and per-tag match counts.
+    index("source_document_tag_key_idx").on(t.key, t.sourceDocumentId),
   ],
 );
 
@@ -1946,10 +2061,15 @@ export const uploadedFile = pgTable(
      * page was re-crawled this run and no longer links it. Null elsewhere.
      */
     linkedFromUrl: text("linked_from_url"),
-    /** Set ⇔ this row is MCP-owned (uploaded via /api/mcp/{slug}/files). */
-    mcpServerId: uuid("mcp_server_id").references(() => mcpServer.id, {
-      onDelete: "cascade",
-    }),
+    /**
+     * Set ⇔ this row is MCP-owned. The owning surface's scoping id: an
+     * `mcp_server` row id on template surfaces, or the `service_channel` id on
+     * a published service's derived runtime endpoint. A SOFT reference (no FK)
+     * because the runtime surface has no `mcp_server` row. Template-server
+     * deletion purges its rows explicitly (`deleteMcpServerBySlug`); runtime
+     * session files always carry `expires_at` and fall to the TTL cleanup.
+     */
+    mcpServerId: uuid("mcp_server_id"),
     /** Client-supplied `Mcp-Session-Id` header value. Opaque scoping label. */
     mcpSessionId: text("mcp_session_id"),
     name: text("name").notNull(),
@@ -2359,7 +2479,6 @@ export const usageEvent = pgTable(
         "eval-assistant-chat",
         "mcp-chat-plan",
         "mcp-chat-synth",
-        "endpoint-chat-synth",
         "rerank",
       ],
     }).notNull(),
@@ -2630,7 +2749,7 @@ export const querySignal = pgTable(
 
 /** One applied fix recorded on a gap cluster (display-only resolution trail). */
 export type AppliedRemediation = {
-  kind: "install_catalog_source" | "tune_crawl" | "tune_retrieval" | "create_space";
+  kind: "install_catalog_source" | "tune_crawl" | "create_space";
   /** Proper-noun label of what was applied (source/space/model name). */
   label: string;
   /** The knowledge space the fix targeted. */
@@ -3148,65 +3267,6 @@ export const evalResult = pgTable(
   ],
 );
 
-/**
- * `completion_endpoint` — an operator-published inference surface. Unlike an
- * `mcp_server` (which exposes tools), a completion endpoint runs a completion
- * model over the knowledge its **grant** scopes (read-only) and is what an
- * external site calls for a grounded chat. Access is public-by-slug, gated by
- * per-IP/per-session rate limits + optional Cloudflare Turnstile (keys come
- * from env — TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY — the row only opts in).
- *
- * The endpoint is a CONSUMER of the same access object as everything else: it
- * owns a `chat`-surface grant whose collection + capability ceiling defines
- * the tool surface its model gets. The grant's bearer is minted and discarded
- * — every wire gate rejects the `chat` surface; only this endpoint's runtime
- * consumes the scope.
- *
- * Model selection lives HERE, never on the grant: a grant answers who may
- * reach what (access), an endpoint answers what runs there (configuration).
- * Same split as `mcp_server.parameterValues` pinning models for tool servers.
- */
-export const completionEndpoint = pgTable("completion_endpoint", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  description: text("description").notNull().default(""),
-  completionModelId: uuid("completion_model_id")
-    .references(() => completionModel.id, { onDelete: "restrict" })
-    .notNull(),
-  /**
-   * Synthesis model for the surface's gated tools (qa / summarize /
-   * deep_retrieve / overview / deep_research). Null ⇒ same as
-   * `completionModelId`. `set null` on model delete reverts the tools to the
-   * chat model instead of blocking the delete.
-   */
-  toolCompletionModelId: uuid("tool_completion_model_id").references(() => completionModel.id, {
-    onDelete: "set null",
-  }),
-  /**
-   * Transcription model for the surface's audio tools. Null ⇒ deployment
-   * default (the audio tools disappear when no default is registered either).
-   */
-  transcriptionModelId: uuid("transcription_model_id").references(() => transcriptionModel.id, {
-    onDelete: "set null",
-  }),
-  /** The chat-surface grant whose scope the endpoint's chat consumes. */
-  grantId: uuid("grant_id")
-    .references((): AnyPgColumn => apiKey.id, { onDelete: "restrict" })
-    .notNull(),
-  enabled: boolean("enabled").notNull().default(true),
-  // Access policy.
-  sessionTtlSeconds: integer("session_ttl_seconds").notNull().default(900),
-  rateLimitPerIp: integer("rate_limit_per_ip").notNull().default(20),
-  rateLimitWindowSeconds: integer("rate_limit_window_seconds").notNull().default(3600),
-  chatMaxPerSession: integer("chat_max_per_session").notNull().default(30),
-  // Cloudflare Turnstile opt-in. The widget keys are deployment-wide env
-  // (TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY); enabling requires them set.
-  turnstileEnabled: boolean("turnstile_enabled").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
 // ---------------------------------------------------------------------------
 // otel_span / otel_log — the built-in telemetry store.
 //
@@ -3317,6 +3377,24 @@ export const service = pgTable("service", {
     .$type<Capability[]>()
     .notNull()
     .default(sql`'["knowledge"]'::jsonb`),
+  /**
+   * Content-tag slice (avgränsning) of the service's knowledge declaration:
+   * controlled-vocabulary keys its channels' retrieval is limited to, ANY-of,
+   * matched on the document or its owning source. `NULL` ⇒ no slice (the whole
+   * declared corpus). Propagated to every channel grant's
+   * `api_key.knowledge_tags` by the channel sync, exactly like the collection
+   * set — the service declares, the grant enforces. Empty arrays normalize to
+   * NULL at the write path.
+   */
+  knowledgeTags: text("knowledge_tags").array(),
+  /**
+   * DCAT publishing config for the service's files surface
+   * (`/dcat/{serviceSlug}/…` over the declared knowledge spaces). Null ⇒ off.
+   * Replaces the per-endpoint `mcp_server.dcat` for data surfaces; anonymous
+   * harvesting requires the service to have a live public (`none`) channel,
+   * otherwise a bearer must BE one of the service's channel grants.
+   */
+  dcat: jsonb("dcat").$type<DcatEndpointConfig | null>(),
   /** The operator responsible for the outcome. Kept when the user is deleted. */
   ownerUserId: uuid("owner_user_id").references(() => user.id, { onDelete: "set null" }),
   /**
@@ -3342,6 +3420,113 @@ export const service = pgTable("service", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Per-service runtime policy — WHICH models and retrieval settings the service's
+ * channels run on, as opposed to WHAT they may reach (the grant's ceiling).
+ * Optional: **no row means the deployment defaults**, which is the normal case
+ * and behaves exactly as it did before this table existed.
+ *
+ * Each model axis is a `(mode, model_id)` pair rather than a nullable id,
+ * because null would have to mean two different things. The three modes are
+ * distinct operator intents:
+ *
+ *   - `inherit`  — follow the deployment default, including when that changes.
+ *   - `disabled` — the feature is off for this service; the tools that need the
+ *                  model are not emitted, even though a default exists.
+ *   - `pinned`   — this exact model, regardless of the deployment default.
+ *
+ * The model references are `restrict`, so a model a service depends on cannot be
+ * deleted out from under it; the friendly refusal lives in the providers
+ * commands (`getRerankModelUsage` and siblings).
+ *
+ * Resolution + validation: `src/lib/services/runtime-policy.ts`.
+ */
+export const serviceRuntimePolicy = pgTable(
+  "service_runtime_policy",
+  {
+    serviceId: uuid("service_id")
+      .primaryKey()
+      .references(() => service.id, { onDelete: "cascade" }),
+
+    /** Synthesis model: deep_retrieve / overview / deep_research / file qa + summarize. */
+    completionMode: text("completion_mode", { enum: RUNTIME_POLICY_MODES })
+      .notNull()
+      .default("inherit"),
+    completionModelId: uuid("completion_model_id").references(() => completionModel.id, {
+      onDelete: "restrict",
+    }),
+
+    /** Speech-to-text; its presence is what surfaces the audio tools at all. */
+    transcriptionMode: text("transcription_mode", { enum: RUNTIME_POLICY_MODES })
+      .notNull()
+      .default("inherit"),
+    transcriptionModelId: uuid("transcription_model_id").references(() => transcriptionModel.id, {
+      onDelete: "restrict",
+    }),
+
+    /** Groundedness scorer (a completion model). `inherit` ⇒ the helper default. */
+    groundednessMode: text("groundedness_mode", { enum: RUNTIME_POLICY_MODES })
+      .notNull()
+      .default("inherit"),
+    groundednessModelId: uuid("groundedness_model_id").references(() => completionModel.id, {
+      onDelete: "restrict",
+    }),
+
+    /** Reranker for search_knowledge (precise), deep_retrieve and overview. */
+    rerankMode: text("rerank_mode", { enum: RUNTIME_POLICY_MODES }).notNull().default("inherit"),
+    rerankModelId: uuid("rerank_model_id").references(() => rerankModel.id, {
+      onDelete: "restrict",
+    }),
+
+    /**
+     * Operator-fixed provenance floor (Biba integrity). `NULL` ⇒ no floor; a
+     * caller may RAISE it per query via `filters.authority_floor` but never
+     * lower it. See `src/lib/authority/tiers.ts`.
+     */
+    authorityFloor: text("authority_floor", { enum: AUTHORITY_TIER_VALUES }),
+    /** Collapse a tier-spanning result set to its highest tier present. */
+    noMix: boolean("no_mix").notNull().default(false),
+    /**
+     * Percentage of synthesized answers that get groundedness-scored. `NULL` ⇒
+     * inherit the tool default (every answer).
+     */
+    groundednessSamplePercent: smallint("groundedness_sample_percent"),
+    /**
+     * Attach the interactive MCP Apps result cards to `search_knowledge`.
+     * `NULL` ⇒ inherit (off).
+     */
+    resultUi: boolean("result_ui"),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // A pinned axis must name a model, and a non-pinned one must not carry a
+    // stale id — otherwise "inherit" and "pinned" become indistinguishable in
+    // the row and the resolver would have to guess.
+    check(
+      "service_runtime_policy_completion_pin",
+      sql`(${t.completionMode} = 'pinned') = (${t.completionModelId} IS NOT NULL)`,
+    ),
+    check(
+      "service_runtime_policy_transcription_pin",
+      sql`(${t.transcriptionMode} = 'pinned') = (${t.transcriptionModelId} IS NOT NULL)`,
+    ),
+    check(
+      "service_runtime_policy_groundedness_pin",
+      sql`(${t.groundednessMode} = 'pinned') = (${t.groundednessModelId} IS NOT NULL)`,
+    ),
+    check(
+      "service_runtime_policy_rerank_pin",
+      sql`(${t.rerankMode} = 'pinned') = (${t.rerankModelId} IS NOT NULL)`,
+    ),
+    check(
+      "service_runtime_policy_sample_percent_range",
+      sql`${t.groundednessSamplePercent} IS NULL OR (${t.groundednessSamplePercent} >= 0 AND ${t.groundednessSamplePercent} <= 100)`,
+    ),
+  ],
+);
 
 /** The knowledge policy a service declares. Every space contributes equally. */
 export const serviceCollection = pgTable(
@@ -3373,8 +3558,8 @@ export const serviceCollection = pgTable(
  * A channel connects ONE grant to ONE service (the grant is the credential a
  * tool presents; the channel is the operator-facing "where this service is
  * available" row). Globally unique per grant — a grant serves at most one
- * service. Destination and sync state stay derived from `grant_target_binding`
- * / `completion_endpoint`; deleting the row detaches, never revokes.
+ * service. Destination and sync state stay derived from
+ * `grant_target_binding`; deleting the row detaches, never revokes.
  */
 export const serviceChannel = pgTable(
   "service_channel",
@@ -3389,12 +3574,46 @@ export const serviceChannel = pgTable(
     /** Operator-facing label ("Eneo — analysrummet"), independent of the grant name. */
     label: text("label").notNull(),
     /**
+     * Opaque, URL-safe public token — the `{channelRef}` in
+     * `/mcp/runtime/{channelRef}`, this channel's derived MCP endpoint. NOT the
+     * row's uuid: the URL is handed to an integration, so it must leak no
+     * internal identifier and stay re-pointable. Minted by `mintChannelRef()`
+     * (`src/lib/runtime/channel-ref.ts`). See docs/runtime-endpoint.md.
+     */
+    channelRef: text("channel_ref").notNull(),
+    /**
+     * How callers authenticate at this channel's runtime URL, set at publish
+     * from the destination choice:
+     *   - `api_key`          — the integration installs the channel's own
+     *     bearer. Also serves the REST/OpenAPI projection.
+     *   - `enterprise_oauth` — the destination brokers per-user tokens against
+     *     Ladan's embedded AS, with the channel URL as the OAuth audience. The
+     *     channel's grant supplies the ceiling and the ABAC bindings.
+     *   - `none`             — anonymous public surface (`public_mcp`
+     *     destination). No credential is required or accepted as meaningful;
+     *     the channel's grant exists purely as the enforcement row supplying
+     *     the ceiling, and its bearer is never revealed. Publish-gated on
+     *     public-only content sensitivity and no session-intake capabilities.
+     *     Also serves the REST/OpenAPI projection.
+     */
+    credentialMode: text("credential_mode", { enum: ["api_key", "enterprise_oauth", "none"] })
+      .notNull()
+      .default("api_key"),
+    /**
+     * OAuth scopes an `enterprise_oauth` channel requires, with the same
+     * tri-state as `mcp_server.required_scopes` had: NULL inherits the
+     * deployment's `OAUTH_DEFAULT_SCOPES`, an explicit empty array means "any
+     * valid token, no scope check". Ignored by the other credential modes.
+     * The landing spot for endpoint-migration re-homing — no operator UI yet.
+     */
+    requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
+    /**
      * Operator intent. This must not be inferred from whether provisioning has
      * succeeded: a managed channel that is waiting is still a managed channel,
      * not a direct MCP connection.
      */
     mode: text("mode", {
-      enum: ["direct_mcp", "managed_integration", "completion_chat"],
+      enum: ["direct_mcp", "managed_integration"],
     })
       .notNull()
       .default("direct_mcp"),
@@ -3431,8 +3650,172 @@ export const serviceChannel = pgTable(
   },
   (t) => [
     uniqueIndex("service_channel_api_key_uq").on(t.apiKeyId),
+    uniqueIndex("service_channel_ref_uq").on(t.channelRef),
     index("service_channel_service_idx").on(t.serviceId),
   ],
+);
+
+export const CHANNEL_ENABLEMENT_KINDS = ["space", "assistant", "server_duplicate"] as const;
+export type ChannelEnablementKind = (typeof CHANNEL_ENABLEMENT_KINDS)[number];
+
+export const CHANNEL_ENABLEMENT_ORIGINS = ["ladan", "discovered", "adopted"] as const;
+export type ChannelEnablementOrigin = (typeof CHANNEL_ENABLEMENT_ORIGINS)[number];
+
+/**
+ * Where a managed channel's registered server is enabled at the destination —
+ * one row per surface, mirroring the vendor's own model (Eneo registers a
+ * server GLOBALLY; spaces and assistants merely enable/disable it). The
+ * channel is the connection (one grant, one registration); these rows are its
+ * reach:
+ *
+ * - `kind`: `space` and `assistant` are real enablements (`parentRef` ties an
+ *   assistant to its space); `server_duplicate` records a copied registration
+ *   on the same runtime URL found by the sweep — reach, but not a surface.
+ * - `origin`: `ladan` rows were enabled by Ladan's own provisioning;
+ *   `discovered` rows were found at the destination by the upstream sweep and
+ *   await the operator's decision; `adopted` is a discovered row the operator
+ *   approved as intended reach (the acknowledgment that survives re-sweeps).
+ * - `wired`: whether the last destination read still saw the enablement in
+ *   place — the per-row "Finns hos mottagaren"/"Bortkopplad" the probe keeps
+ *   current. Discovered/adopted rows flip back off the list when a sweep no
+ *   longer finds them wired.
+ * - `acknowledgedAt/By`: the per-SPACE access acknowledgment (who reaches the
+ *   service is governed by that space's membership). Assistants inside an
+ *   acknowledged space inherit it and carry null here.
+ */
+export const channelEnablement = pgTable(
+  "channel_enablement",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => serviceChannel.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: CHANNEL_ENABLEMENT_KINDS }).notNull(),
+    /** Vendor ref: the Eneo space/assistant id, or the duplicate server's id. */
+    targetRef: text("target_ref").notNull(),
+    /** Display name captured at enable/adopt/discovery time. */
+    name: text("name"),
+    /** The parent space's vendor ref, for assistant rows. */
+    parentRef: text("parent_ref"),
+    /** True when Ladan created the underlying vendor object during enable. */
+    created: boolean("created").notNull().default(false),
+    origin: text("origin", { enum: CHANNEL_ENABLEMENT_ORIGINS }).notNull().default("ladan"),
+    wired: boolean("wired").notNull().default(true),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    acknowledgedBy: text("acknowledged_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("channel_enablement_uq").on(t.channelId, t.kind, t.targetRef),
+    index("channel_enablement_channel_idx").on(t.channelId),
+  ],
+);
+
+/**
+ * An installed bundle — a versioned, signed package that configures this
+ * instance for a vertical ("Svensk kommun"). Applied by REPLICATION, never
+ * proxying: everything a bundle carries lands as ordinary Ladan rows.
+ *
+ * A bundle produces RAW MATERIAL only. Installing it never creates a grant,
+ * publishes a channel, or connects an integration — the chain strip leads the
+ * operator onward from there.
+ */
+export const bundle = pgTable(
+  "bundle",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Reverse-DNS bundle id from the manifest, e.g. `se.oddlyeven.kommun`. */
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    publisherName: text("publisher_name").notNull(),
+    /** sha256 of the publisher's raw Ed25519 key — what the trust store pins. */
+    publisherFingerprint: text("publisher_fingerprint").notNull(),
+    installedVersion: text("installed_version").notNull(),
+    installedManifest: jsonb("installed_manifest").$type<BundleManifestJson>().notNull(),
+    /** A staged newer version awaiting review; null when up to date. */
+    availableVersion: text("available_version"),
+    availableManifest: jsonb("available_manifest").$type<BundleManifestJson>(),
+    /**
+     * Where updates would be fetched from. v1 installs by file import only, so
+     * this is recorded and never dialled — the fetcher lands with the channel
+     * slice.
+     */
+    channelUrl: text("channel_url"),
+    /** Placeholder for the paid kunskapsprenumeration; unused by the free engine. */
+    entitlement: jsonb("entitlement"),
+    signatureState: text("signature_state", { enum: BUNDLE_SIGNATURE_STATES }).notNull(),
+    /** Set when installed unverified: who acknowledged the air-gap import. */
+    acknowledgedBy: text("acknowledged_by"),
+    installedAt: timestamp("installed_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("bundle_key_uq").on(t.key)],
+);
+
+/**
+ * One bundle-owned resource and its place in the three-way update engine.
+ *
+ * `appliedFingerprint` / `appliedSnapshot` are the **base** leg: what the last
+ * apply (or adopt, or "keep our version") recorded. The engine compares base
+ * against the incoming manifest digest (upstream) and against a freshly
+ * recomputed canonical (local) — all three produced by the same per-kind
+ * canonicalizer in `src/lib/bundles/fingerprint.ts`.
+ *
+ * "Keep our version" ADVANCES the base without changing the local row. That is
+ * what stops the dpkg-conffile nagging: the operator is re-prompted only if
+ * upstream changes again.
+ */
+export const bundleResource = pgTable(
+  "bundle_resource",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bundleId: uuid("bundle_id")
+      .notNull()
+      .references(() => bundle.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    /** Stable key within the bundle — the reconciliation key across versions. */
+    resourceKey: text("resource_key").notNull(),
+    /** Selection group; a declined group's future members do not auto-add. */
+    groupKey: text("group_key").notNull(),
+    title: text("title").notNull(),
+    state: text("state", { enum: BUNDLE_RESOURCE_STATES }).notNull().default("managed"),
+    /** Which table the resource landed on, and the row's id as text. */
+    targetType: text("target_type", { enum: BUNDLE_TARGET_TYPES }),
+    targetId: text("target_id"),
+    /** Bundle version whose content the base leg represents. */
+    appliedVersion: text("applied_version"),
+    appliedFingerprint: text("applied_fingerprint"),
+    appliedSnapshot: jsonb("applied_snapshot"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bundle_resource_key_uq").on(t.bundleId, t.resourceKey),
+    index("bundle_resource_state_idx").on(t.bundleId, t.state),
+    index("bundle_resource_target_idx").on(t.targetType, t.targetId),
+  ],
+);
+
+/**
+ * Publishers the operator has trusted beyond the key pinned in code. Added by
+ * confirming a fingerprint, distro-keyring style — a key that arrives with the
+ * artifact it signs is not a trust root.
+ */
+export const bundlePublisher = pgTable(
+  "bundle_publisher",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** sha256 of the raw Ed25519 public key. */
+    fingerprint: text("fingerprint").notNull(),
+    name: text("name").notNull(),
+    /** Raw Ed25519 public key, base64. */
+    publicKey: text("public_key").notNull(),
+    trustedAt: timestamp("trusted_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Audit-style actor ref of the confirming operator (label, not an FK). */
+    trustedBy: text("trusted_by"),
+  },
+  (t) => [uniqueIndex("bundle_publisher_fingerprint_uq").on(t.fingerprint)],
 );
 
 // ---------------------------------------------------------------------------

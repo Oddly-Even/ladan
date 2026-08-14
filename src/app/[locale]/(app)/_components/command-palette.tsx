@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/command";
 import {
   ACTIVITY,
-  ADVANCED,
+  KNOWLEDGE,
   SYSTEM,
   INTEGRATIONS,
   REFERENCE,
@@ -32,15 +32,16 @@ import {
 } from "./nav";
 
 /**
- * Palette sections mirror the sidebar groups, in the same pipeline order
- * (shared `nav.ts` data). The Integrations submenu is flattened into its
- * parent group's section; the top-level dashboard rides with Knowledge.
+ * Palette sections mirror the sidebar groups, in the same order (shared
+ * `nav.ts` data). The Integrations submenu is flattened into its parent
+ * group's section, and the palette-only extras ride with System — the
+ * Åtkomstmatris belongs beside the services entries it drills into.
  */
 const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
   { groupKey: "services", entries: TOP_LEVEL },
   { groupKey: "activity", entries: ACTIVITY },
-  { groupKey: "advanced", entries: [...ADVANCED, ...PALETTE_EXTRAS] },
-  { groupKey: "system", entries: [...SYSTEM, ...INTEGRATIONS] },
+  { groupKey: "knowledge", entries: KNOWLEDGE },
+  { groupKey: "system", entries: [...SYSTEM, ...INTEGRATIONS, ...PALETTE_EXTRAS] },
   { groupKey: "reference", entries: REFERENCE },
 ];
 

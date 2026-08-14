@@ -67,7 +67,7 @@ async function ingestSource(
 
 beforeAll(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, collection_embedding_model, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, collection_embedding_model, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
   fixtureServer = await startFixtureServer([
     {

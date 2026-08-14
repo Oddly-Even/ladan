@@ -45,6 +45,8 @@ export type EvalSetRow = {
   name: string;
   description: string | null;
   matchGrain: MatchGrain;
+  /** UX hint only — the grant the set was authored from (service attribution). */
+  originGrantId: string | null;
   collections: { id: string; name: string }[];
   questionCount: number;
   runCount: number;
@@ -59,6 +61,7 @@ export async function listEvalSets(): Promise<EvalSetRow[]> {
       name: evalSet.name,
       description: evalSet.description,
       matchGrain: evalSet.matchGrain,
+      originGrantId: evalSet.originGrantId,
       createdAt: evalSet.createdAt,
     })
     .from(evalSet)
@@ -336,6 +339,30 @@ export async function listRunsForGrant(apiKeyId: string, limit = 10) {
       or(
         sql`${evalRun.armA}->'source'->>'apiKeyId' = ${apiKeyId}`,
         sql`${evalRun.armB}->'source'->>'apiKeyId' = ${apiKeyId}`,
+      ),
+    )
+    .orderBy(desc(evalRun.createdAt))
+    .limit(limit);
+}
+
+/**
+ * Latest runs whose A or B arm exercised ANY of these grants — the service
+ * page's "how does this service actually score" line (a service's channels are
+ * its grants). Same truthfulness rule as `listRunsForGrant`: the arm jsonb is
+ * the record of what ran; `originGrantId` is only a hint.
+ */
+export async function listRunsForGrants(apiKeyIds: string[], limit = 5) {
+  if (apiKeyIds.length === 0) return [];
+  return db
+    .select({ run: evalRun, setId: evalSet.id, setName: evalSet.name })
+    .from(evalRun)
+    .innerJoin(evalSet, eq(evalRun.evalSetId, evalSet.id))
+    .where(
+      or(
+        ...apiKeyIds.flatMap((apiKeyId) => [
+          sql`${evalRun.armA}->'source'->>'apiKeyId' = ${apiKeyId}`,
+          sql`${evalRun.armB}->'source'->>'apiKeyId' = ${apiKeyId}`,
+        ]),
       ),
     )
     .orderBy(desc(evalRun.createdAt))

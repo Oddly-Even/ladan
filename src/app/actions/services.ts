@@ -4,14 +4,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "@/lib/openapi/zod";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
+  ServiceAcknowledgeChannelReachSchema,
   ServiceAdoptCandidateSchema,
   ServiceAttachChannelSchema,
   ServiceAttachCollectionSchema,
+  ServiceChannelDiagnoseSchema,
   ServiceCreateDraftSchema,
   ServiceCreateFromSetupSchema,
   ServiceCreateSchema,
   ServiceProvisionKnowledgeSchema,
   ServicePublishChannelSchema,
+  ServiceRuntimePolicySchema,
   ServiceSaveSetupStateSchema,
   ServiceSetContentDefaultSchema,
   ServiceUpdateSchema,
@@ -19,6 +22,7 @@ import {
 import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
 import { SENSITIVITY_LEVELS, type SensitivityLevel } from "@/lib/confidentiality/levels";
 import {
+  acknowledgeServiceChannelReachCommand,
   adoptServiceCandidateCommand,
   archiveServiceCommand,
   attachServiceChannelCommand,
@@ -27,6 +31,7 @@ import {
   createServiceCommand,
   createServiceDraftCommand,
   createServiceFromSetupCommand,
+  diagnoseServiceChannelCommand,
   deleteServiceCommand,
   detachServiceChannelCommand,
   detachServiceCollectionCommand,
@@ -34,9 +39,14 @@ import {
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
   rotateServiceChannelCommand,
+  checkServiceChannelUpstreamCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
+  clearServiceRuntimePolicyCommand,
+  getServiceRuntimePolicyCommand,
   setServiceContentDefaultCommand,
+  setServiceContentTagsCommand,
+  setServiceRuntimePolicyCommand,
   unarchiveServiceCommand,
   unpublishServiceChannelCommand,
   updateServiceCommand,
@@ -58,12 +68,36 @@ export async function createServiceAction(input: unknown) {
   return created;
 }
 
+/** Read-only channel diagnosis — no mutation, no revalidation. */
+export async function diagnoseServiceChannelAction(slug: string, input: unknown) {
+  return translateServiceError(async () =>
+    diagnoseServiceChannelCommand(
+      await authzFromSession(),
+      slug,
+      ServiceChannelDiagnoseSchema.parse(input),
+    ),
+  );
+}
+
 export async function updateServiceAction(slug: string, input: unknown) {
   const updated = await translateServiceError(async () =>
     updateServiceCommand(await authzFromSession(), slug, ServiceUpdateSchema.parse(input)),
   );
   revalidateServices(slug);
   return updated;
+}
+
+/** Replace one service's content tags (the per-resource "Lägg till taggar" editor). */
+export async function setServiceContentTagsAction(
+  slug: string,
+  tags: { key: string; label: string }[],
+): Promise<{ tagged: number }> {
+  const result = await translateServiceError(async () =>
+    setServiceContentTagsCommand(await authzFromSession(), slug, tags),
+  );
+  revalidateServices(slug);
+  revalidatePath("/tags");
+  return result;
 }
 
 export async function archiveServiceAction(slug: string) {
@@ -235,6 +269,35 @@ export async function retryServiceChannelAction(slug: string, apiKeyId: string) 
   return detail;
 }
 
+/**
+ * Re-read one channel's destination now. Bypasses the probe cache — this is the
+ * operator asking, not a page render.
+ */
+export async function checkServiceChannelUpstreamAction(slug: string, apiKeyId: string) {
+  const result = await translateServiceError(async () =>
+    checkServiceChannelUpstreamCommand(await authzFromSession(), slug, z.uuid().parse(apiKeyId)),
+  );
+  revalidateServices(slug);
+  return result;
+}
+
+/** Approve reach the sweep found beyond the recorded destination. */
+export async function acknowledgeServiceChannelReachAction(
+  slug: string,
+  apiKeyId: string,
+  refIds: string[],
+) {
+  const result = await translateServiceError(async () =>
+    acknowledgeServiceChannelReachCommand(
+      await authzFromSession(),
+      slug,
+      ServiceAcknowledgeChannelReachSchema.parse({ apiKeyId, refIds }),
+    ),
+  );
+  revalidateServices(slug);
+  return result;
+}
+
 export async function unpublishServiceChannelAction(slug: string, apiKeyId: string) {
   const detail = await translateServiceError(async () =>
     unpublishServiceChannelCommand(await authzFromSession(), slug, z.uuid().parse(apiKeyId)),
@@ -274,6 +337,38 @@ export async function saveServiceSetupStateAction(slug: string, input: unknown) 
   );
   revalidateServices(slug);
   return detail;
+}
+
+/** The service's declared runtime policy plus what it resolves to right now. */
+export async function getServiceRuntimePolicyAction(slug: string) {
+  return translateServiceError(async () =>
+    getServiceRuntimePolicyCommand(await authzFromSession(), slug),
+  );
+}
+
+/**
+ * Declare which models and retrieval settings this service's channels run on.
+ * Takes effect on every live channel immediately — the UI warns before saving.
+ */
+export async function setServiceRuntimePolicyAction(slug: string, input: unknown) {
+  const policy = await translateServiceError(async () =>
+    setServiceRuntimePolicyCommand(
+      await authzFromSession(),
+      slug,
+      ServiceRuntimePolicySchema.parse(input),
+    ),
+  );
+  revalidateServices(slug);
+  return policy;
+}
+
+/** Drop every override — back to deployment defaults on every axis. */
+export async function clearServiceRuntimePolicyAction(slug: string) {
+  const policy = await translateServiceError(async () =>
+    clearServiceRuntimePolicyCommand(await authzFromSession(), slug),
+  );
+  revalidateServices(slug);
+  return policy;
 }
 
 /** Import every safe legacy delivery as a migrated service. Idempotent. */

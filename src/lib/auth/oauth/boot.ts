@@ -1,13 +1,13 @@
 /**
- * Boot-time sanity check for the OAuth resource-server config. Runs once
- * at startup (from `src/instrumentation.ts`). Refuses to start the
- * process when any `mcp_server` row is `auth_mode='oauth'` but the
- * deployment has no `OAUTH_ISSUER` configured — that combination would
- * mean every oauth-mode call returns `discovery_failed`, which is loud
- * at runtime but silent at deploy time. We want loud at deploy time.
+ * Boot-time sanity check for the enterprise-managed-authorization config.
+ * Runs once at startup (from `src/instrumentation.ts`). Refuses to start
+ * the process when any `service_channel` is `credential_mode =
+ * 'enterprise_oauth'` but neither IDJAG_TRUSTED_ISSUER nor OAUTH_ISSUER is
+ * configured — that combination would mean every SSO call fails, which is
+ * loud at runtime but silent at deploy time. We want loud at deploy time.
  *
- * Static-bearer servers are unaffected: if no oauth rows exist, this is
- * a no-op even when `OAUTH_ISSUER` is unset.
+ * Static-bearer channels are unaffected: with no SSO channels this is a
+ * no-op even when both issuer vars are unset.
  */
 import postgres from "postgres";
 import { logger } from "@/lib/logger";
@@ -16,16 +16,15 @@ export async function assertOAuthBootConfig(): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) return; // db not configured here — leave the DB-level error to surface elsewhere
 
-  const issuerSet = (process.env.OAUTH_ISSUER ?? "").length > 0;
   // Enterprise-managed auth (ID-JAG) accepts either its own issuer var or
   // the shared OAUTH_ISSUER fallback.
-  const idJagIssuerSet = issuerSet || (process.env.IDJAG_TRUSTED_ISSUER ?? "").length > 0;
-  // No oauth/enterprise rows means no constraint — skip the lookup entirely
-  // when both issuer requirements are already satisfiable.
-  if (issuerSet) {
+  const idJagIssuerSet =
+    (process.env.OAUTH_ISSUER ?? "").length > 0 ||
+    (process.env.IDJAG_TRUSTED_ISSUER ?? "").length > 0;
+  if (idJagIssuerSet) {
     logger.info(
       {
-        issuer: process.env.OAUTH_ISSUER,
+        issuer: process.env.IDJAG_TRUSTED_ISSUER ?? process.env.OAUTH_ISSUER,
         defaultScopes: process.env.OAUTH_DEFAULT_SCOPES ?? "",
       },
       "oauth boot config: issuer configured",
@@ -36,28 +35,19 @@ export async function assertOAuthBootConfig(): Promise<void> {
   // Cheap one-off query; we don't need to keep the pool open.
   const client = postgres(databaseUrl, { max: 1, idle_timeout: 1 });
   try {
-    const rows = await client<{ mode: string; count: string }[]>`
-      SELECT auth_mode AS mode, COUNT(*)::text AS count
-      FROM mcp_server
-      WHERE auth_mode IN ('oauth', 'enterprise_oauth')
-      GROUP BY auth_mode
+    const rows = await client<{ count: string }[]>`
+      SELECT COUNT(*)::text AS count
+      FROM service_channel
+      WHERE credential_mode = 'enterprise_oauth'
     `;
-    const oauthCount = Number(rows.find((r) => r.mode === "oauth")?.count ?? "0");
-    const enterpriseCount = Number(rows.find((r) => r.mode === "enterprise_oauth")?.count ?? "0");
-    if (oauthCount > 0) {
+    const enterpriseCount = Number(rows[0]?.count ?? "0");
+    if (enterpriseCount > 0) {
       logger.fatal(
-        { oauthServerCount: oauthCount },
-        "OAUTH_ISSUER is unset but oauth-mode MCP servers exist — refusing to start",
+        { enterpriseChannelCount: enterpriseCount },
+        "Neither IDJAG_TRUSTED_ISSUER nor OAUTH_ISSUER is set but enterprise_oauth channels exist — refusing to start",
       );
       // Explicit non-zero exit so process orchestrators (docker, k8s)
       // restart-loop until the operator fixes the config.
-      process.exit(78); // EX_CONFIG
-    }
-    if (enterpriseCount > 0 && !idJagIssuerSet) {
-      logger.fatal(
-        { enterpriseOauthServerCount: enterpriseCount },
-        "Neither IDJAG_TRUSTED_ISSUER nor OAUTH_ISSUER is set but enterprise_oauth-mode MCP servers exist — refusing to start",
-      );
       process.exit(78); // EX_CONFIG
     }
   } catch (err) {

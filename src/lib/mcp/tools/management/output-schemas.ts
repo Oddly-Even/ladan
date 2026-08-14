@@ -17,14 +17,12 @@ import { createSelectSchema } from "drizzle-zod";
 import {
   apiKey,
   collection,
-  completionEndpoint,
   completionModel,
   crawlRun,
   crawlRunPage,
   crawlSource,
   dataSource,
   embeddingModel,
-  mcpServer,
   providerCredential,
   rerankModel,
   transcriptionModel,
@@ -34,8 +32,7 @@ import {
 // Pin composite + `.extend()` schemas to the actual command return types so a
 // shape change there fails `typecheck` (the row-derived parts are already tied
 // to the tables via `createSelectSchema`).
-import type { CollectionWithPairedMcp, CollectionPublic } from "@/lib/providers/collections";
-import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
+import type { CollectionPublic } from "@/lib/providers/collections";
 import type { ApiKeyPublic, ApiKeyWithScope, ApiKeyWithCleartext } from "@/lib/auth/api-keys";
 import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 import { API_KEY_SURFACES } from "@/lib/auth/surfaces";
@@ -81,19 +78,6 @@ const paged = <T extends z.ZodTypeAny>(items: T) =>
 // ---- collections ----------------------------------------------------------
 const Collection = createSelectSchema(collection) satisfies z.ZodType<CollectionPublic>;
 
-// ---- mcp servers ----------------------------------------------------------
-// jsonb columns refined to their `$type` so the rendered shape is precise.
-const McpServer = createSelectSchema(mcpServer, {
-  requiredScopes: z.array(z.string()).nullable(),
-  parameterValues: jsonRecord,
-  toolOverrides: jsonRecord,
-  dcat: DcatEndpointConfigSchema.nullable(),
-}).extend({ mcpEndpoint: z.string() }) satisfies z.ZodType<McpServerPublic>;
-const CollectionWithMcp = z.object({
-  collection: Collection,
-  mcpServer: McpServer,
-}) satisfies z.ZodType<CollectionWithPairedMcp>;
-
 // ---- api keys -------------------------------------------------------------
 const ApiKeyPublicSchema = createSelectSchema(apiKey, {
   surfaces: z.array(z.enum(API_KEY_SURFACES)),
@@ -127,12 +111,6 @@ const ProviderCredential = createSelectSchema(providerCredential, { apiKeyEncryp
   .extend({ apiKeyPreview: z.string() }) satisfies z.ZodType<ProviderCredentialPublic>;
 const EmbeddingModel = createSelectSchema(embeddingModel);
 const CompletionModel = createSelectSchema(completionModel);
-// Public shape: the row with the owning grant's scope attached (matches
-// CompletionEndpointPublic from src/lib/completion-endpoints/store.ts).
-const CompletionEndpoint = createSelectSchema(completionEndpoint).extend({
-  collectionIds: z.array(z.string()),
-  capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
-});
 const RerankModel = createSelectSchema(rerankModel);
 const TranscriptionModel = createSelectSchema(transcriptionModel);
 
@@ -143,7 +121,7 @@ function deleteWithUsage<U extends z.ZodTypeAny>(usage: U) {
     z.object({ deleted: z.literal(false), reason: z.literal("in_use"), usage }),
   ]);
 }
-const modelToolUsage = z.object({ toolCount: z.number() });
+const modelServicePins = z.object({ serviceCount: z.number() });
 
 const DeleteCredentialResult = deleteWithUsage(
   z.object({
@@ -161,15 +139,14 @@ const DeleteEmbeddingResult = deleteWithUsage(
   }),
 ) satisfies z.ZodType<DeleteEmbeddingModelResult>;
 const DeleteCompletionResult = deleteWithUsage(
-  modelToolUsage,
+  modelServicePins,
 ) satisfies z.ZodType<DeleteCompletionModelResult>;
 const DeleteRerankResult = deleteWithUsage(
-  modelToolUsage,
+  modelServicePins,
 ) satisfies z.ZodType<DeleteRerankModelResult>;
-const DeleteTranscriptionResult = z.union([
-  z.object({ deleted: z.literal(true) }),
-  z.object({ deleted: z.literal(false), reason: z.literal("not_found") }),
-]) satisfies z.ZodType<DeleteTranscriptionModelResult>;
+const DeleteTranscriptionResult = deleteWithUsage(
+  modelServicePins,
+) satisfies z.ZodType<DeleteTranscriptionModelResult>;
 
 const migrationStatus = z.enum(["running", "cutover", "cleaned", "failed", "rolled_back"]);
 const Migration = z.object({
@@ -334,18 +311,15 @@ const EvalRunProgress = z.object({
 export const MANAGEMENT_OUTPUT_SCHEMAS = {
   // collections
   list_collections: z.array(Collection),
-  create_collection: CollectionWithMcp,
+  create_collection: Collection,
   update_collection: Collection,
   delete_collection: foundWithId,
-  // mcp servers
-  list_mcp_servers: z.array(McpServer),
-  get_mcp_server: McpServer.nullable(),
-  create_mcp_server: McpServer,
-  update_mcp_server: McpServer,
-  create_unified_mcp_server: McpServer,
-  update_unified_mcp_server: McpServer,
-  delete_mcp_server: foundWithId,
-  delete_mcp_server_tool: foundResult,
+  // system mounts
+  set_management_dcat: z.object({
+    id: z.string(),
+    slug: z.string(),
+    dcat: DcatEndpointConfigSchema.nullable(),
+  }),
   // api keys
   list_api_keys: z.array(ApiKeyWithScope),
   get_api_key: ApiKeyWithScope.nullable(),
@@ -383,11 +357,6 @@ export const MANAGEMENT_OUTPUT_SCHEMAS = {
   set_default_completion_model: CompletionModel,
   set_helper_default_completion_model: CompletionModel,
   delete_completion_model: DeleteCompletionResult,
-  // completion endpoints
-  list_completion_endpoints: z.array(CompletionEndpoint),
-  create_completion_endpoint: CompletionEndpoint,
-  update_completion_endpoint: CompletionEndpoint,
-  delete_completion_endpoint: foundWithId,
   // rerank models
   list_rerank_models: z.array(RerankModel),
   create_rerank_model: RerankModel,

@@ -7,7 +7,7 @@
  * in-memory MCP client, and *chooses* which tools to call for the question.
  *
  * The connection is the grant's WHOLE virtual tool surface — the same
- * `grantChatToolResolver` build the public chat endpoints run on — not one
+ * `runtimeToolResolver` build the public chat endpoints run on — not one
  * endpoint: a provisioned integration holds the grant, so the simulation sees
  * its max access. The loop wiring mirrors `/api/mcp-playground/chat`
  * (discovery catalog union, `activeTools` gating, `prepareStep` re-listing)
@@ -27,11 +27,8 @@ import {
   connectInProcessMcpClient,
   type ConnectInProcessMcpInput,
 } from "@/lib/mcp/tools/playground-mcp-client";
-import {
-  GRANT_CHAT_SERVER_ID,
-  GRANT_CHAT_SLUG,
-  grantChatToolResolver,
-} from "@/lib/completion-endpoints/grant-tool-surface";
+import { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, runtimeToolResolver } from "@/lib/runtime/surface";
+import { runtimeToolModels } from "@/lib/runtime/policy";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import {
   buildAiSdkToolsFromDefs,
@@ -107,7 +104,7 @@ export async function runAssistantChat(
   // One grant-scoped connection over the virtual grant surface — mirrors
   // `buildEndpointChatToolSurface` (the public chat endpoints' wiring): the
   // access ceiling threads via `access.keyCeiling`, the tools build from it
-  // via `grantChatToolResolver`, and the synthesis tools run on the arm's
+  // via `runtimeToolResolver`, and the synthesis tools run on the arm's
   // host model.
   const ceiling = await resolveApiKeyCeiling(resolved.apiKeyId);
   const connect = (exposure: "flat" | "discovery", sessionId: string) => {
@@ -125,10 +122,11 @@ export async function runAssistantChat(
       access: { apiKeyId: resolved.apiKeyId, identity: null, keyCeiling: ceiling },
       sessionId,
       exposure: [exposure],
-      resolveTools: grantChatToolResolver({
-        completionModelId: resolved.hostCompletionModelId,
-        transcriptionModelId: null,
-      }),
+      // Eval scores groundedness via its own metric family, not the scorer, so
+      // the simulated host takes only its completion model.
+      resolveTools: runtimeToolResolver(
+        runtimeToolModels({ completionModelId: resolved.hostCompletionModelId }),
+      ),
       toolDeps,
     };
     return connectInProcessMcpClient(input);

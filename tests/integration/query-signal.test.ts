@@ -43,7 +43,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE query_signal, mcp_server, collection, embedding_model, embedding_cache, provider_credential, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE query_signal, collection, embedding_model, embedding_cache, provider_credential, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
   // The tabular-only-scope check is TTL-cached per collection set — drop it so
   // each test sees its own fixtures.

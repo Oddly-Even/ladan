@@ -18,10 +18,9 @@ import type { AuthzContext } from "@/lib/auth/authz-context";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { runHelperObject } from "@/lib/ai-helpers/helper-completion";
 import { listCollectionsWithStats, loadCollectionBySlug } from "@/lib/providers/collections";
-import { loadMcpServerById } from "@/lib/mcp/mcp-servers";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
-import { listCatalogEntries, SOURCE_CATALOG } from "@/lib/source-catalog";
-import type { DatasetProviderId } from "@/lib/source-catalog";
+import { listCatalogEntries } from "@/lib/source-catalog/store";
+import type { CatalogEntry, DatasetProviderId } from "@/lib/source-catalog";
 import { findMunicipalityByName, searchMunicipalities } from "@/lib/municipalities";
 import { slugify } from "@/lib/text/slug";
 import { SpaceSetupProposalSchema } from "@/lib/schemas/space-setup";
@@ -32,7 +31,6 @@ import type {
 } from "@/lib/schemas/space-setup";
 import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
 import { createCollectionCommand } from "./collections";
-import { updateMcpServerParametersCommand } from "./mcp-servers";
 import { installCatalogSourceCommand, type InstallCatalogSourceResult } from "./source-catalog";
 import { listRunsForSource, runPageCountsForRuns } from "@/lib/sources/crawl-runs";
 import { db } from "@/lib/db/client";
@@ -108,7 +106,7 @@ export async function suggestSpaceSetupCommand(
 
   const [spaces, org] = await Promise.all([listCollectionsWithStats(), resolveOrgContext()]);
   const locale = input.locale ?? org.language;
-  const catalog = listCatalogEntries();
+  const catalog = await listCatalogEntries();
 
   const existingContext = spaces.map((s) => ({
     slug: s.slug,
@@ -148,6 +146,7 @@ export async function suggestSpaceSetupCommand(
   const proposal = hydrateSpaceSetupProposal(
     object,
     spaces.map((s) => ({ slug: s.slug, name: s.name })),
+    catalog,
   );
   proposal.newSpace.slug = await uniqueCollectionSlug(proposal.newSpace.slug);
 
@@ -158,12 +157,14 @@ export async function suggestSpaceSetupCommand(
  * Re-resolve a raw model proposal against source-of-truth: drop existing-match
  * slugs that don't exist, drop catalog/dataset ids not in the catalog, classify
  * them by their real kind, and resolve the municipality to a verified portal.
- * Pure (no DB) so it is unit-testable — the slug is only sanitized here, not
+ * Pure (no DB) so it is unit-testable — the caller reads the spaces and the
+ * catalog and passes them in, and the slug is only sanitized here, not
  * de-duplicated (that needs a collection lookup; the caller does it).
  */
 export function hydrateSpaceSetupProposal(
   raw: SpaceSetupProposal,
   spaces: { slug: string; name: string }[],
+  catalog: readonly CatalogEntry[],
 ): HydratedSpaceSetupProposal {
   const bySlug = new Map(spaces.map((s) => [s.slug, s]));
   const existingMatches = raw.existingMatches.flatMap((m) => {
@@ -173,7 +174,7 @@ export function hydrateSpaceSetupProposal(
       : [];
   });
 
-  const catalogById = new Map(SOURCE_CATALOG.map((e) => [e.id, e]));
+  const catalogById = new Map(catalog.map((e) => [e.id, e]));
   const catalogEntries = raw.catalogEntries.flatMap((c) => {
     const entry = catalogById.get(c.entryId);
     if (!entry || (entry.kind !== "feed" && entry.kind !== "crawl")) return [];
@@ -245,9 +246,6 @@ async function uniqueCollectionSlug(base: string): Promise<string> {
 export type ApplySpaceSetupResult = {
   slug: string;
   collectionId: string;
-  mcpServerId: string;
-  /** Slug of the collection's auto-paired knowledge endpoint. */
-  mcpServerSlug: string;
   installed: InstallCatalogSourceResult[];
 };
 
@@ -261,29 +259,21 @@ export async function applySpaceSetupCommand(
   }
 
   // Resolve the target space — either the existing one to reuse, or a freshly
-  // created one (audited admin.collection.create + paired endpoint).
+  // created one (audited admin.collection.create).
+  //
+  // The wizard used to translate "enable datasets / file upload" into PARAMETERS
+  // on the collection's paired endpoint. Collections no longer carry one, and
+  // those choices belong to a service anyway: the service builder's Behavior
+  // step owns them, over whichever spaces the service declares. Space-setup
+  // creates the space and fills it; what a service does with it is decided there.
   let slug: string;
   let collectionId: string;
-  let mcpServerId: string;
-  let mcpServerSlug: string;
-  // Current params of the paired endpoint — the base the capability merge below
-  // spreads onto so existing keys (collections, enable_file_ingest, an already
-  // chosen file model) survive.
-  let mcpServerParams: Record<string, unknown>;
   if (input.reuseSlug) {
     authz.require("read", "Collection");
     const existing = await loadCollectionBySlug(input.reuseSlug);
     if (!existing) throw new Error(`collection ${input.reuseSlug} not found`);
-    if (!existing.pairedMcpServerId) {
-      throw new Error(`collection ${input.reuseSlug} has no paired knowledge endpoint`);
-    }
-    const server = await loadMcpServerById(existing.pairedMcpServerId);
-    if (!server) throw new Error(`collection ${input.reuseSlug} has no paired knowledge endpoint`);
     slug = existing.slug;
     collectionId = existing.id;
-    mcpServerId = server.id;
-    mcpServerSlug = server.slug;
-    mcpServerParams = server.parameterValues ?? {};
   } else {
     const created = await createCollectionCommand(authz, {
       slug: input.newSpace!.slug,
@@ -292,32 +282,8 @@ export async function applySpaceSetupCommand(
       audienceDescription: input.newSpace!.audienceDescription,
       exampleQuestions: input.newSpace!.exampleQuestions,
     });
-    slug = created.collection.slug;
-    collectionId = created.collection.id;
-    mcpServerId = created.mcpServer.id;
-    mcpServerSlug = created.mcpServer.slug;
-    mcpServerParams = created.mcpServer.parameterValues ?? {};
-  }
-
-  // Turn the operator's "what can this assistant do?" choices into endpoint tool
-  // toggles — the paired endpoint is search-only by default, so this is what
-  // actually makes datasets / file-upload materialize (the grant capability is
-  // only a filter over what the endpoint exposes). Merge onto existing params so
-  // nothing is clobbered; the resolve pipeline in the command derives the
-  // uploaded-file embedding model from the collections and back-fills default
-  // completion/groundedness models. Idempotent on reuse.
-  const caps = input.capabilities;
-  if (caps && (caps.enableTabular || caps.enableFileUpload)) {
-    const next: Record<string, unknown> = { ...mcpServerParams };
-    if (caps.enableTabular) next.enable_tabular = true;
-    if (caps.enableFileUpload) {
-      next.enable_file_upload = true;
-      // Preserve an already-configured chat model on the reuse path.
-      if (next.file_completion_model_id == null && caps.fileCompletionModelId) {
-        next.file_completion_model_id = caps.fileCompletionModelId;
-      }
-    }
-    await updateMcpServerParametersCommand(authz, mcpServerSlug, next);
+    slug = created.slug;
+    collectionId = created.id;
   }
 
   // Install each chosen source INTO the new space. Re-parse through the install
@@ -375,7 +341,7 @@ export async function applySpaceSetupCommand(
     );
   }
 
-  return { slug, collectionId, mcpServerId, mcpServerSlug, installed };
+  return { slug, collectionId, installed };
 }
 
 // ---------------------------------------------------------------------------

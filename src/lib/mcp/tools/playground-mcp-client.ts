@@ -19,8 +19,8 @@ import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/sdk/type
 import { loadConfig } from "@/lib/config";
 import type { UserRole } from "@/lib/auth/rbac";
 import { resolveApiKeyCeiling } from "@/lib/auth/api-keys";
-import { loadMcpServerBySlug, type McpCallerAccess } from "@/lib/mcp/mcp-servers";
-import type { ExposureMode } from "@/lib/mcp/exposure";
+import type { McpCallerAccess } from "@/lib/mcp/mcp-servers";
+import type { ExposureMode, ExposureSettings } from "@/lib/mcp/exposure";
 import {
   createMcpServerInstance,
   type CreateMcpServerOptions,
@@ -130,7 +130,7 @@ export type ConnectInProcessMcpInput = {
   sessionId?: string;
   /** Tool exposure (mirrors the wire's `?tools=`). Default `["flat"]`; `null` = server default. */
   exposure?: ExposureMode[] | null;
-  /** Expose only read-only tools (the public completion-endpoint chat). */
+  /** Expose only read-only tools — mutating tools are not even advertised. */
   readOnlyToolsOnly?: boolean;
   /** Plan-mode surface (mutating tools defer instead of executing). */
   planMode?: boolean;
@@ -144,10 +144,16 @@ export type ConnectInProcessMcpInput = {
   toolDeps?: ToolDeps;
   /**
    * Override the tool source (see `CreateMcpServerOptions.resolveTools`). The
-   * grant chat surface passes a virtual, grant-scoped resolver with no
-   * `mcp_server` row behind it.
+   * runtime surfaces (a service channel's derived endpoint, the completion
+   * chat) pass a grant-scoped resolver with no `mcp_server` row behind it.
    */
   resolveTools?: CreateMcpServerOptions["resolveTools"];
+  /**
+   * Pre-resolved exposure, short-circuiting the `mcp_server` template lookup.
+   * Required alongside `resolveTools` when there is no row to read a
+   * `discoveryConfig` from.
+   */
+  exposureSettings?: ExposureSettings;
 };
 
 /**
@@ -171,6 +177,7 @@ export async function connectInProcessMcpClient(
     restProjectionOnly: input.restProjectionOnly,
     includeSessionTools: input.includeSessionTools,
     resolveTools: input.resolveTools,
+    ...(input.exposureSettings ? { exposureSettings: input.exposureSettings } : {}),
     // Discovery's per-session loaded set keys off this id (Redis restore).
     sessionId,
   });
@@ -202,6 +209,59 @@ export async function connectInProcessMcpClient(
 }
 
 /**
+ * Open a connected in-memory MCP client against a SERVICE CHANNEL's derived
+ * runtime surface, identified by the channel grant's id. Same tool derivation
+ * as `/mcp/runtime/{channelRef}` (`runtimeToolResolver` over the grant's
+ * ceiling, deployment-default models, `service_channel.id` as the surface
+ * identity) — the in-process counterpart the playground/tests use where the
+ * legacy path connected to a configured endpoint by slug.
+ */
+export async function connectChannelMcpClient(
+  input: Omit<ConnectPlaygroundMcpInput, "serverSlug"> & { apiKeyId: string },
+): Promise<PlaygroundMcpConnection> {
+  const [{ findChannelForGrant }, { resolveDeploymentRuntimeModels }, { runtimeToolResolver }] =
+    await Promise.all([
+      import("@/lib/runtime/resolve"),
+      import("@/lib/runtime/policy"),
+      import("@/lib/runtime/surface"),
+    ]);
+  const channel = await findChannelForGrant(input.apiKeyId);
+  if (!channel) throw new Error(`grant ${input.apiKeyId} is not a service channel`);
+  const models = await resolveDeploymentRuntimeModels();
+  const keyCeiling = await resolveApiKeyCeiling(input.apiKeyId);
+
+  const ctx: ToolContext = {
+    mcpServerId: channel.channelId,
+    mcpServerSlug: channel.serviceSlug,
+    publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+    caller: null,
+    supportsElicitation: input.onElicit !== undefined,
+    actor: input.operator
+      ? { kind: "operator", userId: input.operator.userId, role: input.operator.role }
+      : null,
+    locale: input.locale ?? loadConfig().MCP_DEFAULT_LOCALE,
+    confirmMutations: input.confirmMutations === true,
+  };
+
+  return connectInProcessMcpClient({
+    mcpServerId: channel.channelId,
+    ctx,
+    access: { apiKeyId: input.apiKeyId, identity: null, keyCeiling },
+    resolveTools: runtimeToolResolver(models),
+    exposureSettings: {
+      modes: input.exposure === undefined || input.exposure === null ? ["flat"] : input.exposure,
+      pinned: [],
+    },
+    exposure: input.exposure === undefined ? ["flat"] : input.exposure,
+    readOnlyToolsOnly: input.readOnlyToolsOnly,
+    planMode: input.planMode,
+    sessionId: input.sessionId,
+    onElicit: input.onElicit,
+    toolDeps: input.toolDeps,
+  });
+}
+
+/**
  * Open a connected in-memory MCP client against the named server, with the
  * operator-playground context (no OAuth caller; operator actor; member access
  * bypassed so a gateway is fully testable). The caller owns the lifecycle —
@@ -210,8 +270,29 @@ export async function connectInProcessMcpClient(
 export async function connectPlaygroundMcpClient(
   input: ConnectPlaygroundMcpInput,
 ): Promise<PlaygroundMcpConnection> {
-  const server = await loadMcpServerBySlug(input.serverSlug);
-  if (!server) throw new Error(`MCP server "${input.serverSlug}" not found`);
+  // Two target families. A SERVICE CHANNEL (`apiKeyId` belongs to one) is
+  // tested against the surface it really serves: the service's runtime policy
+  // over the channel's own grant ceiling, with `service_channel.id` as the
+  // surface identity — the same three inputs `/mcp/runtime/{ref}` resolves. A
+  // slug targets the code-registered system mounts (management, grounding);
+  // the configured-endpoint generation is gone.
+  const { findChannelForGrant } = await import("@/lib/runtime/resolve");
+  const channel = input.apiKeyId ? await findChannelForGrant(input.apiKeyId) : null;
+  const { getSystemMount } = await import("@/lib/mcp/system-mounts");
+  const mount = channel ? null : getSystemMount(input.serverSlug);
+  if (!channel && !mount) throw new Error(`MCP server "${input.serverSlug}" not found`);
+  const server = channel
+    ? { id: channel.channelId, slug: channel.serviceSlug }
+    : { id: mount!.surfaceId, slug: mount!.slug };
+  const channelResolveTools = channel
+    ? await (async () => {
+        const [{ runtimeToolResolver }, { resolveServiceRuntimePolicy }] = await Promise.all([
+          import("@/lib/runtime/surface"),
+          import("@/lib/services/runtime-policy"),
+        ]);
+        return runtimeToolResolver(await resolveServiceRuntimePolicy(channel.serviceId));
+      })()
+    : null;
 
   const ctx: ToolContext = {
     mcpServerId: server.id,
@@ -248,6 +329,22 @@ export async function connectPlaygroundMcpClient(
     mcpServerId: server.id,
     ctx,
     access,
+    // A channel derives its tools from its service's policy; a mount has no row
+    // to read a template `discoveryConfig` from, so its resolver + exposure
+    // defaults come from the mount definition itself.
+    ...(channelResolveTools
+      ? {
+          resolveTools: channelResolveTools,
+          exposureSettings: { modes: input.exposure ?? ["flat"], pinned: [] },
+        }
+      : mount
+        ? {
+            resolveTools: mount.resolveTools,
+            exposureSettings: mount.exposureFor(
+              input.exposure === undefined ? ["flat"] : input.exposure,
+            ),
+          }
+        : {}),
     // Operator playground: expose the full tool catalog flat (per-tool dialog /
     // catalog enumeration) — unless the caller picked another surface (the
     // chat's exposure selector, or `null` for the server default).

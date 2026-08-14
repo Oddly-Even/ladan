@@ -46,7 +46,7 @@ Alongside the dense vectors, `chunk.text_search` is a **generated** `tsvector` c
 
 - All PKs are `uuid` with `defaultRandom()` (Postgres `gen_random_uuid()`). No autoincrement integers, so API URLs expose ids without leaking row counts.
 - Ladan stores provider API keys and HTTP basic-auth crawl creds as `bytea` AES-256-GCM ciphertext (`provider_credential.api_key_encrypted`, `crawl_source.http_auth_pass_encrypted`). The encryption key is `APP_ENCRYPTION_KEY` (.env.local). A 4-char `*_preview` column keeps the last bytes plaintext for operator UI display.
-- Ladan hashes MCP bearer tokens with argon2id (`mcp_server.mcp_token_hash`). Creation returns the plaintext only once. Rotate via `POST /api/mcp-servers/{id}/rotate-bearer` (it returns a fresh plaintext bearer, and the old bearer is rejected on the next request to `/mcp/{slug}`).
+- Ladan hashes MCP bearer tokens with argon2id (`api_key.token_hash`). Creation returns the plaintext only once. Rotate via `POST /api/api-keys/{id}/rotate` (it returns a fresh plaintext bearer, and the old bearer is rejected on the next request to the channel's runtime URL).
 
 **Crawl model**
 
@@ -56,7 +56,7 @@ Alongside the dense vectors, `chunk.text_search` is a **generated** `tsvector` c
 
 **MCP server / tool model**
 
-- There is no stored tool table. Every `mcp_server` row is template-backed: tools materialize from `templateId` + `parameterValues` on each request. Adding a tool is a template change, not a row write.
+- There is no stored tool table. Every served surface derives its tools at request time: a service channel from its grant's collection ceiling (`runtimeToolResolver`), the system mounts from their code-registered resolvers. Adding a tool is an edit to `runtimeToolDefs`, not a row write.
 - Multi-collection search groups the collections by `embedding_model_id`, embeds the query once per model, runs one kNN union per group, and merges the per-group rankings by rank (RRF). Raw cosine never compares across models.
 
 **Embedding model metadata**
@@ -76,4 +76,4 @@ Deleting a `crawl_source` cascades through `page`, `chunk`, and `ce_*` derived r
 
 ## Design notes
 
-See the approved plan at `.claude/plans/quirky-wondering-backus.md` for the Phase 1 substantive design (crawl + Collections + `search_knowledge`) and `.claude/plans/we-have-a-new-elegant-waterfall.md` for the file-workbench template + storage-less-host integration shape.
+See the approved plan at `.claude/plans/quirky-wondering-backus.md` for the Phase 1 substantive design (crawl + Collections + `search_knowledge`) and `.claude/plans/we-have-a-new-elegant-waterfall.md` for the file-workbench + storage-less-host integration shape.

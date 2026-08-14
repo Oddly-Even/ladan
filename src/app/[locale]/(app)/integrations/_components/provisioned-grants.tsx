@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
-import { useRouter, Link } from "@/i18n/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,6 @@ export type ProvisionedRow = {
   primaryBadge?: string;
   secondaryLabel?: string;
   secondaryBadge?: string;
-  endpoints: { slug: string; name: string }[];
   /** Owning service when the provisioned grant is a service channel. */
   service: ServiceRef | null;
 };
@@ -122,33 +121,18 @@ export function ProvisionedGrants({
     }
     cols.push(
       {
-        id: "endpoints",
-        header: t("endpointsHeader"),
-        cell: ({ row }) => (
-          <span className="flex flex-wrap gap-1">
-            {row.original.endpoints.map((e) => (
-              <Badge key={e.slug} variant="outline" className="font-mono text-[10px]">
-                /mcp/{e.slug}
-              </Badge>
-            ))}
-          </span>
-        ),
-      },
-      {
         id: "grant",
         header: grantHeader,
         meta: { width: "w-44", truncate: true },
         cell: ({ row }) => (
-          <Link
-            href={`/api-keys/${row.original.apiKeyId}`}
+          <span
             className={cn(
-              "inline-flex items-center gap-1 font-medium hover:underline",
+              "inline-flex items-center gap-1 font-medium",
               row.original.grantRevoked && "text-muted-foreground line-through",
             )}
           >
             <span className="truncate">{row.original.grantName}</span>
-            <ArrowUpRight className="size-3.5 shrink-0" />
-          </Link>
+          </span>
         ),
       },
       {

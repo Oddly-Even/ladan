@@ -139,8 +139,11 @@ const nextConfig = {
         destination: "/api/oauth-protected-resource",
       },
       {
-        source: "/.well-known/oauth-protected-resource/mcp/:slug",
-        destination: "/api/oauth-protected-resource/mcp/:slug",
+        // Catch-all, not `:slug`: a configured endpoint's PRM is one segment
+        // (`mcp/kunskap`) but a runtime channel's is two
+        // (`mcp/runtime/{channelRef}`).
+        source: "/.well-known/oauth-protected-resource/mcp/:path*",
+        destination: "/api/oauth-protected-resource/mcp/:path*",
       },
       {
         source: "/.well-known/oauth-authorization-server",

@@ -1,6 +1,7 @@
 /**
  * Service layer for `api_key` — the **Access grant**, THE access object. A
- * grant is a first-class bearer credential operators mint from `/api-keys`;
+ * grant is a first-class bearer credential a service mints when it publishes a
+ * channel (grants have no page of their own — see docs/access-model.md);
  * its reach is its `surfaces` (where the bearer is valid: mcp / rest /
  * provisioning / chat) intersected with its collection ceiling
  * (`api_key_collection`), capability ceiling (`capabilityScope`), and the
@@ -27,7 +28,6 @@ import {
   isNotNull,
   isNull,
   lt,
-  not,
   notExists,
   or,
   sql,
@@ -41,7 +41,6 @@ import {
   apiKeyUserBinding,
   collection,
   grantTargetBinding,
-  mcpServer,
   resourceTag,
   serviceChannel,
 } from "@/lib/db/schema";
@@ -87,12 +86,20 @@ export type ApiKeyTag = { key: string; label: string; kind: "system" | "user" };
 
 export type ApiKeyWithScope = ApiKeyPublic & {
   /**
-   * Collection ceiling. `[]` ⇒ unrestricted (no `api_key_collection` rows);
-   * a non-empty array ⇒ the key's retrieval is clamped to exactly these ids.
+   * Collection ceiling, tri-state. `null` ⇒ unrestricted (every collection,
+   * now and future). An array ⇒ the key's retrieval is clamped to exactly
+   * these ids, **including the empty array**, which is a real ceiling reaching
+   * no corpus at all. See `api_key.collections_unrestricted`.
    */
-  collectionIds: string[];
+  collectionIds: string[] | null;
   /** Capability ceiling. `null` ⇒ all capabilities; otherwise the granted bundles. */
   capabilities: Capability[] | null;
+  /**
+   * Content-tag slice of the knowledge axis (avgränsning). `null` ⇒ no slice
+   * (the whole reachable corpus). Non-empty ⇒ retrieval is limited to content
+   * carrying ANY of these vocabulary keys (document or owning source).
+   */
+  knowledgeTags: string[] | null;
   /** Freeform tags from `resource_tag` (`resourceType='api_key'`). */
   tags: ApiKeyTag[];
   /** ABAC role/group → collection-tag bindings. Empty ⇒ ABAC inactive for this grant. */
@@ -135,6 +142,12 @@ type ListPage = { offset: number; limit: number };
 export type ApiKeyCeiling = {
   collectionIds: string[] | null;
   capabilities: Capability[] | null;
+  /**
+   * Content-tag slice of the knowledge axis (`api_key.knowledge_tags`):
+   * ANY-of vocabulary keys, `null`/absent ⇒ no slice. Stamped onto every
+   * tag-capable retrieval tool as its `tags` ceiling at build time.
+   */
+  knowledgeTags?: string[] | null;
 };
 
 export type ApiKeyWithCleartext = ApiKeyPublic & {
@@ -162,12 +175,15 @@ export type CreateApiKeyInput = {
    */
   surfaces?: ApiKeySurface[];
   /**
-   * Collection ceiling. Omit / empty ⇒ unrestricted. When non-empty, the key's
-   * retrieval tools are clamped to exactly these collection ids at request time.
+   * Collection ceiling. Omit or `null` ⇒ unrestricted. An array (including the
+   * EMPTY array) is an explicit ceiling: the key's retrieval tools are clamped
+   * to exactly these collection ids at request time, and `[]` clamps to nothing.
    */
-  collectionIds?: string[];
+  collectionIds?: string[] | null;
   /** Capability ceiling. Omit ⇒ all capabilities; otherwise the granted bundles. */
   capabilities?: Capability[];
+  /** Content-tag slice (avgränsning). Omit/null/empty ⇒ no slice. */
+  knowledgeTags?: string[] | null;
   /** Who minted this grant (the navigation origin). Defaults to `"manual"`. */
   origin?: string;
   /** Grouping bucket (parent object). Omit / null ⇒ Ungrouped. */
@@ -190,7 +206,7 @@ export type CreateApiKeyInput = {
 export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWithCleartext> {
   const surfaces = input.surfaces ?? ["mcp", "rest"];
   assertValidSurfaces(surfaces);
-  const collectionIds = input.collectionIds ?? [];
+  const collectionIds = input.collectionIds ?? null;
   const capabilities = input.capabilities ?? null;
 
   const bearer = await mintBearer();
@@ -205,6 +221,8 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tokenLookupPrefix: prefixOf(bearer.cleartext),
         surfaces,
         capabilityScope: capabilities,
+        collectionsUnrestricted: collectionIds === null,
+        knowledgeTags: input.knowledgeTags?.length ? input.knowledgeTags : null,
         origin: input.origin ?? "manual",
         groupLabel: input.groupLabel ?? null,
         derivedFromApiKeyId: input.derivedFromApiKeyId ?? null,
@@ -212,7 +230,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
       })
       .returning();
     if (!inserted) throw new Error("api_key insert returned no row");
-    if (collectionIds.length > 0) {
+    if (collectionIds !== null && collectionIds.length > 0) {
       await tx.insert(apiKeyCollection).values(
         collectionIds.map((collectionId) => ({
           apiKeyId: inserted.id,
@@ -273,7 +291,7 @@ async function hydrateScope(rows: ApiKeyRow[]): Promise<ApiKeyWithScope[]> {
   const tagByKey = groupTagsByResourceId(tagRows);
   return rows.map((r) => ({
     ...publicShape(r),
-    collectionIds: collByKey.get(r.id) ?? [],
+    collectionIds: r.collectionsUnrestricted ? null : (collByKey.get(r.id) ?? []),
     capabilities: r.capabilityScope ?? null,
     tags: (tagByKey.get(r.id) ?? []).map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
     bindings: bindingByKey.get(r.id) ?? [],
@@ -314,15 +332,12 @@ function buildFilterConditions(filter: ApiKeyListFilter): (SQL | undefined)[] {
     );
   }
   if (filter.destination) {
-    const isChat = sql`${apiKey.surfaces} @> '["chat"]'::jsonb`;
     const anyBinding = db
       .select({ one: sql`1` })
       .from(grantTargetBinding)
       .where(eq(grantTargetBinding.apiKeyId, apiKey.id));
-    if (filter.destination === "chat") {
-      conds.push(isChat);
-    } else if (filter.destination === "none") {
-      conds.push(and(notExists(anyBinding), not(isChat)));
+    if (filter.destination === "none") {
+      conds.push(notExists(anyBinding));
     } else {
       conds.push(
         exists(
@@ -369,23 +384,15 @@ function buildFilterConditions(filter: ApiKeyListFilter): (SQL | undefined)[] {
 
 /**
  * Which destination facet values exist in this deployment: the distinct
- * `grant_target_binding.targetType`s plus `chat` when any completion-endpoint
- * grant exists. `none` is always offered by the caller. Keeps the panel's
- * destination filter integration-aware instead of listing vendors that were
- * never paired.
+ * `grant_target_binding.targetType`s. `none` is always offered by the caller.
+ * Keeps the panel's destination filter integration-aware instead of listing
+ * vendors that were never paired.
  */
 export async function listGrantDestinationTypes(): Promise<string[]> {
-  const [bindingTypes, [chatRow]] = await Promise.all([
-    db.selectDistinct({ targetType: grantTargetBinding.targetType }).from(grantTargetBinding),
-    db
-      .select({ one: sql`1` })
-      .from(apiKey)
-      .where(sql`${apiKey.surfaces} @> '["chat"]'::jsonb`)
-      .limit(1),
-  ]);
-  const types: string[] = bindingTypes.map((r) => r.targetType).sort();
-  if (chatRow) types.push("chat");
-  return types;
+  const bindingTypes = await db
+    .selectDistinct({ targetType: grantTargetBinding.targetType })
+    .from(grantTargetBinding);
+  return bindingTypes.map((r) => r.targetType).sort();
 }
 
 /**
@@ -452,7 +459,7 @@ async function queryApiKeyPage(
  * newest first — surfaced on the collection page's MCP tab so an operator can
  * see what already exposes the collection. Note: grants with no ceiling reach
  * every collection globally and are intentionally NOT listed here (they belong
- * on `/api-keys`, not pinned to one collection).
+ * on the access matrix, not pinned to one collection).
  */
 export async function listApiKeysForCollection(collectionId: string): Promise<ApiKeyWithScope[]> {
   const rows = await db
@@ -579,7 +586,7 @@ export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope |
   const bindings = await loadApiKeyBindings(id);
   return {
     ...publicShape(row),
-    collectionIds: collJoins.map((j) => j.collectionId),
+    collectionIds: row.collectionsUnrestricted ? null : collJoins.map((j) => j.collectionId),
     capabilities: row.capabilityScope ?? null,
     tags: tagRows.map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
     bindings,
@@ -607,6 +614,7 @@ export async function duplicateApiKey(
     surfaces: src.surfaces,
     collectionIds: src.collectionIds,
     capabilities: src.capabilities ?? undefined,
+    knowledgeTags: src.knowledgeTags,
     origin: src.origin,
     groupLabel: src.groupLabel,
     // Only user-authored tags follow the config; system tags are re-derived.
@@ -671,7 +679,11 @@ export async function assertCollectionsExist(ids: string[]): Promise<void> {
 
 export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeiling> {
   const [row] = await db
-    .select({ capabilityScope: apiKey.capabilityScope })
+    .select({
+      capabilityScope: apiKey.capabilityScope,
+      collectionsUnrestricted: apiKey.collectionsUnrestricted,
+      knowledgeTags: apiKey.knowledgeTags,
+    })
     .from(apiKey)
     .where(eq(apiKey.id, apiKeyId))
     .limit(1);
@@ -680,8 +692,9 @@ export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeil
     .from(apiKeyCollection)
     .where(eq(apiKeyCollection.apiKeyId, apiKeyId));
   return {
-    collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
+    collectionIds: row?.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
     capabilities: row?.capabilityScope ?? null,
+    knowledgeTags: row?.knowledgeTags?.length ? row.knowledgeTags : null,
   };
 }
 
@@ -721,6 +734,8 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
   const [row] = await db
     .select({
       capabilityScope: apiKey.capabilityScope,
+      collectionsUnrestricted: apiKey.collectionsUnrestricted,
+      knowledgeTags: apiKey.knowledgeTags,
       unmappedUserAccess: apiKey.unmappedUserAccess,
     })
     .from(apiKey)
@@ -738,8 +753,9 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
 
   const grant: ApiKeyGrant = {
     ceiling: {
-      collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
+      collectionIds: row.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
       capabilities: row.capabilityScope ?? null,
+      knowledgeTags: row.knowledgeTags?.length ? row.knowledgeTags : null,
     },
     bindings: bindingRows,
     unmappedUserAccess: row.unmappedUserAccess,
@@ -828,15 +844,24 @@ export async function setApiKeyScope(
     /** Surfaces — full replace when provided. **Omit** to leave untouched. */
     surfaces?: ApiKeySurface[];
     /**
-     * Collection ceiling — full replace when provided (empty ⇒ unrestricted,
-     * rows cleared). **Omit** to leave the existing collection rows untouched.
+     * Collection ceiling — full replace when provided. `null` ⇒ unrestricted
+     * (rows cleared, flag set); an array ⇒ exactly those ids, and `[]` is an
+     * explicit empty ceiling, NOT "everything". **Omit** (`undefined`) to leave
+     * the existing collection axis untouched.
      */
-    collectionIds?: string[];
+    collectionIds?: string[] | null;
     /**
      * Capability ceiling — full replace when provided (`null` ⇒ all
      * capabilities). **Omit** (`undefined`) to leave the column untouched.
      */
     capabilities?: Capability[] | null;
+    /**
+     * Content-tag slice (avgränsning) — full replace when provided. `null` OR
+     * `[]` ⇒ no slice (whole reachable corpus; empty normalizes to NULL — an
+     * empty reach is expressed on the collection axis). **Omit** to leave
+     * untouched.
+     */
+    knowledgeTags?: string[] | null;
     /** ABAC bindings — full replace when provided ([] clears). Omit to leave untouched. */
     bindings?: ApiKeyUserBinding[];
     /** Unmapped-user fallback. Omit to leave untouched. */
@@ -852,10 +877,19 @@ export async function setApiKeyScope(
       ...(scope.surfaces !== undefined ? { surfaces: scope.surfaces } : {}),
       // Only rewrite the capability column when the caller passed it.
       ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
+      // The collection axis is a child table, but its tri-state flag is a
+      // scalar — rewrite both together or `[]` would read as unrestricted.
+      ...(scope.collectionIds !== undefined
+        ? { collectionsUnrestricted: scope.collectionIds === null }
+        : {}),
+      // Only rewrite the tag slice when the caller passed it ([] ⇒ NULL).
+      ...(scope.knowledgeTags !== undefined
+        ? { knowledgeTags: scope.knowledgeTags?.length ? scope.knowledgeTags : null }
+        : {}),
       // Only rewrite the unmapped-user fallback when the caller passed it.
       ...unmappedUserAccessPatch(scope.unmappedUserAccess),
     };
-    // A collections-only change (e.g. add_collections) touches no scalar column —
+    // Nothing to rewrite (e.g. a bindings-only change) touches no scalar column —
     // skip the UPDATE entirely (an empty `.set({})` throws) and just load the row.
     const [updated] =
       Object.keys(scalarPatch).length > 0
@@ -865,7 +899,7 @@ export async function setApiKeyScope(
     // Only touch the collection axis when the caller passed it (full replace).
     if (scope.collectionIds !== undefined) {
       await tx.delete(apiKeyCollection).where(eq(apiKeyCollection.apiKeyId, id));
-      if (scope.collectionIds.length > 0) {
+      if (scope.collectionIds !== null && scope.collectionIds.length > 0) {
         await tx.insert(apiKeyCollection).values(
           scope.collectionIds.map((collectionId) => ({
             apiKeyId: id,
@@ -898,8 +932,9 @@ export async function setApiKeyScope(
       .where(eq(apiKeyUserBinding.apiKeyId, id));
     return {
       ...publicShape(updated),
-      collectionIds: collRows.map((r) => r.collectionId),
+      collectionIds: updated.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
       capabilities: updated.capabilityScope ?? null,
+      knowledgeTags: updated.knowledgeTags?.length ? updated.knowledgeTags : null,
       tags: tagRows,
       bindings: bindingRows,
     };
@@ -961,7 +996,6 @@ export async function revokeApiKey(id: string): Promise<ApiKeyPublic | null> {
     // would keep the endpoint's seat occupied against re-provisioning, and on
     // the wire an unresolvable backing grant falls back to unscoped access —
     // strictly wider than the revoked grant's ceiling.
-    await db.update(mcpServer).set({ grantId: null }).where(eq(mcpServer.grantId, id));
     invalidateApiKey(id);
   }
   return row ? publicShape(row) : null;

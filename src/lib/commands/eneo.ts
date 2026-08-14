@@ -15,15 +15,44 @@ import type { EneoConnectionCreate, EneoConnectionUpdate } from "@/lib/schemas/e
 import {
   createConnection,
   deleteConnection,
+  getConnectionPublic,
   listConnections,
+  loadConnectionSecret,
+  testConnection,
+  testStoredConnection,
   updateConnection,
 } from "@/lib/eneo/connection";
+import { ConnectionProbeError } from "@/lib/integrations/connection-probe";
 import { assertConnectionHasNoBindings } from "@/lib/services/ownership";
 import { actorFields } from "./audit";
 
 export function listEneoConnectionsCommand(authz: AuthzContext) {
   authz.require("manage", "McpServer");
   return listConnections();
+}
+
+/**
+ * Report whether a stored connection's credential still works. The integration
+ * page and the service builder both ask before showing a destination picker, so
+ * a key that has expired or been revoked in Eneo is named here rather than
+ * surfacing later as a bare 401 from whatever call happened to run first.
+ */
+export async function probeEneoConnectionCommand(authz: AuthzContext, id: string) {
+  authz.require("manage", "McpServer");
+  const probe = await testStoredConnection(id);
+  if (!probe) throw new Error(`eneo_connection ${id} not found`);
+  return probe;
+}
+
+/**
+ * Refuse to store a credential Eneo will not accept. Validating here (rather
+ * than in the dialog) means the management-MCP path gets the same guarantee: a
+ * persisted connection is one that worked at least once, so a later 401 means
+ * "the key was revoked", never "the key was never right".
+ */
+async function assertCredentialWorks(baseUrl: string, serviceKey: string) {
+  const probe = await testConnection({ baseUrl, serviceKey });
+  if (!probe.ok) throw new ConnectionProbeError("Eneo", baseUrl, probe.reason, probe.detail);
 }
 
 export function createEneoConnectionCommand(authz: AuthzContext, input: EneoConnectionCreate) {
@@ -37,12 +66,14 @@ export function createEneoConnectionCommand(authz: AuthzContext, input: EneoConn
       // Raw input — the audit redactor masks `serviceKey`.
       params: input,
     },
-    () =>
-      createConnection({
+    async () => {
+      await assertCredentialWorks(input.baseUrl, input.serviceKey);
+      return createConnection({
         label: input.label,
         baseUrl: input.baseUrl,
         serviceKey: input.serviceKey,
-      }),
+      });
+    },
   );
 }
 
@@ -61,6 +92,18 @@ export function updateEneoConnectionCommand(
       params: input,
     },
     async () => {
+      const current = await getConnectionPublic(id);
+      if (!current) throw new Error(`eneo_connection ${id} not found`);
+      // Only re-validate when the credential pair actually changes. Renaming the
+      // label must stay possible while the Eneo instance is down; changing the
+      // key or the address must not silently persist something unusable.
+      const nextKey = input.serviceKey?.trim();
+      const nextBaseUrl = input.baseUrl.trim().replace(/\/+$/, "");
+      if (nextKey || nextBaseUrl !== current.baseUrl) {
+        const secret = nextKey ?? (await loadConnectionSecret(id))?.apiKey;
+        if (!secret) throw new Error(`eneo_connection ${id} has no stored key`);
+        await assertCredentialWorks(input.baseUrl, secret);
+      }
       const updated = await updateConnection(id, {
         label: input.label,
         baseUrl: input.baseUrl,

@@ -1,7 +1,7 @@
 /**
  * Pure hydration of a raw gap-remediation proposal: the helper model's actions
  * are re-resolved against source-of-truth (catalog, the space's real sources,
- * registered rerank models, existing slugs) and clamped to ranges before anyone
+ * existing slugs) and clamped to ranges before anyone
  * applies them. These tests pin the "never trust the model's ids" guarantees
  * with no DB or LLM.
  */
@@ -19,7 +19,6 @@ const CTX = {
   ]),
   sourceById: new Map([["11111111-1111-1111-1111-111111111111", { label: "https://x.se" }]]),
   catalogById: new Map([["boverket-pbl-kunskapsbanken", { label: "Boverket PBL" }]]),
-  rerankById: new Map([["22222222-2222-2222-2222-222222222222", { modelName: "bge-reranker" }]]),
 };
 
 function proposal(actions: GapRemediationProposal["actions"]): GapRemediationProposal {
@@ -125,28 +124,6 @@ describe("hydrateRemediation", () => {
       CTX,
     );
     expect(out).toHaveLength(0);
-  });
-
-  it("keeps tune_retrieval only for a registered rerank model", () => {
-    const out = hydrateRemediation(
-      proposal([
-        {
-          kind: "tune_retrieval",
-          rerankModelId: "22222222-2222-2222-2222-222222222222",
-          reason: "rank",
-          confidence: "high",
-        },
-        {
-          kind: "tune_retrieval",
-          rerankModelId: "deadbeef-0000-0000-0000-000000000000",
-          reason: "ghost",
-          confidence: "low",
-        },
-      ]),
-      CTX,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]!.label).toBe("bge-reranker");
   });
 
   it("sanitizes a create_space slug and drops incomplete ones", () => {

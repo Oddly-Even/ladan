@@ -14,10 +14,11 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { seedCollectionWithChannel as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createConnection } from "@/lib/openwebui/connection";
 import { provisionGrantToModel } from "@/lib/openwebui/provision-grant";
+import { attachServiceChannel, createService } from "@/lib/services/store";
 import { stubOpenWebUi } from "../helpers/openwebui-stub";
 // Side-effect: register the `knowledge` template (paired endpoints are knowledge-template servers).
 import "@/mcp-templates";
@@ -27,7 +28,7 @@ let collectionId: string;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_collection, grant_target_binding, collection, embedding_model, provider_credential, openwebui_connection RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, grant_target_binding, collection, embedding_model, provider_credential, openwebui_connection RESTART IDENTITY CASCADE`,
   );
   const cred = await createProviderCredential({
     kind: "openai",
@@ -59,8 +60,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+/**
+ * A grant that is a published service channel. Only a channel is provisionable
+ * now: the tool server OpenWebUI installs is the channel's runtime endpoint, so
+ * a standalone grant has no URL to expose.
+ */
 async function mintGrant(name = "Handbook grant") {
-  return createApiKey({ name, surfaces: ["mcp"], collectionIds: [collectionId] });
+  const grant = await createApiKey({ name, surfaces: ["mcp"], collectionIds: [collectionId] });
+  const svc = await createService({ slug: `svc-${grant.id.slice(0, 8)}`, name });
+  const channel = await attachServiceChannel(svc.id, grant.id, name, "managed_integration");
+  return { ...grant, channelRef: channel.channelRef };
 }
 
 describe("provisionGrantToModel — create-time access_control", () => {
@@ -101,5 +110,41 @@ describe("provisionGrantToModel — create-time access_control", () => {
     const created = stub.models().find((m) => m.id === "kb-open");
     expect(created).toBeDefined();
     expect(created?.access_control).toBeNull();
+  });
+});
+
+describe("provisionGrantToModel — the tool server is the channel's runtime endpoint", () => {
+  it("registers exactly ONE tool server, at the runtime URL, carrying the grant's bearer", async () => {
+    const stub = stubOpenWebUi();
+    const grant = await mintGrant();
+
+    await provisionGrantToModel(grant.id, {
+      type: "openwebui",
+      connectionId,
+      model: { mode: "create", id: "kb-one", name: "KB One", baseModelId: "gpt-4" },
+    });
+
+    const servers = stub.current();
+    expect(servers).toHaveLength(1);
+    expect(servers[0]!.url).toContain(`/mcp/runtime/${grant.channelRef}`);
+    // The bearer is the ROTATED cleartext, never the pre-provision one.
+    expect(typeof servers[0]!.key).toBe("string");
+    expect(servers[0]!.key).not.toBe(grant.cleartext);
+  });
+
+  it("refuses a grant that is not a service channel", async () => {
+    stubOpenWebUi();
+    const orphan = await createApiKey({
+      name: "standalone",
+      surfaces: ["mcp"],
+      collectionIds: [collectionId],
+    });
+    await expect(
+      provisionGrantToModel(orphan.id, {
+        type: "openwebui",
+        connectionId,
+        model: { mode: "create", id: "kb-orphan", name: "Orphan", baseModelId: "gpt-4" },
+      }),
+    ).rejects.toThrow(/not a service channel/);
   });
 });

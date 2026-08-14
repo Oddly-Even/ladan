@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { withServiceErrorTranslation as translateServiceError } from "@/lib/services/error-i18n";
 import { getLocale } from "next-intl/server";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
   cancelEvalRunCommand,
+  promoteEvalArmCommand,
   CancelRunSchema,
   createEvalSetCommand,
   CreateEvalSetSchema,
@@ -17,7 +19,6 @@ import {
   latestEvalRunCommand,
   listEvalArmOptionsCommand,
   listEvalExpectedToolOptionsCommand,
-  listEvalGrantOptionsCommand,
   listEvalRecipeOptionsCommand,
   previewEvalSearchCommand,
   PreviewSearchSchema,
@@ -89,11 +90,6 @@ export async function listEvalArmOptionsAction() {
   return listEvalArmOptionsCommand(await authzFromSession());
 }
 
-/** Grants for the set-creation "test a grant" path — re-fetched after an inline create. */
-export async function listEvalGrantOptionsAction() {
-  return listEvalGrantOptionsCommand(await authzFromSession());
-}
-
 /**
  * The grant's generated steering prompt for an assistant arm — prefills the
  * "custom variant" textarea in the launch dialog with the real baseline.
@@ -133,5 +129,19 @@ export async function cancelEvalRunAction(input: { runId: string; setId: string 
   const parsed = CancelRunSchema.parse(input);
   const result = await cancelEvalRunCommand(await authzFromSession(), parsed);
   revalidatePath(`/evaluations/${parsed.setId}`);
+  return result;
+}
+
+/**
+ * Write a run's winning arm into its service's live runtime policy — so a
+ * measured win becomes the served configuration without anyone re-typing a
+ * model id. Translated because the refusals (standalone grant, a pinned model
+ * that fails clearance) are operator-facing.
+ */
+export async function promoteEvalArmAction(input: { runId: string; arm: "a" | "b" }) {
+  const result = await translateServiceError(async () =>
+    promoteEvalArmCommand(await authzFromSession(), input),
+  );
+  revalidatePath(`/services/${result.serviceSlug}`);
   return result;
 }

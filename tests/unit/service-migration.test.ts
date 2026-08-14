@@ -75,17 +75,21 @@ describe("classifyForMigration", () => {
         }),
       ),
     ).toBe("managed_integration");
-    expect(
-      candidateChannelMode(
-        candidate({ channels: [{ type: "chat", endpointId: "e1", slug: "chat", name: "Chat" }] }),
-      ),
-    ).toBe("completion_chat");
   });
 
   it("blocks a grant that serves multiple delivery modes", () => {
     const verdict = classifyForMigration(
       candidate({
-        channels: [{ type: "mcp" }, { type: "chat", endpointId: "e1", slug: "chat", name: "Chat" }],
+        channels: [
+          { type: "mcp" },
+          {
+            type: "integration",
+            targetType: "eneo",
+            vendorLabel: "Eneo",
+            connectionLabel: null,
+            hubHref: null,
+          },
+        ],
       }),
       ["knowledge"],
     );

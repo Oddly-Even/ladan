@@ -46,14 +46,17 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 
-type VocabRow = TagVocabularyRow & { count: number };
+type VocabRow = TagVocabularyRow & { count: number; docCount: number };
 
 export function TagsManager({
   vocabulary,
   usage,
+  docCounts,
 }: {
   vocabulary: TagVocabularyRow[];
   usage: TagUsage[];
+  /** Per-key document reach (doc ∪ owning-source match) — see documentMatchCountsByTag. */
+  docCounts: Record<string, number>;
 }) {
   const t = useTranslations("Tags");
   const ability = useAbility<AppAbility>();
@@ -61,8 +64,13 @@ export function TagsManager({
 
   const countByKey = useMemo(() => new Map(usage.map((u) => [u.key, u.count])), [usage]);
   const rows: VocabRow[] = useMemo(
-    () => vocabulary.map((v) => ({ ...v, count: countByKey.get(v.key) ?? 0 })),
-    [vocabulary, countByKey],
+    () =>
+      vocabulary.map((v) => ({
+        ...v,
+        count: countByKey.get(v.key) ?? 0,
+        docCount: docCounts[v.key] ?? 0,
+      })),
+    [vocabulary, countByKey, docCounts],
   );
   const approvedRows = useMemo(() => rows.filter((r) => r.status === "approved"), [rows]);
   // Content tags in use that aren't in the vocabulary. `usage` is already
@@ -422,6 +430,11 @@ function VocabularyTable({ rows, canManage }: { rows: VocabRow[]; canManage: boo
       id: "count",
       header: t("vocabulary.columns.usage"),
       cell: ({ row }) => <span className="tabular-nums">{row.original.count}</span>,
+    },
+    {
+      id: "docCount",
+      header: t("vocabulary.columns.documents"),
+      cell: ({ row }) => <span className="tabular-nums">{row.original.docCount}</span>,
       meta: { width: "w-20", align: "right" },
     },
     ...(canManage

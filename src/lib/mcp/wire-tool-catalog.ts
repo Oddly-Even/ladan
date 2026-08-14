@@ -8,14 +8,17 @@
  *
  * Consumers are integrations that persist a tool list at registration time
  * (e.g. Eneo's create-with-declared-catalog), where the declared names must
- * match the endpoint's live authenticated `tools/list` exactly or the tools
- * silently don't appear (the runtime exposes the intersection).
+ * match the surface's live authenticated `tools/list` exactly or the tools
+ * silently don't appear (the runtime exposes the intersection). Works for both
+ * surface families: pass `resolveTools` for a service channel's derived
+ * endpoint, omit it for a configured `mcp_server` row.
  */
 import { loadConfig } from "@/lib/config";
 import { narrowCollectionCeilingForSubject, resolveApiKeyGrant } from "@/lib/auth/api-keys";
 import type { McpCallerAccess } from "@/lib/mcp/mcp-servers";
 import { connectInProcessMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
 import type { ToolContext } from "@/lib/mcp/templates/types";
+import type { CreateMcpServerOptions } from "@/lib/mcp/server";
 
 /** One wire tool, as `tools/list` names it (inputSchema already JSON Schema). */
 export type WireToolDeclaration = {
@@ -26,15 +29,26 @@ export type WireToolDeclaration = {
 };
 
 export type WireToolCatalogInput = {
-  /** The endpoint's `mcp_server` row identity. */
+  /**
+   * The surface's identity: a configured endpoint's `mcp_server` row, or a
+   * service channel's `service_channel.id` + service slug.
+   */
   server: { id: string; slug: string };
-  /** The endpoint's auth mode — decides how the grant scopes the list (below). */
+  /** The surface's auth mode — decides how the grant scopes the list (below). */
   authMode: "api_key" | "enterprise_oauth";
   /**
    * `api_key` mode: the grant whose bearer the integration will call with.
-   * `enterprise_oauth` mode: the endpoint's backing grant (`mcp_server.grant_id`).
+   * `enterprise_oauth` mode: the surface's backing grant (for a runtime
+   * channel, the channel's own grant).
    */
   apiKeyId: string;
+  /**
+   * Tool source. Omit for a configured endpoint (the `mcp_server` row's
+   * template materialization); a runtime channel passes its derived resolver,
+   * which is what makes the declared catalog equal that channel's live
+   * `tools/list`.
+   */
+  resolveTools?: CreateMcpServerOptions["resolveTools"];
 };
 
 /**
@@ -87,8 +101,15 @@ export async function listWireToolCatalog(
     access,
     // Server-default exposure: what a client at the plain endpoint URL (no
     // `?tools=`) gets — flat for knowledge templates, the discovery handshake
-    // where a template opts in.
+    // where a template opts in. A derived surface has no template, so it is
+    // flat with no pins.
     exposure: null,
+    ...(input.resolveTools
+      ? {
+          resolveTools: input.resolveTools,
+          exposureSettings: { modes: ["flat" as const], pinned: [] },
+        }
+      : {}),
   });
   try {
     const { tools } = await conn.client.listTools();

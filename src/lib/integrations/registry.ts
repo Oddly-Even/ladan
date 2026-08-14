@@ -100,6 +100,17 @@ export async function discoverServiceUserSurfaces(
 }
 
 /**
+ * The service adapter for a binding's target type, or null when the
+ * integration has none. The upstream probe goes through this rather than
+ * branching on the vendor at the call site.
+ */
+export function serviceAdapterFor(
+  key: IntegrationDescriptor["key"],
+): NonNullable<IntegrationDescriptor["serviceAdapter"]> | null {
+  return INTEGRATIONS.find((integration) => integration.key === key)?.serviceAdapter ?? null;
+}
+
+/**
  * Whether a target's vendor needs a separately picked end-user surface — the
  * command's assistant gate reads this instead of hardcoding vendor checks.
  */

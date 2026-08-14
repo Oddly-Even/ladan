@@ -20,6 +20,7 @@ import { useRouter } from "@/i18n/navigation";
 import { slugifyTagKey } from "@/app/[locale]/(app)/_components/bulk-tag-picker";
 import { setCollectionContentTagsAction } from "@/app/actions/collections";
 import { setDataSourceContentTagsAction, setSourceContentTagsAction } from "@/app/actions/sources";
+import { setServiceContentTagsAction } from "@/app/actions/services";
 import { listContentTagOptionsAction, suggestResourceTagsAction } from "@/app/actions/tags";
 import type { ResourceTagSuggestion, SuggestResourceTagsResult } from "@/lib/commands/tags";
 import type { TaggableResourceType } from "@/lib/schemas/tag-vocabulary";
@@ -42,7 +43,8 @@ type Tag = { key: string; label: string };
 export type TagEditorTarget =
   | { kind: "collection"; slug: string }
   | { kind: "crawl_source"; id: string }
-  | { kind: "data_source"; id: string };
+  | { kind: "data_source"; id: string }
+  | { kind: "service"; slug: string };
 
 export function ResourceTagEditor({
   target,
@@ -141,6 +143,7 @@ export function ResourceTagEditor({
       try {
         if (target.kind === "collection") await setCollectionContentTagsAction(target.slug, tags);
         else if (target.kind === "crawl_source") await setSourceContentTagsAction(target.id, tags);
+        else if (target.kind === "service") await setServiceContentTagsAction(target.slug, tags);
         else await setDataSourceContentTagsAction(target.id, tags);
         toast.success(t("editor.saved"));
         setOpen(false);

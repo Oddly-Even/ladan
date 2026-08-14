@@ -7,8 +7,6 @@
  * advertises the `prompts` capability, that `prompts/list` exposes the recipes
  * with their argument metadata, and that `prompts/get` fills the template.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -16,12 +14,11 @@ import { db } from "@/lib/db/client";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { promptDefsForToolKinds } from "@/lib/mcp/prompts";
 // Side-effect: register the `knowledge` template.
 import "@/mcp-templates";
-import { invalidateRecipeOverridesCache } from "@/lib/recipes/store";
+import { invalidateRecipeCache } from "@/lib/recipes/store";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 afterAll(async () => {
@@ -82,39 +79,24 @@ async function seedCollection(slug: string): Promise<Seeded> {
 describe("MCP prompts over the wire", () => {
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, recipe_override RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE collection, embedding_model, provider_credential, recipe RESTART IDENTITY CASCADE`,
     );
-    // The recipe override is cached module-side; reset so a row left by another
-    // test in the same worker DB can't leak the override into these defaults.
-    invalidateRecipeOverridesCache();
+    // The recipe overlay is cached module-side; reset so a row left by another
+    // test in the same worker DB can't leak the overlay into these defaults.
+    invalidateRecipeCache();
   });
 
   it("advertises prompts/list and fills prompts/get from the effective tools", async () => {
-    await seedCollection("prompts-wire");
-    // Knowledge template: search_knowledge is always-on; enable_recent_changes
-    // adds list_recent_changes — together they gate grounded_answer + whats_new.
-    const server = await createMcpServerFromTemplate({
-      slug: "prompts-server",
-      name: "Prompts server",
-      templateId: "knowledge",
-      parameterValues: { collections: ["prompts-wire"], enable_recent_changes: true },
+    const seeded = await seedCollection("prompts-wire");
+    // Runtime surface, `knowledge` capability: search_knowledge +
+    // list_recent_changes gate grounded_answer/factcheck + whats_new; with no
+    // completion model, research stays hidden.
+    // English pinned so the recipe projects `{{question}}` (sv: `{{fråga}}`).
+    const { client } = await connectRuntimeSurface({
+      collectionIds: [seeded.collectionId],
+      capabilities: ["knowledge"],
+      locale: "en",
     });
-
-    const instance = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "prompts-server",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-        // Pin English so the recipe projects `{{question}}` (sv would be `{{fråga}}`).
-        locale: "en",
-      },
-    });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await instance.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
 
     const { prompts } = await client.listPrompts();
     const names = prompts.map((p) => p.name);

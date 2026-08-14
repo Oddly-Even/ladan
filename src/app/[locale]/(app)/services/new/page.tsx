@@ -3,7 +3,9 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { PageHeader } from "@/components/ui/page-header";
-import { PurposeForm } from "./purpose-form";
+import { listServicePresets } from "@/lib/services/presets";
+import { missingRuntimePrerequisites } from "@/lib/services/runtime-prereqs";
+import { CreateServiceForm, type PresetCard } from "./create-service-form";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NewServicePage() {
   const user = await requireCan("create", "Service");
   const t = await getTranslations("Services");
+  // Resolve each preset's unmet deployment models once, server-side, so a
+  // preset that cannot publish says so on the card rather than at the gate.
+  const presets: PresetCard[] = await Promise.all(
+    listServicePresets().map(async (preset) => ({
+      id: preset.id,
+      missingPrerequisites: await missingRuntimePrerequisites(preset.capabilities),
+    })),
+  );
   return (
     <div className="mx-auto grid w-full max-w-2xl gap-7">
       <PageHeader
@@ -30,7 +40,7 @@ export default async function NewServicePage() {
         title={t("builder.newTitle")}
         subtitle={t("builder.newLede")}
       />
-      <PurposeForm ownerUserId={user.id} ownerName={user.displayName} />
+      <CreateServiceForm presets={presets} ownerUserId={user.id} ownerName={user.displayName} />
     </div>
   );
 }

@@ -41,13 +41,13 @@ export function DatasetCapabilityHint({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
-  if (count === 0 || enabledGroups(capabilities).includes("dataset")) return null;
+  if (count === 0 || enabledGroups(capabilities).includes("queryDatasets")) return null;
 
   async function enable() {
     setBusy(true);
     try {
       await updateServiceAction(slug, {
-        capabilities: toggleGroup(capabilities, "dataset", true),
+        capabilities: toggleGroup(capabilities, "queryDatasets", true),
       });
       toast.success(tBehavior("toastUpdated"));
       router.refresh();

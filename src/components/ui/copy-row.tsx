@@ -53,12 +53,14 @@ export function CopyRow({
   }
 
   return (
-    <div className={cn("grid gap-2", className)}>
+    <div className={cn("grid min-w-0 gap-2", className)}>
       <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.08em] uppercase">
         {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={1.75} /> : null}
         {label}
       </span>
-      <div className="bg-background flex items-center gap-2.5 rounded-lg border py-2.5 pr-2.5 pl-3.5">
+      {/* min-w-0 at every grid/flex level lets the truncate span shrink instead of
+          widening the ancestor dialog past its max-width (long mono URLs/keys). */}
+      <div className="bg-background flex min-w-0 items-center gap-2.5 rounded-lg border py-2.5 pr-2.5 pl-3.5">
         <span
           className="text-foreground flex-1 truncate font-mono text-[13px]"
           title={value ?? undefined}

@@ -5,13 +5,14 @@
  * arm/summary shapes without pulling the DB or MCP layers.
  *
  * The harness is sliced around the *access model*: an eval arm names a real
- * **grant** (an api_key minted for an integration) or a raw **endpoint**
- * (`mcp_server`) plus the **tool** to drive. The runner resolves that arm to the
- * exact tool config a live consumer would get (collections ∩ ceiling,
- * capabilities, the endpoint's model bindings) — so the eval measures what is
+ * **grant** (an api_key minted for an integration) plus the **tool** to
+ * drive. The runner resolves that arm to the exact tool config a live
+ * consumer would get on the grant's derived runtime surface (ceiling,
+ * capabilities, deployment-default models) — so the eval measures what is
  * actually deployed, not a hypothetical retrieval config. See `resolve-arm.ts`.
  */
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import type { FormatFamily } from "@/lib/mcp/format-families";
 import type { SearchHit } from "@/lib/mcp/search-service";
 
 export type { SearchHit };
@@ -46,21 +47,17 @@ export function metricKindForTool(tool: EvalToolKind): MetricKind {
 }
 
 /**
- * What an arm is anchored to. A **grant** arm resolves the api_key's collection
- * ceiling + capabilities against the endpoint (what the integration actually
- * sees). An **endpoint** arm is the raw universe with no grant narrowing.
- * `mcpServerId` is required for direct tool arms (they drive ONE endpoint's
- * tool config) and absent for `assistant_chat` arms, which run over the
- * grant's whole virtual surface — the Zod schemas enforce the split.
+ * WHO the arm runs as. A **grant** (an api_key) is the only source: the arm
+ * drives the grant's derived runtime surface — the same row-less build
+ * `/mcp/runtime/{channelRef}` serves — under the grant's collection +
+ * capability ceiling, so the eval measures what the integration actually sees.
  */
-export type EvalArmSource =
-  | { kind: "grant"; apiKeyId: string; mcpServerId?: string }
-  | { kind: "endpoint"; mcpServerId: string };
+export type EvalArmSource = { kind: "grant"; apiKeyId: string };
 
 /**
  * Per-arm "what-if" overrides of the tunable knobs. Each is optional and falls
  * back to the resolved config / tool default — so an operator can A/B a single
- * tweak (e.g. force rerank off) without minting a throwaway endpoint.
+ * tweak (e.g. force rerank off) without touching the live surface.
  */
 export type EvalArmParams = {
   /** `search_knowledge` only — `precise` (chunk snippets) vs `broad` (page-expanded). */
@@ -69,6 +66,10 @@ export type EvalArmParams = {
   topK?: number;
   /** Restrict to these page types (within the endpoint's own ceiling). */
   types?: PageType[] | null;
+  /** Caller-side content-tag filter (ANY-of vocabulary keys) — A/B a tag slice. */
+  tags?: string[] | null;
+  /** Caller-side format-family filter (`pdf`, `word`, …). */
+  formats?: FormatFamily[] | null;
   /** `deep_retrieve` only — max retrieval rounds. */
   maxHops?: number;
   /** `null` forces rerank off; `undefined` inherits the endpoint's binding. */
@@ -129,6 +130,11 @@ export type ResolvedArm = {
   mode: "precise" | "broad";
   topK: number;
   types?: PageType[] | null;
+  /** Caller-side tag narrowing under test; the grant/endpoint tag slice applies separately. */
+  tags?: string[] | null;
+  formats?: FormatFamily[] | null;
+  /** The resolved tag slice (grant `knowledge_tags` / endpoint config `tags`). */
+  tagCeiling?: string[] | null;
   maxHops: number;
   /** From the endpoint binding (or the arm's rerankOverride). null when off. */
   rerankModelId: string | null;

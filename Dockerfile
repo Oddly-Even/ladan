@@ -19,6 +19,11 @@
 # tradeoff is image size (~700MB) for predictability.
 
 ARG BUN_VERSION=1
+# The release version, passed by the release workflow. `package.json` stays at
+# 0.0.0 (releases are GHCR semver tags, not npm publishes), so this is the only
+# place the running build learns its own version. Unset ⇒ a development build,
+# where bundle compatibility ranges are treated as satisfied.
+ARG LADAN_VERSION=
 
 # ─── Stage 1: full dependencies (incl. dev) for the build ─────────────────────
 FROM oven/bun:${BUN_VERSION}-slim AS deps
@@ -64,10 +69,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -r
 # Kamal discovers its containers by the `service` label and bakes it into images
 # it builds itself; an externally-built image must carry it for `kamal deploy`.
 LABEL service="ladan"
+ARG LADAN_VERSION=
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3001
+ENV LADAN_VERSION=${LADAN_VERSION}
 
 # `oven/bun:*-slim` already ships a non-root `bun` user (uid 1000). Reuse it
 # rather than creating another account; the COPY --chown lines wire ownership

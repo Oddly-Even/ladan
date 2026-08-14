@@ -30,6 +30,7 @@ import {
   type DeepRetrieveProgress,
 } from "@/lib/llm/graphs/deep-retrieve";
 import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
+import { FORMAT_FAMILY_VALUES } from "@/lib/mcp/format-families";
 import { formatSearchKnowledgeResponse } from "./search-knowledge";
 import { TOOL_KIND_METADATA } from "./tool-metadata";
 
@@ -45,12 +46,30 @@ const PAGE_TYPE_VALUES = [
   "curated",
 ] as const satisfies readonly PageType[];
 
+/** Canonical vocabulary tag key — mirrors `search_knowledge`'s schema. */
+const TagKeySchema = z
+  .string()
+  .min(1)
+  .max(60)
+  .regex(/^[a-z0-9][a-z0-9-]*$/);
+
+/** Caller `filters.metadata`: ≤8 pairs, jsonb-containment (ALL must match). */
+const MetadataFilterSchema = z
+  .record(z.string().min(1).max(100), z.union([z.string().max(500), z.number(), z.boolean()]))
+  .refine((m) => Object.keys(m).length <= 8, { message: "at most 8 metadata keys" });
+
 export const DeepRetrieveConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
   /** completion_model.id used as the relevance judge inside the loop. */
   completionModelId: z.uuid(),
   /** Operator-fixed page-type ceiling (caps the caller's `filters.types`). */
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+  /**
+   * Operator-pinned content-tag slice (ANY-of vocabulary keys) — same
+   * semantics as `search_knowledge`'s config: an independent predicate the
+   * caller's `filters.tags` can only narrow within.
+   */
+  tags: z.array(TagKeySchema).min(1).optional(),
   /** Max retrieval rounds. Bounds judge calls + latency. */
   maxHops: z.number().int().min(1).max(5).default(3),
   /** Optional rerank model. When set, the final candidate pool is reranked down to top_k. */
@@ -106,6 +125,24 @@ export const DeepRetrieveInputSchema = z.object({
         })
         .optional()
         .describe("Only research content dated on or before this ISO-8601 date (inclusive)."),
+      tags: z
+        .array(TagKeySchema)
+        .min(1)
+        .max(16)
+        .optional()
+        .describe(
+          "Restrict to content carrying ANY of these tag keys (controlled vocabulary). Matches tags on the document or its source; narrows within the tool's configured tag slice when one is set.",
+        ),
+      formats: z
+        .array(z.enum(FORMAT_FAMILY_VALUES))
+        .min(1)
+        .optional()
+        .describe(
+          'Restrict to document formats, e.g. ["pdf"] for forms and official documents. Families map to concrete MIME types server-side.',
+        ),
+      metadata: MetadataFilterSchema.optional().describe(
+        'Key/value filter over document metadata supplied at ingest, e.g. {"department": "miljö"}. ALL pairs must match.',
+      ),
     })
     .optional()
     .describe("Optional metadata filters applied before ranking."),
@@ -204,6 +241,10 @@ export function buildDeepRetrieveTool(args: BuildDeepRetrieveArgs): ToolDefiniti
               types: narrowTypes(args.config.types, filters?.types),
               dateFrom: filters?.date_from,
               dateTo: filters?.date_to,
+              tags: filters?.tags,
+              tagCeiling: args.config.tags,
+              formats: filters?.formats,
+              metadata: filters?.metadata,
               attribution,
             },
             args.graphDeps,

@@ -9,7 +9,8 @@ import {
   loadDataSourceLastIndexed,
 } from "@/lib/sources/source-status";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
-import { CATALOG_SECTORS, listCatalogEntries, type CatalogSector } from "@/lib/source-catalog";
+import { CATALOG_SECTORS, type CatalogSector } from "@/lib/source-catalog";
+import { listCatalogEntries } from "@/lib/source-catalog/store";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { loadSourceViewCounts } from "@/lib/sources/view-counts";
 import { PageHeader } from "@/components/ui/page-header";
@@ -37,14 +38,16 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OpenDataPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("read", "Source");
   const params = await searchParams;
-  const [crawlSources, dataSources, collections, viewCounts, t, tCommon] = await Promise.all([
-    listAllCrawlSources(),
-    listAllDataSources(),
-    listCollectionsWithStats(),
-    loadSourceViewCounts(),
-    getTranslations("OpenData"),
-    getTranslations("Common"),
-  ]);
+  const [crawlSources, dataSources, collections, viewCounts, catalogEntries, t, tCommon] =
+    await Promise.all([
+      listAllCrawlSources(),
+      listAllDataSources(),
+      listCollectionsWithStats(),
+      loadSourceViewCounts(),
+      listCatalogEntries(),
+      getTranslations("OpenData"),
+      getTranslations("Common"),
+    ]);
 
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
@@ -169,7 +172,7 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
       description: t("gallery.eservices.description"),
       sectors: ["kommun"],
     },
-    ...listCatalogEntries().map((e) => ({
+    ...catalogEntries.map((e) => ({
       id: e.id,
       kind: e.kind,
       provider: e.provider,

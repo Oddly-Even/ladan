@@ -1,11 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
-// The route gates on `requireCanApi` (RBAC). Stub it to land inside the handler
-// as an authorized operator; the role matrix itself is covered by rbac.test.ts.
-vi.mock("@/lib/auth/authz", () => ({
-  requireCanApi: async () => ({ user: null, denied: null }),
-}));
+// The route resolves an operator `AuthzContext` and hands it to the command.
+// Stub the session adapter to land inside the handler as an authorized admin;
+// the role matrix itself is covered by rbac.test.ts.
+vi.mock("@/lib/auth/authz", async () => {
+  const { makeAuthzContext } = await import("@/lib/auth/authz-context");
+  const { abilityForRole } = await import("@/lib/auth/rbac");
+  return {
+    requireCanApi: async () => ({ user: null, denied: null }),
+    authzFromSessionApi: async () => ({
+      authz: makeAuthzContext({
+        actorKind: "operator" as const,
+        actorRef: "00000000-0000-4000-8000-0000000000aa",
+        ability: abilityForRole("admin"),
+      }),
+      denied: null,
+    }),
+  };
+});
 
 import { PUT } from "@/app/api/api-keys/[id]/data-sources/route";
 import { db } from "@/lib/db/client";
@@ -22,7 +35,7 @@ const DIM = 32;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE audit_log, api_key, api_key_data_source, mcp_server, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE audit_log, api_key, api_key_data_source, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -108,7 +121,7 @@ describe("data-source ceiling for api-key actors", () => {
     const child = await createApiKey({ name: "child key" });
     const authz = authzFromActor({ kind: "api-key", apiKeyId: key.id, capabilities: null });
     await expect(setApiKeyDataSourcesCommand(authz, child.id, [b.id])).rejects.toThrow(
-      /outside the minting key's scope/i,
+      /outside the minting key's ceiling/i,
     );
     // An empty set now means "every source" — also wider than the parent.
     await expect(setApiKeyDataSourcesCommand(authz, child.id, [])).rejects.toThrow(

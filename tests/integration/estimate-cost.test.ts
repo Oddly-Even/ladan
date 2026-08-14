@@ -6,8 +6,6 @@
  * the never-sum-across-currencies rule, plus one in-process MCP roundtrip
  * pinning the wire schema (golden) and the JSON envelope.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -16,8 +14,7 @@ import { usageEvent } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { estimateToolCost } from "@/lib/usage/estimate";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the `knowledge` template.
@@ -29,7 +26,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, usage_event RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, provider_credential, usage_event RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -124,27 +121,12 @@ describe("estimateToolCost", () => {
       modelName: "text-embedding-3-small",
       dim: 3,
     });
-    await createCollection({ slug: "est-wire", name: "Estimate wire", embeddingModelId: model.id });
-    const server = await createMcpServerFromTemplate({
-      slug: "est-server",
-      name: "Estimate server",
-      templateId: "knowledge",
-      parameterValues: { collections: ["est-wire"], enable_estimate_cost: true },
+    const wire = await createCollection({
+      slug: "est-wire",
+      name: "Estimate wire",
+      embeddingModelId: model.id,
     });
-
-    const instance = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "est-server",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
-    });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await instance.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
+    const { client } = await connectRuntimeSurface({ collectionIds: [wire.id] });
 
     const { tools } = await client.listTools();
     const tool = tools.find((t) => t.name === "estimate_cost");

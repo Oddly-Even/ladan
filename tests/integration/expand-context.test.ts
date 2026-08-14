@@ -9,8 +9,6 @@
  * confirming the resource blocks carry the same `_meta.ladan.*` citation
  * metadata a search hit would.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -20,8 +18,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { chunk, dataSource, sourceDocument } from "@/lib/db/schema";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { chunkIdFromCitationUri, expandContext } from "@/lib/mcp/tools/expand-context";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the `knowledge` template.
@@ -33,7 +30,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, provider_credential, crawl_source, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -220,26 +217,7 @@ describe("expand_context", () => {
       chunkCount: 4,
     });
 
-    const server = await createMcpServerFromTemplate({
-      slug: "ec-server",
-      name: "Expand server",
-      templateId: "knowledge",
-      parameterValues: { collections: [c.collectionSlug], enable_expand_context: true },
-    });
-
-    const instance = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "ec-server",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
-    });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await instance.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
+    const { client } = await connectRuntimeSurface({ collectionIds: [c.collectionId] });
 
     const { tools } = await client.listTools();
     const tool = tools.find((t) => t.name === "expand_context");

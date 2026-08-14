@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Tags } from "lucide-react";
 import { authzFromSession, requireCan } from "@/lib/auth/authz";
 import { listTagVocabularyCommand } from "@/lib/commands/tags";
+import { documentMatchCountsByTag } from "@/lib/document-tags";
 import { PageHeader } from "@/components/ui/page-header";
 import { TagsManager } from "./tags-manager";
 
@@ -15,7 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function TagsPage() {
   await requireCan("read", "Tag");
-  const { vocabulary, usage } = await listTagVocabularyCommand(await authzFromSession());
+  const [{ vocabulary, usage }, docCountMap] = await Promise.all([
+    listTagVocabularyCommand(await authzFromSession()),
+    documentMatchCountsByTag(),
+  ]);
   const t = await getTranslations("Tags");
 
   return (
@@ -30,7 +34,11 @@ export default async function TagsPage() {
         title={t("title")}
         subtitle={t("subtitle")}
       />
-      <TagsManager vocabulary={vocabulary} usage={usage} />
+      <TagsManager
+        vocabulary={vocabulary}
+        usage={usage}
+        docCounts={Object.fromEntries(docCountMap)}
+      />
     </div>
   );
 }

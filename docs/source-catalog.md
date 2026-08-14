@@ -39,7 +39,7 @@ A dataset file is named after the provider's own human-readable title with the s
 
 **Socialstyrelsen** (`provider: "socialstyrelsen"`) pulls one subject (ämne) per source from the statistical database API at `sdb.socialstyrelsen.se/api/v1` (keyless) — causes of death, pharmaceuticals, care diagnoses, and more. The operator picks the subject and optionally filters any of its dimensions to chosen values (an unfiltered dimension takes all values). The pull paginates the result set and lands one CSV with an id + resolved-text column pair per dimension plus `ar` and `varde` (normalized to dot-decimal; suppressed values are blank). Results past ~1M rows fail with an error telling the operator to narrow the filters.
 
-Adding a provider: implement the `DatasetProvider` interface in `src/lib/source-catalog/providers/` (config zod schema + `pull` + option-list helpers for the dialog), register it in the provider registry and in `buildDatasetProviderConfig`, add a `dataset` catalog entry, extend the flat create/install schemas (`src/lib/schemas/data-source.ts`, `src/lib/schemas/source-catalog.ts`) and `refineDatasetProviderFields`, and add a parameter component under `src/app/[locale]/(app)/open-data/_components/dataset-params/` with its strings in both message catalogs. Core ingest never names a concrete provider.
+Adding a provider: implement the `DatasetProvider` interface in `src/lib/source-catalog/providers/` (config zod schema + `pull` + option-list helpers for the dialog), register it in the provider registry and in `buildDatasetProviderConfig`, add a `dataset` catalog entry, extend the flat create schema (`src/lib/schemas/data-source.ts`) and `refineDatasetProviderFields` (which the catalog install reaches through `assertDatasetProviderFields`), and add a parameter component under `src/app/[locale]/(app)/open-data/_components/dataset-params/` with its strings in both message catalogs. Core ingest never names a concrete provider.
 
 The source row (collection page and /open-data) shows the chosen cadence next to the next-pull time and changes it from the actions menu (daily/weekly/monthly presets). A cadence change reschedules the next pull to now + cadence. The same schedule controls — cadence, pull-now, pause/resume, delete — plus a provider-config editor (the install wizard in edit mode) live on the source's own detail page at `/sources/dataset/[id]`, which is where the consolidated `/sources` list links a dataset row.
 
@@ -47,10 +47,23 @@ Because dataset content lands as tabular `uploaded_file` rows — never `source_
 
 Management MCP parity: `create_dataset_source`, `list_dataset_sources`, `trigger_dataset_pull`, `set_dataset_cadence`, `delete_dataset_source`.
 
+## Where the catalog lives
+
+Entries are rows in `catalog_entry`, not a code array. That is what lets a distributable bundle own catalog entries at the same grain the `recipe` overlay gives recipes.
+
+The repo nevertheless stays the source of truth for **builtin** content. The three arrays under `src/lib/source-catalog/` remain the authoring surface, and `syncBuiltinCatalogEntries` reconciles them into the table at the end of every `bun run db:migrate`: builtin ids are upserted, and a row whose id no longer exists upstream is retired. So adding an entry is still a one-line array edit with no migration, an air-gapped install seeds itself, and a hand-edited builtin row is restored on the next deploy.
+
+The table is not operator-editable — which is why a bundle install can simply **claim** a builtin entry by id, with no conflict to resolve.
+
+One consequence for readers: `listCatalogEntries` / `listFeedTemplates` are async DB reads in `src/lib/source-catalog/store.ts` (server-only). Client components take entries as props from a server component; `src/lib/source-catalog/index.ts` stays the client-safe barrel of shapes plus the builtin arrays.
+
+Because the provider of a `dataset` entry is now a row value rather than a compile-time constant, the install wire schema no longer enforces the per-provider parameters. `installCatalogSourceCommand` calls `assertDatasetProviderFields` once it has loaded the row, which raises the same per-field `ZodError`.
+
 ## Adding an entry
 
 1. Verify the URL. Feeds must return RSS/Atom (or autodiscover one); crawl seeds must exist and cover the corpus under a path-prefix scope.
 2. Append a row to `FEED_CATALOG` (`src/lib/source-catalog/feeds.ts`) or `CRAWL_CATALOG` (`src/lib/source-catalog/crawls.ts`) with sector tags. `label`/`description` are content, not UI chrome, and are not translated.
+3. Deploy. `bun run db:migrate` reconciles the new entry into `catalog_entry`.
 
 ## The /open-data surface
 
@@ -60,7 +73,7 @@ Management MCP parity: `create_dataset_source`, `list_dataset_sources`, `trigger
 
 A successful install ends on a completion step, not a toast: it names the target space, shows the source's place on the source → space → access → tools chain, and offers "Open the knowledge space" — the space page's chain strip carries the "make it searchable" continuation (a pre-scoped grant wizard). Dataset installs add a "first fetch is running" note since the pull lands asynchronously.
 
-**Auto-minted provider spaces.** By default each install lands in a per-provider knowledge space ("Riksdagen", "Boverket", "Kolada (RKA)" → slug `kolada-rka`; e-services → "E-tjänster ‹Kommun›"), found-or-created on first install with the deployment-default embedding model and a paired knowledge endpoint like any operator-created space. A dataset install additionally turns on the dataset tools (`enable_tabular`) on the target space's paired endpoint — minted or operator-picked — because tabular files never appear in text search; without it the installed data would be unreachable over MCP. The change is audited as `admin.mcp_server.update` and skipped when the flag is already on. Minted spaces carry the `catalog` system resource tag, so the collections list badges them "Källkatalog". The dialog's space picker overrides the default with any existing space. Minting requires Collection-create rights; without them the operator picks an existing space.
+**Auto-minted provider spaces.** By default each install lands in a per-provider knowledge space ("Riksdagen", "Boverket", "Kolada (RKA)" → slug `kolada-rka`; e-services → "E-tjänster ‹Kommun›"), found-or-created on first install with the deployment-default embedding model, like any operator-created space. Tabular files never appear in text search: reach them by giving a service the **Fråga datamängder** behavior over the space (the `tabular` capability), which materializes `list_datasets` / `inspect_dataset` / `query_dataset` / `assert_dataset` on its runtime endpoint. Minted spaces carry the `catalog` system resource tag, so the collections list badges them "Källkatalog". The dialog's space picker overrides the default with any existing space. Minting requires Collection-create rights; without them the operator picks an existing space.
 
 **Deleting a minted space.** Minted spaces are ordinary collections — nothing blocks deleting one. Collection delete cleans up what the FK cascade alone would strand: uploaded files are removed through the file service (S3 objects included), and crawl sources whose only collection link was the deleted space are deleted with it (same last-link semantics as unlinking a source), so no orphaned source keeps scheduling doomed crawl runs or shows as installed on /open-data. Sources shared with another collection via URL dedup survive untouched.
 
@@ -72,4 +85,4 @@ A successful install ends on a completion step, not a toast: it names the target
 
 - **Management MCP**: `install_catalog_source` performs the same install (entry/dataset/eservice kinds, auto-mint included). `list_source_catalog` returns every entry with kind, sectors, and crawl settings; `list_feed_templates` remains as the wire-stable feed slice.
 
-Source: `src/lib/source-catalog/`, `src/lib/commands/source-catalog.ts`, `src/app/[locale]/(app)/open-data/`, `src/lib/data-sources/process-dataset-pull.ts`, `src/lib/mcp/tools/management/registry.ts`.
+Source: `src/lib/source-catalog/` (`builtin.ts` authoring arrays, `store.ts` readers, `sync.ts` reconcile), `src/lib/db/schema.ts` (`catalog_entry`), `src/lib/commands/source-catalog.ts`, `src/app/[locale]/(app)/open-data/`, `src/lib/data-sources/process-dataset-pull.ts`, `src/lib/mcp/tools/management/registry.ts`.

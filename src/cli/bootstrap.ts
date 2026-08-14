@@ -14,7 +14,6 @@ import { createProviderCredential, listProviderCredentials } from "@/lib/provide
 import { createEmbeddingModel, listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { createCompletionModel, listCompletionModels } from "@/lib/providers/completion-models";
 import { createCollection, listCollections } from "@/lib/providers/collections";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import {
   createCrawlSourceForCollection,
   listCrawlSourcesForCollection,
@@ -210,10 +209,11 @@ run
     console.log(JSON.stringify(items, null, 2));
   });
 
-const mcp = program.command("mcp-server").description("MCP servers (endpoints)");
+const services = program.command("service").description("Services and their channels");
 
-mcp.command("list").action(async () => {
-  const items = await listMcpServers();
+services.command("list").action(async () => {
+  const { listServices } = await import("@/lib/services/store");
+  const items = await listServices();
   console.log(JSON.stringify(items, null, 2));
 });
 

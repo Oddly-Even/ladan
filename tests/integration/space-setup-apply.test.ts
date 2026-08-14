@@ -12,7 +12,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { auditLog, collection, crawlSource, dataSource, mcpServer } from "@/lib/db/schema";
+import { auditLog, collection, crawlSource, dataSource } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { authzFromActor } from "@/lib/auth/authz-context";
@@ -37,7 +37,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, collection_source, source_document, chunk, uploaded_file, resource_tag, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, collection_source, source_document, chunk, uploaded_file, resource_tag, audit_log RESTART IDENTITY CASCADE`,
   );
   const schedulers = await crawlQueue().getJobSchedulers();
   for (const s of schedulers) {
@@ -96,12 +96,8 @@ describe("applySpaceSetupCommand", () => {
     expect(col?.audienceDescription).toBe("Svar på frågor om bygglov för Sundsvalls invånare.");
     expect(col?.exampleQuestions).toEqual(["Hur söker jag bygglov?", "Vilka handlingar behövs?"]);
 
-    // Paired knowledge endpoint exists.
-    const [paired] = await db
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.slug, "knowledge-sundsvall-bygglov"));
-    expect(paired).toBeTruthy();
+    // No MCP endpoint is minted alongside: what a service does with this space
+    // is decided in the service builder's Behavior step.
 
     // Two crawl sources (Boverket crawl + Sundsvall e-service) + one dataset.
     const crawls = await db.select().from(crawlSource);
@@ -160,9 +156,6 @@ describe("applySpaceSetupCommand", () => {
     });
 
     expect(result.slug).toBe("existing-space");
-    // The result carries the existing space's paired endpoint, so the Reach/Test
-    // phase retrieves from exactly this collection.
-    expect(result.mcpServerSlug).toBe("knowledge-existing-space");
     expect(result.installed).toHaveLength(1);
     expect(result.installed[0]!.collectionSlug).toBe("existing-space");
 

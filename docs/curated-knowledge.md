@@ -13,7 +13,7 @@ A curated source is a `data_source` of kind `curated`, owned 1:1 by a collection
 Each OKF concept is one `source_document` of kind `curated`:
 
 - **Concept id** is the document's bundle path without the `.md` suffix, for example `services/permits/building`. It is the `external_id` (the per-source unique key). Its directory segments become the browse `path[]`, and its leaf is the title fallback.
-- **Frontmatter** is YAML metadata. `type` is required. The recommended keys are `title`, `description`, `resource` (a URI for the underlying asset), `tags`, `timestamp` (ISO 8601, mapped to the document's modified date), and `integrity` (the document's [authority tier](authority-tiers.md)). Unknown keys are preserved verbatim in `metadata` so an export round-trips.
+- **Frontmatter** is YAML metadata. `type` is required. The recommended keys are `title`, `description`, `resource` (a URI for the underlying asset), `tags`, `timestamp` (ISO 8601, mapped to the document's modified date), and `integrity` (the document's [authority tier](authority-tiers.md)). Unknown keys are preserved verbatim in `metadata` so an export round-trips. `tags` labels are additionally normalized to controlled-vocabulary keys and materialized as filterable document tags (`source_document_tag`, see [tagging](tagging.md)) — labels matching no approved key are kept in `metadata` but not filterable.
 - **Body** is markdown.
 
 Concept ids are validated (`src/lib/curated/concept-id.ts`): no `.md` suffix, no leading slash, no `.`/`..` segments, no backslashes or control characters, and the reserved OKF filenames `index` and `log` are rejected as leaves.

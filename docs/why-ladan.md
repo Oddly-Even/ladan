@@ -36,8 +36,8 @@ Curate a collection, tune its retrieval, run an evaluation, then expose it to ev
 duplicated work and no per-client re-indexing. One-click pairing auto-configures the host side and is
 fully reversible (unpair revokes the key and removes everything it created).
 
-_Source:_ `src/lib/mcp/tool-registry.ts`, `src/lib/mcp/server.ts`, `src/lib/mcp/rest-projection.ts`,
-`src/lib/openapi/mcp-tool-spec.ts`, `src/lib/eneo/pairing.ts`,
+_Source:_ `src/lib/runtime/surface.ts`, `src/lib/mcp/server.ts`, `src/lib/mcp/rest-projection.ts`,
+`src/lib/openapi/mcp-tool-spec.ts`, `src/lib/eneo/provision-grant.ts`,
 `src/lib/openwebui/pairing.ts`, [Integrations overview](integrations.md).
 
 ### 3. Superior knowledge retrieval
@@ -54,9 +54,11 @@ documents. Ladan exposes **multiple retrieval strategies that the model selects 
 - `search_eservices`, `search_feeds`, `browse_documents`, `get_document`, `expand_context`: targeted
   tools for e-service catalogs, dated feeds, metadata enumeration, and exact context reads.
 
-An operator-configurable **reranker** (with graceful fallback to input order if the
-reranker is down) and a built-in **evaluation harness** (P@k / MRR / nDCG) back the quality, so retrieval changes are
-measured, not guessed. Ingestion is domain-aware: a real web crawler, sitemap loading, Open ePlatform
+A **per-service reranker** (with graceful fallback to input order if the reranker is
+down) and a built-in **evaluation harness** (P@k / MRR / nDCG) back the quality, so retrieval changes are
+measured, not guessed. A winning evaluation arm can be promoted straight into the service it ran on.
+Models, reranking, groundedness and the provenance floor are all per-service policy, so two services on one
+deployment can differ. Ingestion is domain-aware: a real web crawler, sitemap loading, Open ePlatform
 e-service discovery, and RSS/Atom feeds, not upload-only. Underneath, a two-tier embedding store
 (`embedding_cache` computes each string's vector once, ever, and per-collection HNSW tables serve search) makes
 re-crawls and second collections near-free and makes embedding-model migrations safe.
@@ -159,19 +161,6 @@ built-in.
 
 _Source:_ [Eneo integration](eneo.md).
 
-## Isn't the quickstart chat a chat interface?
-
-Ladan ships one chat surface, the [completion endpoint](completion-endpoints.md), and it is a deliberate
-exception that proves the rule rather than a reversal of it. It stays on the backend side of the line:
-the model is the operator's own and external, the tools are the same grant-scoped read-only retrieval
-surface the wire uses, the `chat` grant is pure scope (rejected at every wire gate, minted and
-discarded), and Ladan ships no client. The endpoint returns a grounded-completion stream; whoever embeds
-it builds the UI. It is a quickstart on-ramp so an organization can stand up a grounded chat over its
-knowledge before it has wired a downstream platform, not a place to run assistants, memory, or
-multi-user governance. When you need those, graduate to Eneo or OpenWebUI and provision a grant there.
-
-_Source:_ [Completion endpoints](completion-endpoints.md).
-
 ## Trade-offs: when not to add Ladan
 
 Ladan is a real backend, not a plugin. Be honest about the cost:
@@ -213,7 +202,7 @@ or want one governed knowledge layer shared across several AI clients.
 | E-service (Open ePlatform) discovery               |         ✗          |       ✗       |    ✓    |
 | RSS / Atom feed ingestion                          |         ✗          |       ✗       |    ✓    |
 | Hybrid dense + keyword (RRF)                       |         ✗          |       ✗       |    ✓    |
-| Operator reranking                                 |         ✗          |       ✗       |    ✓    |
+| Per-service reranking                              |         ✗          |       ✗       |    ✓    |
 | Multi-hop retrieval (`deep_retrieve`)              |         ✗          |       ✗       |    ✓    |
 | Cited synthesis / reports (`overview`, `research`) |         ✗          |       ✗       |    ✓    |
 | SQL over uploaded files (DuckDB)                   |         ✗          |       ✗       |    ✓    |

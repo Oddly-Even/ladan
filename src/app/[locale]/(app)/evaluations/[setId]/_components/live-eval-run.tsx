@@ -98,7 +98,10 @@ export function LiveEvalRun({ setId, signal }: { setId: string; signal: number }
       await cancelEvalRunAction({ runId, setId });
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("live.cancelError"));
+      // Localized headline; the server detail rides along as the description.
+      toast.error(t("live.cancelError"), {
+        description: err instanceof Error ? err.message : undefined,
+      });
     } finally {
       setCancelling(false);
     }

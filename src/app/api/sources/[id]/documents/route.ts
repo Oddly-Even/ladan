@@ -59,7 +59,12 @@ export async function POST(request: Request, ctx: { params: Params }) {
     // `needsDrain: false` — the row updated in place and stays `ready`.
     if (outcome.needsDrain) await enqueuePushDrain(id);
     return NextResponse.json(
-      { id: outcome.id, externalId: outcome.externalId, status: outcome.status },
+      {
+        id: outcome.id,
+        externalId: outcome.externalId,
+        status: outcome.status,
+        ...(outcome.ignoredTags !== undefined ? { ignoredTags: outcome.ignoredTags } : {}),
+      },
       { status: 202 },
     );
   } catch (err) {

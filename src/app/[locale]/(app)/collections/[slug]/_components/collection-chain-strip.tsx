@@ -7,7 +7,6 @@ import {
   type ChainCellDef,
   type ChainCellTone,
 } from "@/app/[locale]/(app)/_components/chain-strip";
-import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
 import type { CollectionDeliveryState } from "@/lib/chain/delivery-status";
 
 /**
@@ -22,9 +21,6 @@ export async function CollectionChainStrip({
   sources,
   capabilityCount,
   delivery,
-  collectionId,
-  collectionSlug,
-  wizardCollections,
 }: {
   sources: {
     count: number;
@@ -44,9 +40,6 @@ export async function CollectionChainStrip({
     /** Reaching grants that are live in a tool right now. */
     activeCount: number;
   };
-  collectionId: string;
-  collectionSlug: string;
-  wizardCollections: { id: string; slug: string; name: string }[];
 }) {
   const [t, tChain, tStates, tExposure] = await Promise.all([
     getTranslations("Collections.detail.chain"),
@@ -97,14 +90,15 @@ export async function CollectionChainStrip({
         icon: <CircleDashed aria-hidden className="text-warning size-4 shrink-0" />,
         subline: t("notDeliveredSub"),
         emphasis: "warning",
+        // Access is minted by publishing a service over this space — the
+        // grant is the channel's hidden enforcement row, not an object here.
         action: (
-          <NewApiKeyDialog
-            collections={wizardCollections}
-            initialCollectionIds={[collectionId]}
-            triggerLabel={tExposure("createGrant")}
-            triggerSize="sm"
-            triggerVariant="default"
-          />
+          <Link
+            href="/services"
+            className="text-brand hover:text-brand-strong text-[12.5px] font-medium underline-offset-4 hover:underline"
+          >
+            {tExposure("createGrant")}
+          </Link>
         ),
       }
     : {
@@ -112,8 +106,8 @@ export async function CollectionChainStrip({
         eyebrow: tChain("access"),
         line: t("accessCount", { count: delivery.grantCount }),
         tone: "ok",
-        // The reaching grants and their sync state live on the Åtkomst tab.
-        href: `/collections/${collectionSlug}?tab=endpoints`,
+        // The reaching accesses and their sync state live on the services matrix.
+        href: "/services/matrix",
       };
 
   // The tool link carries what the folded delivery state says about the LAST
@@ -146,7 +140,7 @@ export async function CollectionChainStrip({
             line: tStates("outOfSync"),
             tone: "warning",
             subline: t("outOfSyncSub"),
-            href: `/collections/${collectionSlug}?tab=endpoints`,
+            href: "/services/matrix",
           }
         : {
             key: "tools",

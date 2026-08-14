@@ -24,7 +24,7 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { deleteRerankModelAction, setRerankModelDefaultAction } from "@/app/actions/providers";
 import { EditRerankModelDialog, type EditableRerankModel } from "./edit-rerank-model-dialog";
 
-export type RerankModelUsageView = { toolCount: number };
+export type RerankModelUsageView = { serviceCount: number };
 
 /**
  * One row in a provider's rerank-model table. Whole row opens the edit dialog
@@ -52,9 +52,9 @@ export function RerankModelRow({
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const inUse = usage.toolCount > 0;
+  const inUse = usage.serviceCount > 0;
   const deleteDisabledTitle = inUse
-    ? t("deleteInUse", { count: usage.toolCount })
+    ? t("deleteInUse", { count: usage.serviceCount })
     : t("deleteTooltip");
 
   function doDelete() {

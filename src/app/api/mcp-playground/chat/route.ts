@@ -25,7 +25,7 @@ import {
 } from "ai";
 import type { ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
 import { requireCanApi } from "@/lib/auth/authz";
-import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
+import { getSystemMount } from "@/lib/mcp/system-mounts";
 import { routing } from "@/i18n/routing";
 import { resolveCompletionModel, chatModelForCredential } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
@@ -42,7 +42,7 @@ import {
   type McpToolDef,
 } from "@/lib/mcp/chat/mcp-tools-adapter";
 import { foldPlanParts } from "@/lib/mcp/chat/plan-history";
-import { EXPOSURE_MODES, META_TOOL_NAMES, resolveExposureSettings } from "@/lib/mcp/exposure";
+import { EXPOSURE_MODES, META_TOOL_NAMES } from "@/lib/mcp/exposure";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { isFeatureEnabled } from "@/lib/usage/feature-settings";
 import type { CallPhase } from "@/lib/usage/types";
@@ -294,15 +294,15 @@ export async function POST(request: Request) {
   // transport. The route is already admin-gated above.
   const operator = user ? { userId: user.id, role: user.role } : undefined;
 
-  // Management chats run strict: every mutating op elicits an operator
-  // confirmation (model-supplied `confirm` ignored) and the system prompt
-  // demands clarify-then-stop on ambiguity. Detected by template, so the
-  // global admin chat and the management server's own playground both qualify.
-  const serverRow = await loadMcpServerBySlug(serverSlug);
-  if (!serverRow) {
+  // The playground's slug targets are the code-registered system mounts —
+  // the configured-endpoint generation is gone. Management chats run strict:
+  // every mutating op elicits an operator confirmation (model-supplied
+  // `confirm` ignored) and the system prompt demands clarify-then-stop.
+  const mount = getSystemMount(serverSlug);
+  if (!mount) {
     return NextResponse.json({ error: "server not found" }, { status: 404 });
   }
-  const strictAdmin = serverRow.templateId === "management";
+  const strictAdmin = mount.slug === "management";
 
   // The playground feature toggle gates the operator MCP-testing sandbox. The
   // management admin assistant (strict) shares this route but is operator
@@ -351,7 +351,7 @@ export async function POST(request: Request) {
     confirmMutations: strictAdmin,
   });
   const liveDefs = await listToolsSafe(connection.client);
-  const settings = await resolveExposureSettings(connection.mcpServerId, requestedExposure);
+  const settings = mount.exposureFor(requestedExposure);
   const discovery = settings.modes.includes("discovery");
 
   // With discovery on, the hidden tools aren't in the live list yet, but the AI

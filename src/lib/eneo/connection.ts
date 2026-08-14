@@ -19,6 +19,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { eneoConnection } from "@/lib/db/schema";
 import { decryptString, encryptString, preview } from "@/lib/crypto/encryption";
+import { createEneoClient } from "@/lib/eneo/client";
+import { probeConnection, type ConnectionProbe } from "@/lib/integrations/connection-probe";
 
 export type EneoConnectionRow = typeof eneoConnection.$inferSelect;
 
@@ -68,6 +70,31 @@ export async function listConnections(): Promise<EneoConnectionPublic[]> {
 export async function getConnectionPublic(id: string): Promise<EneoConnectionPublic | null> {
   const [row] = await db.select().from(eneoConnection).where(eq(eneoConnection.id, id)).limit(1);
   return row ? toPublic(row) : null;
+}
+
+/**
+ * Live reachability + admin-key probe. One authenticated read of `/spaces/` —
+ * the same call the destination picker makes — so a single round-trip proves
+ * the URL answers, the key is accepted, and the key can actually see the spaces
+ * a service would publish into. Never throws; failures come back classified.
+ *
+ * Used two ways: with cleartext form values, to validate before a connection is
+ * stored (`testConnection`), and against a stored row, to report the health of
+ * a connection that already exists (`testStoredConnection`).
+ */
+export function testConnection(input: {
+  baseUrl: string;
+  serviceKey: string;
+}): Promise<ConnectionProbe> {
+  const client = createEneoClient({ baseUrl: input.baseUrl, apiKey: input.serviceKey });
+  return probeConnection(async () => ({ destinations: (await client.listSpaces()).length }));
+}
+
+/** `testConnection` for an already-stored connection. Null when the row is gone. */
+export async function testStoredConnection(id: string): Promise<ConnectionProbe | null> {
+  const secret = await loadConnectionSecret(id);
+  if (!secret) return null;
+  return testConnection({ baseUrl: secret.baseUrl, serviceKey: secret.apiKey });
 }
 
 export type UpdateConnectionInput = {

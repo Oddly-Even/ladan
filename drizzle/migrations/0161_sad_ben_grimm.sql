@@ -1,0 +1,1 @@
+ALTER TABLE "service" ADD COLUMN "knowledge_tags" text[];

@@ -33,6 +33,7 @@ import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
+import type { FormatFamily } from "@/lib/mcp/format-families";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
@@ -193,6 +194,10 @@ const DeepRetrieveState = Annotation.Root({
   types: Annotation<PageType[] | undefined>(),
   dateFrom: Annotation<string | undefined>(),
   dateTo: Annotation<string | undefined>(),
+  tags: Annotation<string[] | undefined>(),
+  tagCeiling: Annotation<string[] | undefined>(),
+  formats: Annotation<FormatFamily[] | undefined>(),
+  metadata: Annotation<Record<string, string | number | boolean> | undefined>(),
   topK: Annotation<number>(),
   maxHops: Annotation<number>(),
   candidatePoolPerQuery: Annotation<number>(),
@@ -270,6 +275,10 @@ async function retrieveNode(
         types: state.types,
         dateFrom: state.dateFrom,
         dateTo: state.dateTo,
+        tags: state.tags,
+        tagCeiling: state.tagCeiling,
+        formats: state.formats,
+        metadata: state.metadata,
         embeddingModelId: state.embeddingModelId,
         attribution: state.attribution,
       },
@@ -386,6 +395,12 @@ export type DeepRetrieveInput = {
   /** Optional ISO-8601 content-date bounds, forwarded to each inner search. */
   dateFrom?: string;
   dateTo?: string;
+  /** Caller tag narrowing + operator tag slice, forwarded to each inner search. */
+  tags?: string[];
+  tagCeiling?: string[];
+  /** Format-family and metadata-containment filters, forwarded likewise. */
+  formats?: FormatFamily[];
+  metadata?: Record<string, string | number | boolean>;
   attribution: Omit<UsageAttribution, "phase">;
 };
 
@@ -414,6 +429,10 @@ export async function runDeepRetrieve(
     types: input.types,
     dateFrom: input.dateFrom,
     dateTo: input.dateTo,
+    tags: input.tags,
+    tagCeiling: input.tagCeiling,
+    formats: input.formats,
+    metadata: input.metadata,
     topK: input.topK,
     maxHops: input.maxHops,
     candidatePoolPerQuery: Math.max(input.topK, 8),

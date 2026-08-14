@@ -4,15 +4,16 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link } from "@/i18n/navigation";
-import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/data-table";
-import type { MatchGrain } from "@/lib/eval/types";
+import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
+import type { ServiceRef } from "@/lib/services/relations";
 
 export type EvalSetRowView = {
   id: string;
   name: string;
   collectionNames: string[];
-  matchGrain: MatchGrain;
+  /** Owning service via the set's origin grant; null = manually scoped. */
+  service: ServiceRef | null;
   questionCount: number;
   runCount: number;
   createdAt: string;
@@ -51,14 +52,21 @@ export function EvalSetsTable({ rows }: { rows: EvalSetRowView[] }) {
       meta: { width: "w-56", truncate: true },
     },
     {
-      id: "grain",
-      header: t("columns.grain"),
-      cell: ({ row }) => (
-        <Badge variant="outline" className="font-mono text-[10px]">
-          {t(`grain.${row.original.matchGrain}`)}
-        </Badge>
-      ),
-      meta: { width: "w-36" },
+      id: "service",
+      header: t("columns.service"),
+      cell: ({ row }) =>
+        row.original.service ? (
+          <ServiceChip service={row.original.service} anchor="quality" />
+        ) : (
+          <span
+            className="text-faint text-[12px]"
+            title={t("columns.serviceNoneTitle")}
+            aria-label={t("columns.serviceNoneTitle")}
+          >
+            —
+          </span>
+        ),
+      meta: { width: "w-44" },
     },
     {
       id: "questions",

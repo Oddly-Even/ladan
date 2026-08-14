@@ -4,9 +4,9 @@
  * factory loads the row at use time). Reranking has a single default (no
  * "helper" split) and a per-1,000-searches price.
  */
-import { count, eq, sql } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { mcpServer, providerCredential, rerankModel } from "@/lib/db/schema";
+import { providerCredential, rerankModel } from "@/lib/db/schema";
 import { rowToRerankPricing } from "@/lib/usage/pricing";
 import type { ModelPricing, ProviderKind } from "@/lib/usage/types";
 import type { RerankModelRow } from "./types";
@@ -102,37 +102,22 @@ export async function updateRerankModel(
 }
 
 /**
- * Count of `mcp_server_tool` rows whose JSONB config pins this rerank model
- * (search_knowledge + deep_retrieve carry an optional `rerankModelId`). A
- * rerank model is deletable when `toolCount` is zero.
+ * How many services pin this rerank model in their runtime policy. A pinned
+ * model must not be deleted out from under a live service; the DB enforces that
+ * with ON DELETE RESTRICT, and this is what turns the resulting constraint
+ * violation into an operator-readable refusal.
  */
-export type RerankModelUsage = { toolCount: number };
+export type RerankModelUsage = { serviceCount: number };
 
 export async function getRerankModelUsage(id: string): Promise<RerankModelUsage> {
-  const [row] = await db.select({ n: count() }).from(mcpServer).where(sql`EXISTS (
-      SELECT 1 FROM jsonb_each_text(${mcpServer.parameterValues}) kv WHERE kv.value = ${id}
-    )`);
-  return { toolCount: row?.n ?? 0 };
+  const { countServicesPinningModel } = await import("@/lib/services/runtime-policy");
+  return { serviceCount: await countServicesPinningModel("rerank", id) };
 }
 
 export async function listRerankModelUsage(): Promise<Map<string, RerankModelUsage>> {
-  const rows = await db
-    .select({
-      id: sql<string>`kv.value`.as("id"),
-      n: count(),
-    })
-    .from(mcpServer)
-    .innerJoin(
-      sql`LATERAL jsonb_each_text(${mcpServer.parameterValues}) kv`,
-      sql`kv.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
-    )
-    .groupBy(sql`kv.value`);
-
-  const usage = new Map<string, RerankModelUsage>();
-  for (const r of rows) {
-    if (r.id) usage.set(r.id, { toolCount: r.n });
-  }
-  return usage;
+  const { listModelPinCounts } = await import("@/lib/services/runtime-policy");
+  const counts = await listModelPinCounts("rerank");
+  return new Map([...counts].map(([id, serviceCount]) => [id, { serviceCount }]));
 }
 
 export type DeleteRerankModelResult =
@@ -142,7 +127,7 @@ export type DeleteRerankModelResult =
 
 export async function deleteRerankModel(id: string): Promise<DeleteRerankModelResult> {
   const usage = await getRerankModelUsage(id);
-  if (usage.toolCount > 0) {
+  if (usage.serviceCount > 0) {
     return { deleted: false, reason: "in_use", usage };
   }
   const [row] = await db

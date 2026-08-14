@@ -256,7 +256,7 @@ describe("composeBrief — mode sections", () => {
     if (model.section.kind !== "chainSteps") return;
     const access = model.section.steps.find((s) => s.key === "access")!;
     expect(access.state).toBe("missing");
-    expect(access.action).toMatchObject({ href: "/api-keys?new=1" });
+    expect(access.action).toMatchObject({ href: "/services" });
   });
 
   it("a single ongoing service collapses mode 02's prose and owns its links", () => {

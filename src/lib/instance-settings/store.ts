@@ -9,6 +9,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { instanceSettings } from "@/lib/db/schema";
+import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import type { InstanceSettingsRow } from "./types";
 
 const SINGLETON_ID = "singleton";
@@ -24,6 +25,7 @@ const EMPTY_ROW: InstanceSettingsRow = {
   logoMime: null,
   queryTrackingEnabled: null,
   sourceTypeSettings: null,
+  groundingExtraContext: null,
 };
 
 let cache: { value: InstanceSettingsRow } | null = null;
@@ -50,6 +52,7 @@ export async function loadInstanceSettingsRow(): Promise<InstanceSettingsRow> {
         logoMime: instanceSettings.logoMime,
         queryTrackingEnabled: instanceSettings.queryTrackingEnabled,
         sourceTypeSettings: instanceSettings.sourceTypeSettings,
+        groundingExtraContext: instanceSettings.groundingExtraContext,
       })
       .from(instanceSettings)
       .where(eq(instanceSettings.id, SINGLETON_ID))
@@ -70,6 +73,22 @@ export async function upsertInstanceSettings(patch: Partial<InstanceSettingsRow>
     .onConflictDoUpdate({
       target: instanceSettings.id,
       set: { ...patch, updatedAt: new Date() },
+    });
+  invalidateInstanceSettingsCache();
+}
+
+/**
+ * DCAT config for the management system mount's files surface. Kept out of
+ * `InstanceSettingsRow` (it is not a settings-form field); the DCAT resolver
+ * and the `set_mcp_server_dcat` command are the only readers/writers.
+ */
+export async function setManagementDcat(config: DcatEndpointConfig | null): Promise<void> {
+  await db
+    .insert(instanceSettings)
+    .values({ id: SINGLETON_ID, managementDcat: config, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: instanceSettings.id,
+      set: { managementDcat: config, updatedAt: new Date() },
     });
   invalidateInstanceSettingsCache();
 }

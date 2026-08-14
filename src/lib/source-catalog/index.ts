@@ -1,15 +1,14 @@
 /**
- * Source catalog (källkatalog) — the curated registry of Swedish open-data
- * sources, successor of the old feed-only `feed-templates` module. The
- * add-source dialog imports this directly (pure data + string matching, no
- * server-only deps); the management MCP registry projects it as
- * `list_feed_templates` (wire-compatible) and `list_source_catalog`.
+ * Source catalog (källkatalog) — the curated registry of open-data sources an
+ * operator can install without hunting for URLs.
+ *
+ * This barrel is the CLIENT-SAFE half: the entry shapes, the sector list, and
+ * the in-repo builtin arrays. It deliberately does NOT re-export the DB
+ * readers — those live in `./store` (server-only) because the catalog now lives
+ * in `catalog_entry`, where a distributable bundle can own rows. A client
+ * component takes entries as props from a server component.
  */
-import { FEED_CATALOG } from "./feeds";
-import { CRAWL_CATALOG } from "./crawls";
-import { DATASET_CATALOG } from "./datasets";
-import type { CatalogEntry, CatalogSector, FeedCatalogEntry } from "./types";
-
+export { SOURCE_CATALOG } from "./builtin";
 export { CATALOG_SECTORS } from "./types";
 export type {
   CatalogEntry,
@@ -19,39 +18,3 @@ export type {
   DatasetProviderId,
   FeedCatalogEntry,
 } from "./types";
-
-export const SOURCE_CATALOG: readonly CatalogEntry[] = [
-  ...FEED_CATALOG,
-  ...CRAWL_CATALOG,
-  ...DATASET_CATALOG,
-];
-
-export function listCatalogEntries(filter?: {
-  kind?: CatalogEntry["kind"];
-  sector?: CatalogSector;
-}): CatalogEntry[] {
-  return SOURCE_CATALOG.filter(
-    (e) =>
-      (filter?.kind === undefined || e.kind === filter.kind) &&
-      (filter?.sector === undefined || e.sectors.includes(filter.sector)),
-  );
-}
-
-/**
- * The feed slice in the legacy `FeedTemplate` shape — keeps the management
- * `list_feed_templates` op wire-compatible.
- */
-export type FeedTemplate = Pick<
-  FeedCatalogEntry,
-  "id" | "provider" | "label" | "description" | "feedUrl"
->;
-
-export function listFeedTemplates(): FeedTemplate[] {
-  return FEED_CATALOG.map(({ id, provider, label, description, feedUrl }) => ({
-    id,
-    provider,
-    label,
-    description,
-    feedUrl,
-  }));
-}

@@ -1,6 +1,8 @@
 /**
- * Management MCP server — authorization, destructive-confirmation, and the
- * discovery surface.
+ * Management system mount (`/mcp/management`) — authorization,
+ * destructive-confirmation, and the discovery surface. No `mcp_server` row:
+ * the mount is code-registered (system-mounts.ts) and the playground client
+ * resolves it by slug with the same precedence as the wire.
  *
  * Two vehicles:
  *   - the in-memory playground client (`connectPlaygroundMcpClient`) drives the
@@ -14,7 +16,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { connectPlaygroundMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
 import { MANAGEMENT_OPS } from "@/lib/mcp/tools/management/registry";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -35,18 +36,13 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE mcp_server RESTART IDENTITY CASCADE`);
+  // `eneo_connection` too: the connection-lifecycle case below creates a row
+  // guarded by unique indexes on both label and host, and only deletes it on
+  // the happy path. Without this, a transient first failure leaves the row
+  // behind and every RETRY then fails deterministically on the constraint —
+  // which reads as a hard failure rather than the flake it is.
+  await db.execute(sql`TRUNCATE eneo_connection RESTART IDENTITY CASCADE`);
 });
-
-async function managementServer(slug: string) {
-  return createMcpServerFromTemplate({
-    slug,
-    name: `Management ${slug}`,
-    templateId: "management",
-    parameterValues: {},
-    auth: { mode: "api_key" },
-  });
-}
 
 type ToolResult = {
   isError?: boolean;
@@ -97,33 +93,25 @@ describe("management bearer gate (HTTP)", () => {
   }
 
   it("any mcp-surface bearer authenticates — the control plane is gated by the capability, not auth", async () => {
-    const server = await managementServer("mgmt-global-gate");
     // Auth succeeds for an unscoped grant (there is no server axis)…
     const unscopedBearer = await mintGlobalApiKey();
-    const unscoped = await initializeRequest(
-      httpServer.endpoint("mgmt-global-gate"),
-      unscopedBearer,
-    );
+    const unscoped = await initializeRequest(httpServer.endpoint("management"), unscopedBearer);
     expect(unscoped.status).toBe(200);
     // …and for a capability-carrying one. What differs is the TOOL surface:
     // see "a grant without the explicit management capability reaches no
     // management tools" below.
-    const managementBearer = await mintApiKeyForServer(server.id, undefined, {
+    const managementBearer = await mintApiKeyForServer("management", undefined, {
       capabilities: ["management"],
     });
-    const allowed = await initializeRequest(
-      httpServer.endpoint("mgmt-global-gate"),
-      managementBearer,
-    );
+    const allowed = await initializeRequest(httpServer.endpoint("management"), managementBearer);
     expect(allowed.status).toBe(200);
   });
 });
 
 describe("management authorization (in-memory)", () => {
   it("denies when there is no actor", async () => {
-    await managementServer("mgmt-noactor");
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-noactor",
+      serverSlug: "management",
       exposure: ["flat"],
     });
     try {
@@ -139,9 +127,8 @@ describe("management authorization (in-memory)", () => {
   });
 
   it("enforces the operator's RBAC role", async () => {
-    await managementServer("mgmt-rbac");
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-rbac",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: { userId: "v1", role: "viewer" },
     });
@@ -154,29 +141,10 @@ describe("management authorization (in-memory)", () => {
       })) as ToolResult;
       expect(ok.isError).not.toBe(true);
       expect(Array.isArray(ok.structuredContent?.result)).toBe(true);
-      // …but not manage MCP servers.
+      // …but not mutate collections.
       const denied = (await conn.client.callTool({
-        name: "list_mcp_servers",
-        arguments: {},
-      })) as ToolResult;
-      expect(denied.isError).toBe(true);
-      expect(toolText(denied)).toMatch(/forbidden/i);
-    } finally {
-      await conn.close();
-    }
-  });
-
-  it("denies completion endpoint management to a viewer", async () => {
-    await managementServer("mgmt-ce-viewer");
-    const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-ce-viewer",
-      exposure: ["flat"],
-      operator: { userId: "v2", role: "viewer" },
-    });
-    try {
-      const denied = (await conn.client.callTool({
-        name: "list_completion_endpoints",
-        arguments: {},
+        name: "delete_collection",
+        arguments: { slug: "ghost", confirm: true },
       })) as ToolResult;
       expect(denied.isError).toBe(true);
       expect(toolText(denied)).toMatch(/forbidden/i);
@@ -188,9 +156,8 @@ describe("management authorization (in-memory)", () => {
 
 describe("management destructive confirmation (in-memory)", () => {
   it("asks for confirmation when no elicitation is available", async () => {
-    await managementServer("mgmt-confirm-1");
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-confirm-1",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
     });
@@ -206,10 +173,8 @@ describe("management destructive confirmation (in-memory)", () => {
   });
 
   it("proceeds on an accepted elicitation, cancels on a declined one", async () => {
-    await managementServer("mgmt-confirm-2");
-
     const accepted = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-confirm-2",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
       onElicit: async () => ({ action: "accept", content: { choice: "confirm" } }),
@@ -226,7 +191,7 @@ describe("management destructive confirmation (in-memory)", () => {
     }
 
     const cancelled = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-confirm-2",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
       onElicit: async () => ({ action: "accept", content: { choice: "cancel" } }),
@@ -243,9 +208,8 @@ describe("management destructive confirmation (in-memory)", () => {
   });
 
   it("skips the prompt when confirm: true is supplied", async () => {
-    await managementServer("mgmt-confirm-3");
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-confirm-3",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
     });
@@ -263,11 +227,9 @@ describe("management destructive confirmation (in-memory)", () => {
 
 describe("management strict confirm mode (in-memory)", () => {
   it("a non-destructive mutation elicits a confirmation and runs only on accept", async () => {
-    await managementServer("mgmt-strict-1");
-
     const prompts: string[] = [];
     const accepted = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-strict-1",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
       confirmMutations: true,
@@ -295,7 +257,7 @@ describe("management strict confirm mode (in-memory)", () => {
     }
 
     const declined = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-strict-1",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
       confirmMutations: true,
@@ -313,10 +275,9 @@ describe("management strict confirm mode (in-memory)", () => {
   });
 
   it("ignores a model-supplied confirm: true — the operator still decides", async () => {
-    await managementServer("mgmt-strict-2");
     let elicited = 0;
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-strict-2",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
       confirmMutations: true,
@@ -338,9 +299,8 @@ describe("management strict confirm mode (in-memory)", () => {
   });
 
   it("read-only ops never elicit", async () => {
-    await managementServer("mgmt-strict-3");
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-strict-3",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
       confirmMutations: true,
@@ -360,9 +320,8 @@ describe("management strict confirm mode (in-memory)", () => {
   });
 
   it("degrades to the confirm-arg message when the client can't elicit", async () => {
-    await managementServer("mgmt-strict-4");
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-strict-4",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
       confirmMutations: true,
@@ -380,10 +339,8 @@ describe("management strict confirm mode (in-memory)", () => {
   });
 
   it("hides the confirm bypass field from strict tool schemas", async () => {
-    await managementServer("mgmt-strict-5");
-
     const strict = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-strict-5",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
       confirmMutations: true,
@@ -398,7 +355,7 @@ describe("management strict confirm mode (in-memory)", () => {
     }
 
     const normal = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-strict-5",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
     });
@@ -412,14 +369,38 @@ describe("management strict confirm mode (in-memory)", () => {
   });
 });
 
+/**
+ * Stand in for the Eneo instance the connection commands probe before storing a
+ * credential. Only `/api/v1/spaces/` is answered; everything else falls through
+ * to the real fetch so nothing else in the test is affected. Returns a restore fn.
+ */
+function stubEneoSpaces(status: number, body: unknown): () => void {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.startsWith("https://eneo.example.test/api/v1/spaces/")) {
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return real(input, init);
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = real;
+  };
+}
+
 describe("management registry additions (in-memory, DB-only)", () => {
   it("eneo connection lifecycle: create → list → delete", async () => {
-    await managementServer("mgmt-eneo-crud");
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-eneo-crud",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
     });
+    // Create validates the credential against the live instance first, so the
+    // happy path needs an instance that accepts it.
+    const restore = stubEneoSpaces(200, [{ id: "space-1", name: "Test space" }]);
     try {
       const created = (await conn.client.callTool({
         name: "create_eneo_connection",
@@ -448,14 +429,45 @@ describe("management registry additions (in-memory, DB-only)", () => {
       })) as ToolResult;
       expect(deleted.isError).not.toBe(true);
     } finally {
+      restore();
+      await conn.close();
+    }
+  });
+
+  // The credential the operator would otherwise only discover was wrong when a
+  // publish 401s: a key Eneo refuses must not reach the database at all.
+  it("refuses to store an Eneo credential the instance rejects", async () => {
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "management",
+      exposure: ["flat"],
+      operator: ADMIN,
+    });
+    const restore = stubEneoSpaces(401, { detail: "Invalid API key" });
+    try {
+      const created = (await conn.client.callTool({
+        name: "create_eneo_connection",
+        arguments: {
+          label: "Bad key",
+          baseUrl: "https://eneo.example.test",
+          serviceKey: "sk-wrong",
+        },
+      })) as ToolResult;
+      expect(created.isError).toBe(true);
+
+      const listed = (await conn.client.callTool({
+        name: "list_eneo_connections",
+        arguments: {},
+      })) as ToolResult;
+      expect(listed.structuredContent?.result).toEqual([]);
+    } finally {
+      restore();
       await conn.close();
     }
   });
 
   it("template + tag ops are wired through to their commands", async () => {
-    await managementServer("mgmt-new-ops");
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-new-ops",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: ADMIN,
     });
@@ -491,12 +503,11 @@ describe("management registry additions (in-memory, DB-only)", () => {
 
 describe("management discovery (over the wire)", () => {
   it("tools/list shows only the meta-tools + pinned; the rest are hidden", async () => {
-    const server = await managementServer("mgmt-discovery");
-    const token = await mintApiKeyForServer(server.id, undefined, {
+    const token = await mintApiKeyForServer("management", undefined, {
       capabilities: ["management"],
     });
     const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
+      url: httpServer.endpoint("management"),
       method: "tools/list",
       headers: { Authorization: `Bearer ${token}` },
     })) as ToolsListResult;
@@ -504,17 +515,16 @@ describe("management discovery (over the wire)", () => {
     expect(names).toContain("search_tools");
     expect(names).toContain("load_tools");
     expect(names).toContain("list_collections");
-    expect(names).toContain("list_mcp_servers");
+    expect(names).toContain("list_services");
     // A non-pinned tool stays hidden until load_tools activates it.
     expect(names).not.toContain("create_collection");
   });
 
   it("a grant without the explicit management capability reaches no management tools", async () => {
-    const server = await managementServer("mgmt-nocap");
     // Unscoped (null capabilities) — covers every implicit bundle, never management.
-    const token = await mintApiKeyForServer(server.id);
+    const token = await mintApiKeyForServer("management");
     const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
+      url: httpServer.endpoint("management"),
       method: "tools/list",
       headers: { Authorization: `Bearer ${token}` },
     })) as ToolsListResult;
@@ -526,7 +536,6 @@ describe("management discovery (over the wire)", () => {
 
 describe("management result presentation and localized titles", () => {
   it("renders record lists as markdown tables with humanized timestamps; raw data stays structured", async () => {
-    await managementServer("mgmt-present");
     const { createCollection } = await import("@/lib/providers/collections");
     const { createProviderCredential } = await import("@/lib/providers/credentials");
     const { createEmbeddingModel } = await import("@/lib/providers/embedding-models");
@@ -544,7 +553,7 @@ describe("management result presentation and localized titles", () => {
     await createCollection({ slug: "present-a", name: "Present A", embeddingModelId: model.id });
 
     const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-present",
+      serverSlug: "management",
       exposure: ["flat"],
       operator: { userId: "p1", role: "admin" },
     });
@@ -570,12 +579,11 @@ describe("management result presentation and localized titles", () => {
   });
 
   it("tools/list carries Swedish titles on a sv-locale deployment (the default)", async () => {
-    const server = await managementServer("mgmt-titles");
-    const token = await mintApiKeyForServer(server.id, undefined, {
+    const token = await mintApiKeyForServer("management", undefined, {
       capabilities: ["management"],
     });
     const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
+      url: httpServer.endpoint("management"),
       method: "tools/list",
       headers: { Authorization: `Bearer ${token}` },
     })) as ToolsListResult;

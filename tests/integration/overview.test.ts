@@ -13,8 +13,6 @@
  * The chat model is the deterministic test fake (no real provider call); the
  * embedder is the deterministic test embedder.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -26,8 +24,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { runOverview } from "@/lib/llm/graphs/overview";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled `knowledge` template.
@@ -48,7 +45,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, usage_event RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, usage_event RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -149,42 +146,29 @@ describe("overview tool kind", () => {
   });
 
   it("knowledge template exposes overview; tools/list pins the golden, tools/call returns prose + structuredContent", async () => {
-    const { collection, completionModelId } = await setupCollection(
+    const { collection } = await setupCollection(
       "overview-wire",
       "<p>Stadshuset har öppet måndag till fredag 08-17.</p>",
     );
-    const server = await createMcpServerFromTemplate({
-      slug: "overview-wire-mcp",
-      name: "Overview wire",
-      templateId: "knowledge",
-      parameterValues: {
-        collections: [collection.slug],
-        enable_overview: true,
-        overview_model_id: completionModelId,
-      },
-    });
-
-    const instance = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "overview-wire-mcp",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
+    const { client } = await connectRuntimeSurface({
+      collectionIds: [collection.id],
+      capabilities: ["knowledge", "overview"],
       toolDeps: {
         searchDeps: { embedQuery: deterministicQueryEmbed },
         overviewGraphDeps: { buildChatModel: () => deterministicChatModel() },
       },
     });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await instance.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
 
     const { tools } = await client.listTools();
+    // The runtime surface emits the whole `knowledge` bundle plus the granted
+    // `overview` and the always-on primitives — no per-tool toggles.
     expect(tools.map((t) => t.name).sort()).toEqual([
       "ask_user",
+      "browse_documents",
+      "expand_context",
+      "get_chat_grounding",
+      "get_document",
+      "list_recent_changes",
       "overview",
       "search_knowledge",
       "what_i_can_help_with",
@@ -210,37 +194,18 @@ describe("overview tool kind", () => {
   });
 
   it("emits progress notifications while the graph runs", async () => {
-    const { collection, completionModelId } = await setupCollection(
+    const { collection } = await setupCollection(
       "overview-progress",
       "<p>Återvinning och sophämtning sköts av kommunen.</p>",
     );
-    const server = await createMcpServerFromTemplate({
-      slug: "overview-progress-mcp",
-      name: "Overview progress",
-      templateId: "knowledge",
-      parameterValues: {
-        collections: [collection.slug],
-        enable_overview: true,
-        overview_model_id: completionModelId,
-      },
-    });
-    const instance = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "overview-progress-mcp",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
+    const { client } = await connectRuntimeSurface({
+      collectionIds: [collection.id],
+      capabilities: ["knowledge", "overview"],
       toolDeps: {
         searchDeps: { embedQuery: deterministicQueryEmbed },
         overviewGraphDeps: { buildChatModel: () => deterministicChatModel() },
       },
     });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await instance.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
 
     const messages: string[] = [];
     await client.callTool(

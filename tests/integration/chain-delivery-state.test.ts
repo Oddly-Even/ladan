@@ -5,7 +5,7 @@
  *   - `listGrantsReachingCollection` includes unrestricted grants (empty
  *     ceiling ⇒ reaches every collection) — the gap the older
  *     `listApiKeysForCollection` deliberately leaves;
- *   - `resolveDeliveryStatuses` folds binding + chat endpoint + drift into
+ *   - `resolveDeliveryStatuses` folds binding + drift into
  *     waiting / active / outOfSync;
  *   - `resolveCollectionDeliveryState` folds act-on-worst per collection;
  *   - `hasAnyActiveDelivery` backs the sidebar warning dot;
@@ -19,7 +19,6 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCompletionModel } from "@/lib/providers/completion-models";
 import { createCollection } from "@/lib/providers/collections";
 import {
   createApiKey,
@@ -33,10 +32,6 @@ import {
   computeDriftForBindings,
   computeProvisionFingerprint,
 } from "@/lib/grants/provision-fingerprint";
-import {
-  createCompletionEndpoint,
-  updateCompletionEndpointBySlug,
-} from "@/lib/completion-endpoints/store";
 import {
   hasAnyActiveDelivery,
   listUndeliveredCollections,
@@ -56,7 +51,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE completion_endpoint, grant_target_binding, mcp_server, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE grant_target_binding, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -124,7 +119,7 @@ describe("listGrantsReachingCollection", () => {
 });
 
 describe("resolveDeliveryStatuses", () => {
-  it("no binding and no chat endpoint ⇒ waiting", async () => {
+  it("no binding ⇒ waiting", async () => {
     const { a } = await fixtures();
     const grant = await createApiKey({ name: "Bare", collectionIds: [a.id] });
     const { statuses } = await resolveDeliveryStatuses([await scoped(grant.id)]);
@@ -150,32 +145,6 @@ describe("resolveDeliveryStatuses", () => {
       expect.objectContaining({ kind: "integration", targetType: "eneo" }),
     );
     expect(byId.get(stale.id)?.state).toBe("outOfSync");
-  });
-
-  it("an enabled chat endpoint serves its grant; a disabled one leaves it waiting", async () => {
-    const { cred, a } = await fixtures();
-    const completion = await createCompletionModel({
-      name: "Chat model",
-      providerCredentialId: cred.id,
-      modelName: "gpt-test",
-    });
-    const ep = await createCompletionEndpoint({
-      slug: "demo",
-      name: "Demo chat",
-      completionModelId: completion.id,
-      collections: [a.id],
-      capabilities: ["knowledge"],
-    });
-
-    const { statuses: enabled } = await resolveDeliveryStatuses([await scoped(ep.grantId)]);
-    expect(enabled[0]?.state).toBe("active");
-    expect(enabled[0]?.deliveries).toContainEqual(
-      expect.objectContaining({ kind: "chat", slug: "demo" }),
-    );
-
-    await updateCompletionEndpointBySlug("demo", { enabled: false });
-    const { statuses: disabled } = await resolveDeliveryStatuses([await scoped(ep.grantId)]);
-    expect(disabled[0]?.state).toBe("waiting");
   });
 });
 
@@ -209,25 +178,6 @@ describe("hasAnyActiveDelivery (sidebar warning dot)", () => {
     expect(await hasAnyActiveDelivery()).toBe(true);
 
     await revokeApiKey(waiting.id);
-    expect(await hasAnyActiveDelivery()).toBe(false);
-  });
-
-  it("an enabled chat endpoint also counts as a live delivery", async () => {
-    const { cred, a } = await fixtures();
-    const completion = await createCompletionModel({
-      name: "Chat model",
-      providerCredentialId: cred.id,
-      modelName: "gpt-test",
-    });
-    await createCompletionEndpoint({
-      slug: "live",
-      name: "Live chat",
-      completionModelId: completion.id,
-      collections: [a.id],
-      capabilities: ["knowledge"],
-    });
-    expect(await hasAnyActiveDelivery()).toBe(true);
-    await updateCompletionEndpointBySlug("live", { enabled: false });
     expect(await hasAnyActiveDelivery()).toBe(false);
   });
 });

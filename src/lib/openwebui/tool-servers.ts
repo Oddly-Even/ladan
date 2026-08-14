@@ -1,12 +1,13 @@
 /**
  * Shared OpenWebUI tool-server reconcile helpers.
  *
- * Registering a Ladan MCP server as an OpenWebUI OpenAPI tool server (an entry in
- * the `TOOL_SERVER_CONNECTIONS` admin config) is the same mechanic for two flows:
- *   - connection-wide pairing (`pairing.ts`) — all exposed servers share ONE
- *     callback key, and
- *   - per-grant provisioning (`provision-grant.ts`) — each provisioned grant
- *     installs ITS OWN bearer on the endpoints it reaches.
+ * Registering a Ladan MCP surface as an OpenWebUI OpenAPI tool server (an entry
+ * in the `TOOL_SERVER_CONNECTIONS` admin config) is the same mechanic for two
+ * flows:
+ *   - connection-wide pairing (`pairing.ts`) — configured `/mcp/{slug}`
+ *     endpoints sharing ONE callback key, and
+ *   - per-grant provisioning (`provision-grant.ts`) — ONE entry per grant, at
+ *     its channel's runtime endpoint, carrying that grant's own bearer.
  *
  * The merge is keyed by URL: Ladan entries are replaced in place (preserving any
  * fields OpenWebUI added), foreign entries are left untouched, new ones appended.
@@ -14,18 +15,19 @@
  * carrying different keys for different endpoint URLs coexist without clobbering
  * each other — only an entry at the *same* URL is rewritten.
  */
-import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import type { OpenWebUiClient, OpenWebUiToolServer } from "./client";
 
 /** OpenWebUI fetches `${url}/${path}` for the spec — Ladan serves it here. */
 export const TOOL_SERVER_PATH = "openapi.json";
 
 /**
- * The Ladan MCP server fields a tool-server entry needs: its slug (→ public
- * endpoint URL) plus the display name/description OpenWebUI shows. A superset
- * (e.g. pairing's `ExposedServer`, which also carries `id`) is accepted.
+ * One desired Ladan tool-server entry: the public URL OpenWebUI fetches the spec
+ * from, plus the display name/description it shows. The URL is passed in rather
+ * than derived from a slug — a grant's tool server is now its channel's runtime
+ * endpoint (`/mcp/runtime/{channelRef}`), while connection-wide pairing still
+ * registers configured `/mcp/{slug}` endpoints.
  */
-export type ToolServerSpec = { slug: string; name: string; description: string };
+export type ToolServerSpec = { url: string; name: string; description: string };
 
 export type StructuralEntry = {
   url: string;
@@ -37,7 +39,7 @@ export type StructuralEntry = {
 };
 
 /** The non-secret fields of a Ladan tool-server entry. */
-export function structuralEntry(server: ToolServerSpec, url: string): StructuralEntry {
+export function structuralEntry(server: ToolServerSpec, url: string = server.url): StructuralEntry {
   return {
     url,
     path: TOOL_SERVER_PATH,
@@ -66,7 +68,7 @@ export function reconcileToolServers(
   cleartext: string | undefined,
 ): OpenWebUiToolServer[] {
   const wanted = new Map<string, ToolServerSpec>();
-  for (const s of desired) wanted.set(mcpEndpointFor(s.slug), s);
+  for (const s of desired) wanted.set(s.url, s);
 
   const inheritedKey = existing.find(
     (e) => wanted.has(e.url) && typeof e.key === "string" && e.key.length > 0,
@@ -106,7 +108,7 @@ export async function verifyExposedToolServers(
   merged: OpenWebUiToolServer[],
   desired: ToolServerSpec[],
 ): Promise<string[]> {
-  const desiredUrls = new Set(desired.map((s) => mcpEndpointFor(s.slug)));
+  const desiredUrls = new Set(desired.map((s) => s.url));
   const entries = merged.filter((e) => desiredUrls.has(e.url));
   try {
     const results = await Promise.all(

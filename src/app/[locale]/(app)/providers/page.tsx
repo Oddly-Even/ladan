@@ -270,7 +270,7 @@ export default async function ProvidersPage() {
                           isHelperDefault: m.isHelperDefault,
                         }}
                         providerLabel={labelFor(m.providerCredentialId)}
-                        usage={completionUsage.get(m.id) ?? { toolCount: 0 }}
+                        usage={completionUsage.get(m.id) ?? { serviceCount: 0 }}
                         cost={modelCosts.get(m.id) ?? null}
                       />
                     ))}
@@ -311,7 +311,7 @@ export default async function ProvidersPage() {
                           isDefault: m.isDefault,
                         }}
                         providerLabel={labelFor(m.providerCredentialId)}
-                        usage={rerankUsage.get(m.id) ?? { toolCount: 0 }}
+                        usage={rerankUsage.get(m.id) ?? { serviceCount: 0 }}
                         cost={modelCosts.get(m.id) ?? null}
                       />
                     ))}

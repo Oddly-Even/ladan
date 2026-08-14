@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 type Params = Promise<{ id: string }>;
 
 type ItemResult =
-  | { externalId: string; status: "accepted" | "unchanged"; id: string }
+  | { externalId: string; status: "accepted" | "unchanged"; id: string; ignoredTags?: string[] }
   | { externalId: string; status: "rejected"; error: string };
 
 /**
@@ -102,7 +102,12 @@ export async function POST(request: Request, ctx: { params: Params }) {
           seen.add(doc.externalId);
           try {
             const outcome = await upsertPushDocumentRaw(id, doc, pushCtx);
-            results.push({ externalId: doc.externalId, status: outcome.kind, id: outcome.id });
+            results.push({
+              externalId: doc.externalId,
+              status: outcome.kind,
+              id: outcome.id,
+              ...(outcome.ignoredTags !== undefined ? { ignoredTags: outcome.ignoredTags } : {}),
+            });
             counts[outcome.kind]++;
             if (outcome.needsDrain) anyNeedsDrain = true;
           } catch (err) {

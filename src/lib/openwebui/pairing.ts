@@ -41,7 +41,7 @@ import { LADAN_FILE_BRIDGE_TOOL, LADAN_FILE_BRIDGE_TOOL_ID } from "./bridge-sour
 import { LADAN_BANNER_ID, type PromptRecipe } from "./defaults";
 import { resolveOpenWebUiContent, type EffectiveOpenWebUiContent } from "./content";
 import { recipesForOpenWebUi } from "./recipe-projection";
-import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows } from "@/lib/recipes/store";
 import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import { removePromptsByCommand, upsertPrompts } from "./prompts";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
@@ -168,7 +168,7 @@ export async function setupConnection(
   // old commands. Same neutral recipe catalog Eneo gets as MCP prompts.
   const recipes = recipesForOpenWebUi(
     content.language,
-    await loadRecipeOverrides(),
+    await loadRecipeRows(),
     await effectiveToolKindsForApiKey(key.apiKeyId),
   );
   const providedPromptCommands = await tryProvisionPrompts(
@@ -314,7 +314,7 @@ export async function updateProvisioning(
 
   const recipes = recipesForOpenWebUi(
     content.language,
-    await loadRecipeOverrides(),
+    await loadRecipeRows(),
     await effectiveToolKindsForApiKey(conn.callbackApiKeyId),
   );
   const providedPromptCommands = await tryProvisionPrompts(

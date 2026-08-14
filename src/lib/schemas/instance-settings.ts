@@ -14,6 +14,12 @@ export const InstanceSettingsShape = {
   instanceName: z.string().trim().min(1).max(120),
   timezone: z.string().trim().min(1).max(64),
   defaultLocale: z.enum(["sv", "en"]),
+  /**
+   * Free-form markdown the grounding tool (`get_chat_grounding`) appends —
+   * deployment terminology, fiscal year, primary website. Empty clears it.
+   * Was the grounding endpoint's `extra_context` template parameter.
+   */
+  groundingExtraContext: z.string().trim().max(4000),
   // Märke
   accentColor: z.enum(ACCENT_COLORS),
   chatDisplayName: z.string().trim().max(120),

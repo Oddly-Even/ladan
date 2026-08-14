@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { hydrateSpaceSetupProposal } from "@/lib/commands/space-setup";
+import { SOURCE_CATALOG } from "@/lib/source-catalog";
 import type { SpaceSetupProposal } from "@/lib/schemas/space-setup";
 
 const SPACES = [
@@ -38,6 +39,7 @@ describe("hydrateSpaceSetupProposal", () => {
         ],
       }),
       SPACES,
+      SOURCE_CATALOG,
     );
     expect(result.existingMatches).toEqual([
       { slug: "bygglov", name: "Bygglov", relevance: "strong", reason: "covers permits" },
@@ -54,6 +56,7 @@ describe("hydrateSpaceSetupProposal", () => {
         ],
       }),
       SPACES,
+      SOURCE_CATALOG,
     );
     expect(result.catalogEntries.map((c) => c.entryId)).toEqual(["boverket-pbl-kunskapsbanken"]);
     expect(result.catalogEntries[0]!.kind).toBe("crawl");
@@ -68,13 +71,18 @@ describe("hydrateSpaceSetupProposal", () => {
         ],
       }),
       SPACES,
+      SOURCE_CATALOG,
     );
     expect(result.datasets.map((d) => d.entryId)).toEqual(["kolada-kpi"]);
     expect(result.datasets[0]!.providerId).toBe("kolada");
   });
 
   it("resolves a named municipality to its verified e-service portal", () => {
-    const result = hydrateSpaceSetupProposal(raw({ municipalityName: "Sundsvall" }), SPACES);
+    const result = hydrateSpaceSetupProposal(
+      raw({ municipalityName: "Sundsvall" }),
+      SPACES,
+      SOURCE_CATALOG,
+    );
     expect(result.eservice).toEqual({
       url: "https://e-tjanster.sundsvall.se",
       name: "Sundsvalls kommun",
@@ -83,9 +91,12 @@ describe("hydrateSpaceSetupProposal", () => {
   });
 
   it("returns no e-service when none is named or the name is unknown", () => {
-    expect(hydrateSpaceSetupProposal(raw({ municipalityName: null }), SPACES).eservice).toBeNull();
     expect(
-      hydrateSpaceSetupProposal(raw({ municipalityName: "Atlantis" }), SPACES).eservice,
+      hydrateSpaceSetupProposal(raw({ municipalityName: null }), SPACES, SOURCE_CATALOG).eservice,
+    ).toBeNull();
+    expect(
+      hydrateSpaceSetupProposal(raw({ municipalityName: "Atlantis" }), SPACES, SOURCE_CATALOG)
+        .eservice,
     ).toBeNull();
   });
 
@@ -100,6 +111,7 @@ describe("hydrateSpaceSetupProposal", () => {
         },
       }),
       SPACES,
+      SOURCE_CATALOG,
     );
     expect(result.newSpace.slug).toBe("bygglov-sundsvall");
   });

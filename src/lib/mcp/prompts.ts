@@ -7,25 +7,25 @@
  * Recipes are filtered to the server's effective tool kinds (the same list the
  * steering prompt is built from in `server.ts`), so capability/collection scoping
  * support comes for free, and a recipe never references a
- * tool the grant didn't expose. Operator overrides + request locale are threaded
- * in by the caller (`server.ts`).
+ * tool the grant didn't expose. The stored recipe overlay + request locale are
+ * threaded in by the caller (`server.ts`).
  */
 import type { AppLocale } from "@/i18n/routing";
 import { recipePromptDefs, type PromptDefinition } from "@/lib/recipes/mcp-projection";
-import type { StoredRecipe } from "@/lib/recipes/types";
+import type { RecipeRow } from "@/lib/recipes/types";
 
 export type { PromptDefinition };
 
 /**
  * The prompt definitions a server should expose for the given effective tool
  * kinds. `locale` selects the recipe language (defaults to English, matching the
- * prior MCP-prompt behavior); `overrides` is the operator-edited recipe set
- * (null ⇒ catalog defaults).
+ * prior MCP-prompt behavior); `rows` is the stored recipe overlay merged over the
+ * coded catalog (empty/null ⇒ catalog defaults).
  */
 export function promptDefsForToolKinds(
   toolKinds: string[],
   locale: AppLocale = "en",
-  overrides: StoredRecipe[] | null = null,
+  rows: readonly RecipeRow[] | null = null,
 ): PromptDefinition[] {
-  return recipePromptDefs(toolKinds, locale, overrides);
+  return recipePromptDefs(toolKinds, locale, rows);
 }

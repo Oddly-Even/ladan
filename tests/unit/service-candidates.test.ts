@@ -102,29 +102,6 @@ describe("projectServiceCandidates", () => {
     expect(c.needsReview).toEqual([]);
   });
 
-  it("turns a chat-endpoint grant into a chat candidate", () => {
-    const { candidates } = project(
-      [grant({ id: "g2", collectionIds: ["col-2"] })],
-      [
-        status({
-          apiKeyId: "g2",
-          state: "active",
-          deliveries: [{ kind: "chat", endpointId: "ep-1", slug: "fraga", name: "Fråga kommunen" }],
-        }),
-      ],
-    );
-
-    expect(candidates).toHaveLength(1);
-    expect(candidates[0]!.channels).toEqual([
-      {
-        type: "chat",
-        endpointId: "ep-1",
-        slug: "fraga",
-        name: "Fråga kommunen",
-      },
-    ]);
-  });
-
   it("lists a never-used headless grant as technical access, not a candidate", () => {
     const { candidates, technicalAccess } = project(
       [grant({ id: "flow", name: "Flow" })],
@@ -233,7 +210,14 @@ describe("projectServiceCandidates", () => {
         status({
           apiKeyId: "g7",
           state: "active",
-          deliveries: [{ kind: "chat", endpointId: "ep-1", slug: "s", name: "n" }],
+          deliveries: [
+            {
+              kind: "integration",
+              targetType: "eneo",
+              connectionId: "conn-eneo",
+              targetRef: "space-1",
+            },
+          ],
         }),
       ],
     );
@@ -248,7 +232,14 @@ describe("projectServiceCandidates", () => {
         status({
           apiKeyId: "g8",
           state: "active",
-          deliveries: [{ kind: "chat", endpointId: "ep-1", slug: "s", name: "n" }],
+          deliveries: [
+            {
+              kind: "integration",
+              targetType: "eneo",
+              connectionId: "conn-eneo",
+              targetRef: "space-1",
+            },
+          ],
         }),
         status({ apiKeyId: "g9", state: "waiting" }),
       ],

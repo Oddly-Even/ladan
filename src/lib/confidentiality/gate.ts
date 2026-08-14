@@ -1,7 +1,7 @@
 /**
  * The confidentiality gate — the single place every enforcement point asks "is
  * this model cleared to process this data, and if not, by how much?". Pure: no
- * DB, no I/O. Callers (collection embedding assignment, endpoint rerank/synthesis
+ * DB, no I/O. Callers (collection embedding assignment, a service pinning a
  * config, transcription) resolve the data's sensitivity (a single level, or a
  * collection's high-water-mark via `collectionMaxSensitivity`) and the model's
  * credential locality, then render the verdict.

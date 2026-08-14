@@ -3,7 +3,7 @@
 /**
  * Shared chat composer — attach button, multiline textarea (Enter sends,
  * Shift+Enter newline), send button, and staged-file attachments. Used by the
- * MCP-server playground and the completion-endpoint preview so both get the
+ * MCP-server playground so every chat surface gets the
  * same input, file upload, and focus behaviour.
  *
  * Files are staged via the generic `/api/uploads` tier (`uploadToStagingAction`)

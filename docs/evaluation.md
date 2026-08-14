@@ -1,27 +1,24 @@
 # Evaluation harness
 
-The **evaluation harness** lets an operator measure _what an integration gets_, not a hypothetical retrieval config. You author golden Q&A sets over a chosen set of collections, then run them through a real **grant** or **endpoint**, driving the tool you pick. The harness resolves that arm to the exact config a live request would run (collections ∩ the grant's ceiling, capabilities, the endpoint's model bindings) and scores the result with the metric family appropriate to the tool. You prove a model, content, rerank, or access change improved quality (or didn't regress it) before shipping.
+The **evaluation harness** lets an operator measure _what an integration gets_, not a hypothetical retrieval config. You author golden Q&A sets over a chosen set of collections, then run them through a real **grant**, driving the tool you pick. The harness resolves that arm to the exact config a live request would run (collections ∩ the grant's ceiling, its tag slice, its capabilities, the deployment-default models) and scores the result with the metric family appropriate to the tool. You prove a model, content, rerank, or access change improved quality (or didn't regress it) before shipping.
 
-It lives at `/evaluations` in the operator UI (admin-only). For the retrieval strategies it scores, see [RAG retrieval modes](./rag-retrieval-modes.md). For grants and endpoints, see [MCP servers](./mcp-servers.md) and [Integrations](./integrations.md). For the cost model, see [Observability](./observability.md).
+It lives at `/evaluations` in the operator UI (admin-only). For the retrieval strategies it scores, see [RAG retrieval modes](./rag-retrieval-modes.md). For grants and channels, see [Access model](./access-model.md), [Runtime endpoints](./runtime-endpoint.md), and [Integrations](./integrations.md). For the cost model, see [Observability](./observability.md).
 
 ## The three axes
 
 An eval answers: _"For my golden questions, how good is the answer a given grant gets, and does changing X improve it?"_ A run is sliced on three axes:
 
-1. **Arm: what is under test.** Each arm names a source and resolves to a concrete tool config:
-   - a **grant** (`{apiKeyId, mcpServerId}`): collections ∩ the grant's collection ceiling, its capabilities, and the endpoint's model bindings. This is the deployable artifact: "evaluate the assistant's grant."
-   - an **endpoint** (`{mcpServerId}`), the raw universe with no grant narrowing: "is this universe good before I mint a grant."
-   - Optional per-arm **overrides** (`mode`, `top_k`) tweak one knob without minting a throwaway endpoint.
+1. **Arm: what is under test.** Each arm names a **grant** (`{kind: "grant", apiKeyId}`) and resolves to a concrete tool config: collections ∩ the grant's collection ceiling, its tag slice, its capabilities, and the deployment-default models. This is the deployable artifact: "evaluate the assistant's grant" — for a published service, the channel's grant IS the service's serving config. Optional per-arm **overrides** (`mode`, `top_k`) tweak one knob without minting a throwaway grant.
 2. **Tool: which strategy to drive.** `search_knowledge` (precise/broad), `deep_retrieve`, `overview`, or `deep_research` invoke the named tool directly with the question as the query. `assistant_chat` instead puts a **host LLM in the loop** — see [Assistant (host-LLM) arms](#assistant-host-llm-arms). The picker only offers tools the arm exposes. You cannot eval a tool a grant's capabilities gate out (it mirrors production). The tool fixes the metric family.
 3. **Metric family: selected automatically by the tool's output shape.** Hit-returning tools (`search_knowledge`, `deep_retrieve`) score positionally. Synthesis tools (`overview`, `deep_research`) score their prose answer + citation grounding. Assistant arms score **tool selection** plus the answer family.
 
-The runner reuses the live request-resolution seams (`resolveApiKeyCeiling`, the endpoint's tool-config materializer, the capability gate) rather than reimplementing them, so an eval cannot drift from what a consumer is served.
+The runner reuses the live request-resolution seams (`resolveApiKeyCeiling`, the grant's derived runtime surface via `resolveRuntimeToolArm` — the same row-less build `/mcp/runtime/{channelRef}` serves — and the capability gate) rather than reimplementing them, so an eval cannot drift from what a consumer is served.
 
 Source: `src/lib/eval/resolve-arm.ts`, `src/lib/eval/arm-options.ts`.
 
 ## Eval sets and questions
 
-An **eval set** is authored against a **chosen set of collections**, the operator's knowledge under test (e.g. "the Parking-FAQ + Permits collections"), not an abstract model and not every collection on a model. The collections must share one embedding model (a single search cannot cross vector spaces). The model is derived and never picked. Selecting the first collection greys out collections on other models. A set scoped to `{A, B}` is reusable by any grant or endpoint whose resolved collections cover them.
+An **eval set** is authored against a **chosen set of collections**, the operator's knowledge under test (e.g. "the Parking-FAQ + Permits collections"), not an abstract model and not every collection on a model. The collections must share one embedding model (a single search cannot cross vector spaces). The model is derived and never picked. Selecting the first collection greys out collections on other models. A set scoped to `{A, B}` is reusable by any grant whose resolved collections cover them.
 
 The primary way to scope a set is **"Test a grant"**: pick the grant (integration) you want to evaluate and its collections pre-fill the (editable) selection, so you don't reconstruct the grant's setup by hand. The set keeps a soft pointer to that grant (`origin_grant_id`) so the run dialog defaults its arm to it, making the flow grant-first end to end (author _from_ a grant, run defaults _to_ that grant). The pointer is a UX hint only: the collections are a snapshot, decoupled from later grant edits, and deleting the grant does not affect the set. Alternatively, create a grant inline (the same api-key dialog) or skip the grant and pick collections manually. It fixes a **match grain** at creation:
 
@@ -38,20 +35,22 @@ Source: `src/lib/eval/store.ts`, `src/lib/eval/preview.ts`.
 
 A **run** scores a set against **arm A**, and optionally **arm B** for an A/B comparison. Because arms are independent, A/B compares:
 
-- the same grant before and after an endpoint binding change (point arm B at the updated endpoint),
+- the same grant before and after a service-policy change (a knowledge-tags slice, a collection added, a deployment-default model swap) — run arm A, apply the change, run arm B,
 - two different grants over the same questions,
 - two tools (e.g. `search_knowledge` broad vs `overview`), or
-- one tool under two overrides (precise vs broad, different `top_k`).
+- one tool under two overrides (precise vs broad, different `top_k`, a `tags`/`formats` caller filter, rerank forced off).
+
+Per-arm overrides live in `params` (`mode`, `topK`, `types`, `tags`, `formats`, `maxHops`, `rerankOverride`). The grant's `knowledge_tags` slice resolves into the arm automatically as the `tags` ceiling (a caller-filter override only narrows within it, exactly as on the live wire), so an eval measures what a real caller would get — and an A/B with `tags` on one arm answers "does slicing this grant to `bygglov` improve precision".
 
 Each run is a BullMQ job on the `eval` queue (one worker, `EVAL_WORKER_CONCURRENCY`, default 1). Status walks `queued → running → completed` (or `failed` / `cancelled`). A `eval_run_one_active_per_set` index allows only one in-flight run per set. The set's **Runs** tab shows a live progress banner and a self-describing card per run (status + the tool(s) tested + the headline metric). The run page shows a per-question results table (one row per question × variant) plus summary cards. For a same-family A/B, it shows the Δ (B − A) per metric.
 
-Each arm is resolved once up front, so a bad arm (tool not exposed, empty collection ceiling, missing endpoint) fails the run cleanly with a clear message rather than mid-question.
+Each arm is resolved once up front, so a bad arm (tool not exposed, empty collection ceiling, no default completion model registered) fails the run cleanly with a clear message rather than mid-question.
 
 Source: `src/lib/eval/run-eval.ts`, `src/workers/eval.ts`.
 
 ## Assistant (host-LLM) arms
 
-The direct tool arms test _retrieval quality_, but a downstream integration (an OpenWebUI model, an Eneo assistant) has a host LLM between the user and the tools — and the most important failure mode there is invisible to retrieval metrics: the model answers from its own memory and never calls a tool. An **assistant arm** (`assistant_chat`) simulates that host: a chosen **completion model** gets the grant's **real generated steering prompt** and the grant's **whole tool surface** and decides for itself which tools to call for each question. The arm is **grant-level, with no endpoint**: a provisioned integration holds the grant, not one endpoint, so the simulation runs over the same virtual grant surface the public chat endpoints use (`grantChatToolResolver` — every collection the grant's ceiling reaches, capability-filtered), with the synthesis tools (overview, deep retrieve, …) running on the arm's host model. This is how you test the three prompt surfaces that steer a live integration:
+The direct tool arms test _retrieval quality_, but a downstream integration (an OpenWebUI model, an Eneo assistant) has a host LLM between the user and the tools — and the most important failure mode there is invisible to retrieval metrics: the model answers from its own memory and never calls a tool. An **assistant arm** (`assistant_chat`) simulates that host: a chosen **completion model** gets the grant's **real generated steering prompt** and the grant's **whole tool surface** and decides for itself which tools to call for each question. Like every arm it is grant-level: the simulation runs over the grant's virtual tool surface (every collection the grant's ceiling reaches, capability-filtered — the same derivation the runtime channel serves), with the synthesis tools (overview, deep retrieve, …) running on the arm's host model. This is how you test the three prompt surfaces that steer a live integration:
 
 - **the steering prompt** — run the grant's generated prompt as arm A and an edited variant as arm B (the launch dialog prefills the variant textarea with the real baseline),
 - **the tool descriptions** — routing accuracy shows whether the model picks the right rung of the retrieval ladder for each question,
@@ -97,7 +96,7 @@ Citation grounding is deterministic (URL overlap), so it stands without a judge.
 
 ### Assistant arms (`assistant_chat`)
 
-Tool-selection ("toolflow") metrics are deterministic, computed from the ordered tool-call sequence. Routing scores over tool **kinds** (wire names are mapped back through the arm's resolved surface, so per-endpoint tool renames don't break annotations). Only **knowledge** kinds count: helper tools the steering prompt itself mandates (`grounding`, `describe_scope`, `ask_user`) and the discovery meta-tools (`search_tools`, `load_tools`) are neither routing hits nor extraneous.
+Tool-selection ("toolflow") metrics are deterministic, computed from the ordered tool-call sequence. Routing scores over tool **kinds** (wire names are mapped back through the arm's resolved surface, so a wire-name change never breaks annotations). Only **knowledge** kinds count: helper tools the steering prompt itself mandates (`grounding`, `describe_scope`, `ask_user`) and the discovery meta-tools (`search_tools`, `load_tools`) are neither routing hits nor extraneous.
 
 | Metric                       | Meaning                                                                                                                                                    |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |

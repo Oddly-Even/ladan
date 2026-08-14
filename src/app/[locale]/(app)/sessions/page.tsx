@@ -51,10 +51,10 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
     listServices(),
     authorize(),
   ]);
-  // The raw grant filter/link is a technical (/api-keys) affordance — only
+  // The raw grant filter is a technical affordance — only
   // operators who can actually open that page get it; everyone else navigates
   // by service.
-  const showGrantLinks = ability.can("manage", "ApiKey");
+  const canFilterGrants = ability.can("manage", "ApiKey");
 
   const query = firstParam(params.q);
   const periodFilter = option(
@@ -63,7 +63,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
   ) as SessionPeriod;
   const grantIds = new Set(grants.map((g) => g.id));
   const grantParam = firstParam(params.grant);
-  const grantFilter = showGrantLinks && grantIds.has(grantParam) ? grantParam : "all";
+  const grantFilter = canFilterGrants && grantIds.has(grantParam) ? grantParam : "all";
   const serviceOptions = services.filter((s) => s.channelCount > 0);
   const serviceParam = firstParam(params.service);
   const serviceFilter = serviceOptions.some((s) => s.slug === serviceParam) ? serviceParam : "all";
@@ -131,7 +131,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
                 },
               ]
             : []),
-          ...(showGrantLinks
+          ...(canFilterGrants
             ? [
                 {
                   name: "grant",
@@ -159,7 +159,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
       />
 
       {rows.length > 0 ? (
-        <SessionList rows={rows} showGrant showGrantLinks={showGrantLinks} showService />
+        <SessionList rows={rows} showGrant showService />
       ) : (
         <EmptyState
           icon={<Footprints className="size-5" strokeWidth={1.5} />}

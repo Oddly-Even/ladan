@@ -65,7 +65,7 @@ export default async function OverviewPage() {
   // so the brief is told who that service is and drops its own prose rather
   // than restating the same fact in the kunskapsyta vocabulary. It also gives
   // the chain's "skapa åtkomst" step a service-owned destination instead of a
-  // bare /api-keys grant outside the aggregate.
+  // bare grant outside the aggregate.
   const soleOngoing =
     services !== null &&
     services.ongoing.length === 1 &&

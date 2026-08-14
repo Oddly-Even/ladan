@@ -35,7 +35,6 @@ export type CandidateChannel =
       connectionLabel: string | null;
       hubHref: string | null;
     }
-  | { type: "chat"; endpointId: string; slug: string; name: string }
   | { type: "mcp" };
 
 export type CandidateReview =
@@ -82,7 +81,8 @@ export type CandidateGrantInput = {
   name: string;
   groupLabel: string | null;
   lastUsedAt: Date | null;
-  collectionIds: string[];
+  /** Collection ceiling. `null` ⇒ unrestricted; `[]` ⇒ reaches nothing. */
+  collectionIds: string[] | null;
 };
 
 export type CandidateProjectionInputs = {
@@ -153,7 +153,7 @@ export function projectServiceCandidates(
           ? status.deliveries.map((delivery) => candidateChannel(delivery))
           : [{ type: "mcp" }],
       state: status.state,
-      collections: grant.collectionIds.flatMap((id) => {
+      collections: (grant.collectionIds ?? []).flatMap((id) => {
         const c = collectionById.get(id);
         return c ? [{ id: c.id, slug: c.slug, name: c.name }] : [];
       }),
@@ -165,21 +165,13 @@ export function projectServiceCandidates(
   return { candidates, technicalAccess };
 
   function candidateChannel(delivery: GrantDeliveryStatus["deliveries"][number]): CandidateChannel {
-    if (delivery.kind === "integration") {
-      const conn = connectionById.get(delivery.connectionId);
-      return {
-        type: "integration",
-        targetType: delivery.targetType,
-        vendorLabel: conn?.vendorLabel ?? delivery.targetType,
-        connectionLabel: conn?.connectionLabel ?? null,
-        hubHref: conn?.hubHref ?? null,
-      };
-    }
+    const conn = connectionById.get(delivery.connectionId);
     return {
-      type: "chat",
-      endpointId: delivery.endpointId,
-      slug: delivery.slug,
-      name: delivery.name,
+      type: "integration",
+      targetType: delivery.targetType,
+      vendorLabel: conn?.vendorLabel ?? delivery.targetType,
+      connectionLabel: conn?.connectionLabel ?? null,
+      hubHref: conn?.hubHref ?? null,
     };
   }
 }

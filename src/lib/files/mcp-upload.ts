@@ -17,7 +17,9 @@
  */
 import { eq, and, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { mcpServer, uploadedFile } from "@/lib/db/schema";
+import { serviceChannel, uploadedFile } from "@/lib/db/schema";
+import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
+import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 import { buildFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import { s3GetBuffer, s3Storage, storageKeyForMcpFile } from "./storage";
 import { createMcpUploadedFile, type UploadedFileRow } from "./uploaded-files";
@@ -28,15 +30,30 @@ import { TABULAR_MIME_TYPES, getTabularKind } from "./tabular";
 import { fileContentHash } from "./process-file-ingest";
 import { fetchFileFromUrl, UrlIngestError } from "./url-ingest";
 import { loadStagedFile } from "./staged-files";
-import {
-  materializeServerToolConfigs,
-  type MaterializedToolConfig,
-} from "@/lib/mcp/templates/materialize";
-import { isFileIntakeToolKind } from "@/lib/mcp/tools/capabilities";
 import { logger } from "@/lib/logger";
 
-/** The materialized file-intake tool config — the upload path's source of truth. */
-type MaterializedIngestConfig = Extract<MaterializedToolConfig, { kind: "ingest_url" }>;
+/**
+ * The upload surface's identity, straight from the calling tool's context:
+ * `id` is `ToolContext.mcpServerId` — an `mcp_server` row id on template
+ * surfaces, or the `service_channel` id on a published service's derived
+ * runtime endpoint (which has NO `mcp_server` row). It is the scoping key the
+ * session file tools authorize on (`uploaded_file.mcp_server_id`), so the
+ * upload must be keyed by it, never re-derived from the slug — a runtime
+ * channel's slug is the SERVICE slug and matches no row at all.
+ */
+export type McpUploadTarget = {
+  id: string;
+  /** Diagnostic label for errors/logs (server slug, or the service slug on runtime channels). */
+  slug: string;
+};
+
+/** The intake fields the pipeline consumes, template-materialized or runtime-derived. */
+type IntakeConfig = {
+  embeddingModelId?: string | null;
+  transcriptionModelId?: string | null;
+  maxFilesPerSession?: number | null;
+  fileTtlHours?: number | null;
+};
 
 export class McpUploadError extends Error {
   readonly status: number;
@@ -47,59 +64,6 @@ export class McpUploadError extends Error {
     this.status = status;
     this.extra = extra;
   }
-}
-
-/**
- * Resolve the server's file-intake config from its MATERIALIZED tools — the
- * single source of truth for "does this server accept uploads" and which
- * models/TTL/cap the pipeline uses. Replaces the old template-id allowlist:
- * any server that emits the intake kind (with a resolved embedding model) now
- * accepts uploads, with zero coupling to specific template ids. Reads the
- * config off the same defs the MCP surface advertises
- * (`materializeServerToolConfigs`), so the "accepts uploads" answer can't
- * drift from the `ingest` tool the server actually exposes.
- *
- * Throws `McpUploadError` (409) when the server exposes no intake tool, or when
- * the intake tool is misconfigured (no embedding model).
- */
-async function resolveIntakeConfig(
-  slug: string,
-  server: {
-    id: string;
-    templateId: string;
-    parameterValues: Record<string, unknown> | null;
-  },
-): Promise<MaterializedIngestConfig> {
-  let configs: MaterializedToolConfig[];
-  try {
-    configs = await materializeServerToolConfigs({
-      id: server.id,
-      templateId: server.templateId,
-      parameterValues: server.parameterValues,
-    });
-  } catch (err) {
-    if (err instanceof McpUploadError) throw err;
-    // A server whose tools can't be materialized cannot accept an upload — from
-    // the client's view that's "does not accept file uploads" (409), not a
-    // server fault. Log the cause for diagnosability.
-    logger.warn({ err, slug }, "mcp upload: tool materialization failed; rejecting upload");
-    throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
-  }
-  const intake = configs.find(
-    // The file-intake capability set currently contains exactly this kind
-    // (`capabilities.ts`); the kind equality both classifies and narrows.
-    (c): c is MaterializedIngestConfig => c.kind === "ingest_url",
-  );
-  if (!intake || !isFileIntakeToolKind(intake.kind)) {
-    throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
-  }
-  if (!intake.embeddingModelId) {
-    throw new McpUploadError(
-      `MCP server ${slug} file intake is misconfigured (no embedding model)`,
-      409,
-    );
-  }
-  return intake;
 }
 
 export type McpUploadResult = {
@@ -127,7 +91,7 @@ export type McpUploadResult = {
  * Throws `McpUploadError` whose `status` maps directly to an HTTP response code.
  */
 export async function performMcpUpload(
-  slug: string,
+  target: McpUploadTarget,
   sessionId: string | undefined,
   file: File,
   opts: { transcriptionModelId?: string } = {},
@@ -135,7 +99,7 @@ export async function performMcpUpload(
   const bytes = Buffer.from(await file.arrayBuffer());
   const mime = (file.type || "application/octet-stream").toLowerCase();
   return persistMcpUpload({
-    slug,
+    target,
     sessionId,
     bytes,
     mime,
@@ -157,7 +121,7 @@ export async function performMcpUpload(
  * registry and re-checks size against `MAX_UPLOAD_BYTES`.
  */
 export async function performMcpUploadFromStaging(
-  slug: string,
+  target: McpUploadTarget,
   sessionId: string | undefined,
   stagedId: string,
   opts: { transcriptionModelId?: string } = {},
@@ -177,7 +141,7 @@ export async function performMcpUploadFromStaging(
     throw new McpUploadError("staged storage read failed", 502);
   }
   const result = await persistMcpUpload({
-    slug,
+    target,
     sessionId,
     bytes,
     mime: staged.mimeType,
@@ -198,7 +162,7 @@ export async function performMcpUploadFromStaging(
  * has `skip_session_check` enabled — files persist as host-scoped.
  */
 export async function performMcpUploadFromUrl(
-  slug: string,
+  target: McpUploadTarget,
   sessionId: string | undefined,
   url: string,
   opts: { filename?: string; headers?: Record<string, string>; transcriptionModelId?: string } = {},
@@ -216,7 +180,7 @@ export async function performMcpUploadFromUrl(
     throw err;
   }
   return persistMcpUpload({
-    slug,
+    target,
     sessionId,
     bytes: fetched.bytes,
     mime: fetched.mimeType,
@@ -226,7 +190,7 @@ export async function performMcpUploadFromUrl(
 }
 
 async function persistMcpUpload(input: {
-  slug: string;
+  target: McpUploadTarget;
   sessionId: string | undefined;
   bytes: Buffer;
   mime: string;
@@ -240,26 +204,38 @@ async function persistMcpUpload(input: {
    */
   transcriptionModelId?: string;
 }): Promise<McpUploadResult> {
-  const { slug, sessionId, bytes, filename } = input;
+  const { target, sessionId, bytes, filename } = input;
+  const { slug } = target;
   const mime = input.mime.toLowerCase();
   const hostScoped = !sessionId;
-  // 1. Resolve server + assert template binding.
-  const [server] = await db
-    .select({
-      id: mcpServer.id,
-      templateId: mcpServer.templateId,
-      parameterValues: mcpServer.parameterValues,
-    })
-    .from(mcpServer)
-    .where(eq(mcpServer.slug, slug))
+  // 1. Resolve the surface by the caller's scoping id: a published service
+  //    channel's derived runtime endpoint (`service_channel.id`) — the only
+  //    file-intake surface. Mirror `runtimeToolDefs`' intake gating: the file
+  //    workbench exists only when a deployment-default embedding model is
+  //    registered; transcription follows the deployment default. TTL/cap fall
+  //    back to the pipeline defaults below.
+  const [channel] = await db
+    .select({ id: serviceChannel.id })
+    .from(serviceChannel)
+    .where(eq(serviceChannel.id, target.id))
     .limit(1);
-  if (!server) {
+  if (!channel) {
     throw new McpUploadError(`MCP server ${slug} not found`, 404);
   }
-  // 1b. Derive the upload capability + pipeline config from the server's
-  //     materialized tools (not a template-id allowlist). Throws 409 if the
-  //     server exposes no file-intake tool or it's misconfigured.
-  const intake = await resolveIntakeConfig(slug, server);
+  const [embedding, transcription] = await Promise.all([
+    loadDefaultEmbeddingModel(),
+    loadDefaultTranscriptionModel(),
+  ]);
+  if (!embedding) {
+    throw new McpUploadError(
+      `MCP server ${slug} file intake is misconfigured (no embedding model)`,
+      409,
+    );
+  }
+  const intake: IntakeConfig = {
+    embeddingModelId: embedding.id,
+    ...(transcription ? { transcriptionModelId: transcription.id } : {}),
+  };
 
   // 2. Validate MIME + size. Accept either a text-extractor MIME (chunk +
   //    embed pipeline) OR a tabular MIME (SQL-backed inspect/query path).
@@ -301,7 +277,7 @@ async function persistMcpUpload(input: {
       .from(uploadedFile)
       .where(
         and(
-          eq(uploadedFile.mcpServerId, server.id),
+          eq(uploadedFile.mcpServerId, target.id),
           eq(uploadedFile.mcpSessionId, sessionId!),
           gt(uploadedFile.expiresAt, new Date()),
         ),
@@ -316,7 +292,7 @@ async function persistMcpUpload(input: {
 
   // 4. S3 upload (pre-mint file id so the storage key + DB row align).
   const fileId = crypto.randomUUID();
-  const storageKey = storageKeyForMcpFile(server.id, sessionId ?? "_host", fileId, filename);
+  const storageKey = storageKeyForMcpFile(target.id, sessionId ?? "_host", fileId, filename);
 
   try {
     await s3Storage().put(storageKey, bytes, mime);
@@ -336,7 +312,7 @@ async function persistMcpUpload(input: {
   try {
     row = await createMcpUploadedFile({
       id: fileId,
-      mcpServerId: server.id,
+      mcpServerId: target.id,
       mcpSessionId: sessionId,
       name: filename,
       mimeType: mime,

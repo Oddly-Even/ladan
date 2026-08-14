@@ -14,8 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, openwebuiConnection, openwebuiContent, recipeOverride } from "@/lib/db/schema";
-import { invalidateRecipeOverridesCache } from "@/lib/recipes/store";
+import { apiKey, openwebuiConnection, openwebuiContent, recipe } from "@/lib/db/schema";
+import { invalidateRecipeCache, replaceRecipeCatalog } from "@/lib/recipes/store";
 import {
   createConnection,
   findConnectionSecretForUrl,
@@ -33,26 +33,23 @@ import "@/mcp-templates";
 
 let connectionId: string;
 
-/** Seed two always-available recipes (requiresTools []) so prompt provisioning
- * yields a deterministic count regardless of which tools the callback key reaches. */
+/** Replace the catalog with two always-available recipes (requiresTools []) so
+ * prompt provisioning yields a deterministic count regardless of which tools the
+ * callback key reaches. A full replace tombstones the coded defaults. */
 async function seedAlwaysOnRecipes(): Promise<void> {
-  await db.insert(recipeOverride).values({
-    id: "singleton",
-    recipes: [
-      { id: "r1", command: "/r1", title: "R1", body: "do {{x}}", requiresTools: [] },
-      { id: "r2", command: "/r2", title: "R2", body: "do {{y}}", requiresTools: [] },
-    ],
-  });
-  invalidateRecipeOverridesCache();
+  await replaceRecipeCatalog([
+    { id: "r1", command: "/r1", title: "R1", body: "do {{x}}", requiresTools: [] },
+    { id: "r2", command: "/r2", title: "R2", body: "do {{y}}", requiresTools: [] },
+  ]);
 }
 
 beforeEach(async () => {
   await db.delete(openwebuiConnection);
   await db.delete(openwebuiContent);
-  await db.delete(recipeOverride);
-  invalidateRecipeOverridesCache();
+  await db.delete(recipe);
+  invalidateRecipeCache();
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE api_key, api_key_collection, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
   const cred = await createProviderCredential({
     kind: "openai",
@@ -228,20 +225,11 @@ describe("OpenWebUI setup — callback key + bridge, no connection-wide exposure
       bannerType: "warning",
     });
     // Recipes are the vendor-neutral store (shared with Eneo's MCP prompts).
-    // requiresTools [] ⇒ always available regardless of the key's tools.
-    await db.insert(recipeOverride).values({
-      id: "singleton",
-      recipes: [
-        {
-          id: "anpassad",
-          command: "/anpassad",
-          title: "Anpassad",
-          body: "gör x",
-          requiresTools: [],
-        },
-      ],
-    });
-    invalidateRecipeOverridesCache();
+    // requiresTools [] ⇒ always available regardless of the key's tools; the
+    // full replace tombstones the coded defaults so only this one is installed.
+    await replaceRecipeCatalog([
+      { id: "anpassad", command: "/anpassad", title: "Anpassad", body: "gör x", requiresTools: [] },
+    ]);
     const stub = stubOpenWebUi();
 
     const result = await setupConnection(connectionId, { provisionBanner: true });

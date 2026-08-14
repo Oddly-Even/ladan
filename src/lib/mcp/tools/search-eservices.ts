@@ -30,7 +30,7 @@ import {
 export const SEARCH_ESERVICES_KIND = "search_eservices";
 
 // Pure search tool: read-only, non-destructive. Without this the read-only-only
-// filter (e.g. the public completion-endpoint runner) drops it.
+// filter drops it.
 const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: true,
   destructiveHint: false,

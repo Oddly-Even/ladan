@@ -10,21 +10,33 @@ import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { resolveDeliveryStatuses, type GrantDeliveryStatus } from "@/lib/chain/delivery-status";
 import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { resolveGrantConnections, type GrantEndpoint } from "@/lib/mcp/grant-connections";
 import { IMPLICIT_CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
 import type { ServiceChannelMode } from "@/lib/schemas/service";
+import { runtimeEndpointFor, runtimeOpenApiUrlFor } from "@/lib/runtime/urls";
+import type { GrantEndpoint } from "@/lib/mcp/grant-connections";
 import { loadServiceBySlug, type ServiceDetail } from "./store";
 import { resolveServiceLifecycle, type ServiceLifecycle } from "./lifecycle";
-import { loadServiceDocumentStats } from "./document-stats";
+import {
+  loadDocumentStatsByCollection,
+  sumDocumentStats,
+  type ServiceDocumentStats,
+} from "./document-stats";
 import type { CandidateChannel } from "./candidates";
+import { listEnablementsForChannels, type ChannelEnablementRow } from "./channel-enablements";
 
 export type ServiceOverviewChannel = ServiceDetail["channels"][number] & {
   /** Where the channel meets its users — same derivation as the candidates. */
   channel: CandidateChannel | null;
+  /**
+   * The channel's reach list — where its one registration is enabled at the
+   * destination (spaces, assistants, discovered side-attachments). Ordered by
+   * creation; empty for direct-MCP channels and never-provisioned ones.
+   */
+  enablements: ChannelEnablementRow[];
   deliveryState: GrantDeliveryStatus["state"] | null;
   /** `[]` ⇒ unrestricted (explicitly approved at attach time). */
-  grantCollectionIds: string[];
+  /** The channel grant's ceiling. `null` ⇒ unrestricted; `[]` ⇒ reaches nothing. */
+  grantCollectionIds: string[] | null;
   unrestricted: boolean;
   /** The grant's capability ceiling. `null` ⇒ every implicit tool bundle. */
   capabilities: Capability[] | null;
@@ -39,30 +51,74 @@ export type ServiceOverview = {
   sourceAttention: { collectionId: string; count: number }[];
   lifecycle: ServiceLifecycle;
   /**
-   * The MCP endpoint URL(s) an external client points at to reach the
-   * service's knowledge — the "use it manually" answer when no chat
-   * integration is configured. Resolved from the declared collections (or all
-   * data endpoints when an approved unrestricted channel exists).
+   * The MCP endpoint URL(s) an external client points at to reach the service —
+   * the "use it manually" answer when no chat integration is configured. One
+   * entry per direct-MCP channel: its own derived runtime endpoint, whose tool
+   * surface comes from that channel's grant. See docs/runtime-endpoint.md.
    */
   endpoints: GrantEndpoint[];
 };
 
-export async function loadServiceOverview(slug: string): Promise<ServiceOverview | null> {
-  const detail = await loadServiceBySlug(slug);
-  if (!detail) return null;
+/**
+ * Everything a service overview needs that is NOT service-specific. Source
+ * health, the integration registry, and the grant delivery statuses (whose
+ * drift check loads its own instance-wide provisioning context) are identical
+ * for every service on a page — resolving them per service made the registry
+ * cost O(services × instance size). Build once, hand to every service.
+ */
+export type ServiceOverviewContext = {
+  sourceHealth: Awaited<ReturnType<typeof loadSourceHealthOverview>>;
+  connectionById: Map<string, { vendorLabel: string; connectionLabel: string; hubHref: string }>;
+  grantById: Map<string, NonNullable<Awaited<ReturnType<typeof loadApiKeyWithScope>>>>;
+  statusByGrant: Map<string, GrantDeliveryStatus>;
+  documentsByCollection: Map<string, ServiceDocumentStats>;
+  enablementsByChannel: Map<string, ChannelEnablementRow[]>;
+};
 
-  const [grants, sourceHealth, integrationConnections, documents] = await Promise.all([
-    Promise.all(detail.channels.map((c) => loadApiKeyWithScope(c.apiKeyId))),
+/**
+ * Resolve the shared context for a set of services in a constant number of
+ * round trips. `resolveDeliveryStatuses` is called ONCE with every service's
+ * active grants, so the batched drift check loads its provisioning context a
+ * single time and the `DRIFT_CHECK_MAX` guard applies to the real total instead
+ * of being bypassed per service.
+ */
+export async function buildServiceOverviewContext(
+  details: ServiceDetail[],
+): Promise<ServiceOverviewContext> {
+  const grantIds = [...new Set(details.flatMap((d) => d.channels.map((c) => c.apiKeyId)))];
+  const collectionIds = [
+    ...new Set(details.flatMap((d) => d.collections.map((c) => c.collectionId))),
+  ];
+
+  const channelIds = details.flatMap((d) => d.channels.map((c) => c.id));
+  const [
+    grants,
+    sourceHealth,
+    integrationConnections,
+    documentsByCollection,
+    enablementsByChannel,
+  ] = await Promise.all([
+    grantIds.length > 0
+      ? Promise.all(grantIds.map((id) => loadApiKeyWithScope(id)))
+      : Promise.resolve([]),
     loadSourceHealthOverview(),
     listAllIntegrationConnections(),
-    loadServiceDocumentStats(detail.collections.map((c) => c.collectionId)),
+    loadDocumentStatsByCollection(collectionIds),
+    listEnablementsForChannels(channelIds),
   ]);
+
+  const grantById = new Map(grants.flatMap((g) => (g ? ([[g.id, g]] as const) : [])));
   const activeGrants = grants.filter(
     (g): g is NonNullable<(typeof grants)[number]> => g !== null && g.revokedAt === null,
   );
+  // Drift stays forced: `channelOutOfSync` is an attention-tier issue, so
+  // letting the DRIFT_CHECK_MAX guard switch it off would silently hide broken
+  // services at exactly the scale this page is built for. Batching is what
+  // makes that affordable — the provisioning context now loads once for every
+  // binding instead of once per service.
   const { statuses } = await resolveDeliveryStatuses(activeGrants, { checkDrift: true });
   const statusByGrant = new Map(statuses.map((s) => [s.apiKeyId, s]));
-  const grantById = new Map(grants.flatMap((g) => (g ? ([[g.id, g]] as const) : [])));
+
   const connectionById = new Map(
     integrationConnections.flatMap(({ integration, connections }) =>
       connections.map(
@@ -79,10 +135,38 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
     ),
   );
 
+  return {
+    sourceHealth,
+    connectionById,
+    grantById,
+    statusByGrant,
+    documentsByCollection,
+    enablementsByChannel,
+  };
+}
+
+export async function loadServiceOverview(slug: string): Promise<ServiceOverview | null> {
+  const detail = await loadServiceBySlug(slug);
+  if (!detail) return null;
+  return buildServiceOverview(detail, await buildServiceOverviewContext([detail]));
+}
+
+export function buildServiceOverview(
+  detail: ServiceDetail,
+  ctx: ServiceOverviewContext,
+): ServiceOverview {
+  const { sourceHealth, connectionById, grantById, statusByGrant, enablementsByChannel } = ctx;
+  const documents = sumDocumentStats(
+    ctx.documentsByCollection,
+    detail.collections.map((c) => c.collectionId),
+  );
+
   const channels: ServiceOverviewChannel[] = detail.channels.map((c) => {
     const grant = grantById.get(c.apiKeyId);
     const status = statusByGrant.get(c.apiKeyId) ?? null;
-    const grantCollectionIds = grant?.collectionIds ?? [];
+    // `null` ⇒ unrestricted; `[]` ⇒ an explicit ceiling reaching nothing. A
+    // missing grant (revoked/deleted) reads as an empty ceiling, not as "all".
+    const grantCollectionIds = grant ? grant.collectionIds : [];
     return {
       ...c,
       channel:
@@ -91,9 +175,10 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
           : status
             ? toChannel(status, c.mode, connectionById)
             : null,
+      enablements: enablementsByChannel.get(c.id) ?? [],
       deliveryState: status?.state ?? null,
       grantCollectionIds,
-      unrestricted: grant !== undefined && grantCollectionIds.length === 0,
+      unrestricted: grantCollectionIds === null,
       capabilities: grant?.capabilities ?? null,
       grantSurfaces: grant?.surfaces ?? [],
     };
@@ -133,20 +218,20 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
     migrationReviewed: detail.migrationReviewedAt !== null,
   });
 
-  // Endpoint URLs for the declared knowledge. A service with no knowledge but
-  // an approved unrestricted channel reaches every data endpoint; a service
-  // with neither has nothing to point a client at yet.
-  const declaredIds = detail.collections.map((c) => c.collectionId);
-  const directChannels = channels.filter((c) => c.mode === "direct_mcp" && !c.grantRevoked);
-  const anyUnrestricted = directChannels.some((c) => c.unrestricted);
-  let endpoints: GrantEndpoint[] = [];
-  if (directChannels.length > 0 && (declaredIds.length > 0 || anyUnrestricted)) {
-    const servers = await listMcpServers();
-    // Direct channels hand out URL + bearer, so only api_key endpoints apply.
-    endpoints = (
-      await resolveGrantConnections({ collectionIds: declaredIds, capabilities: [] }, servers)
-    ).endpoints.filter((e) => e.authMode === "api_key");
-  }
+  // One URL per direct-MCP channel: the channel's own runtime endpoint. It
+  // exists as soon as the channel row does, so there is nothing to resolve and
+  // nothing to be unreachable — and no dependence on the service having a
+  // corpus, which a file-analysis service never will. SSO channels are excluded:
+  // they hand out no bearer, so there is no copyable URL + credential pair.
+  const endpoints: GrantEndpoint[] = detail.channels
+    .filter((c) => c.mode === "direct_mcp" && c.credentialMode === "api_key" && !c.grantRevoked)
+    .map((c) => ({
+      slug: detail.slug,
+      name: c.label,
+      mcpUrl: runtimeEndpointFor(c.channelRef),
+      openApiUrl: runtimeOpenApiUrlFor(c.channelRef),
+      authMode: "api_key" as const,
+    }));
 
   return { detail, channels, sourceAttention, lifecycle, endpoints };
 }
@@ -159,7 +244,7 @@ function toChannel(
   const delivery =
     mode === "managed_integration"
       ? status.deliveries.find((entry) => entry.kind === "integration")
-      : status.deliveries.find((entry) => entry.kind === "chat");
+      : undefined;
   if (mode === "managed_integration" && delivery?.kind === "integration") {
     const conn = connectionById.get(delivery.connectionId);
     return {
@@ -168,14 +253,6 @@ function toChannel(
       vendorLabel: conn?.vendorLabel ?? delivery.targetType,
       connectionLabel: conn?.connectionLabel ?? null,
       hubHref: conn?.hubHref ?? null,
-    };
-  }
-  if (mode === "completion_chat" && delivery?.kind === "chat") {
-    return {
-      type: "chat",
-      endpointId: delivery.endpointId,
-      slug: delivery.slug,
-      name: delivery.name,
     };
   }
   return null;

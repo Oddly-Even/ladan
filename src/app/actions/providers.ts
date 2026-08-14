@@ -123,7 +123,6 @@ export async function createCompletionModelAction(input: unknown) {
     CompletionModelCreateSchema.parse(input),
   );
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return row;
 }
 
@@ -134,14 +133,12 @@ export async function updateCompletionModelAction(id: string, input: unknown) {
     CompletionModelUpdateSchema.parse(input),
   );
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return updated;
 }
 
 export async function deleteCompletionModelAction(id: string) {
   const result = await deleteCompletionModelCommand(await authzFromSession(), id);
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return result;
 }
 
@@ -149,7 +146,6 @@ export async function deleteEmbeddingModelAction(id: string) {
   const result = await deleteEmbeddingModelCommand(await authzFromSession(), id);
   revalidatePath("/providers");
   revalidatePath("/");
-  revalidatePath("/mcp-servers");
   return result;
 }
 
@@ -234,14 +230,12 @@ export async function discardModelMigrationAction(migrationId: string) {
 export async function setCompletionModelDefaultAction(id: string) {
   const updated = await setCompletionModelDefaultCommand(await authzFromSession(), id);
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return updated;
 }
 
 export async function setCompletionModelHelperDefaultAction(id: string) {
   const updated = await setCompletionModelHelperDefaultCommand(await authzFromSession(), id);
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return updated;
 }
 
@@ -268,7 +262,6 @@ export async function createRerankModelAction(input: unknown) {
     RerankModelCreateSchema.parse(input),
   );
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return row;
 }
 
@@ -279,21 +272,18 @@ export async function updateRerankModelAction(id: string, input: unknown) {
     RerankModelUpdateSchema.parse(input),
   );
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return updated;
 }
 
 export async function deleteRerankModelAction(id: string) {
   const result = await deleteRerankModelCommand(await authzFromSession(), id);
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return result;
 }
 
 export async function setRerankModelDefaultAction(id: string) {
   const updated = await setRerankModelDefaultCommand(await authzFromSession(), id);
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return updated;
 }
 
@@ -307,7 +297,6 @@ export async function createTranscriptionModelAction(input: unknown) {
     TranscriptionModelCreateSchema.parse(input),
   );
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return row;
 }
 
@@ -318,21 +307,18 @@ export async function updateTranscriptionModelAction(id: string, input: unknown)
     TranscriptionModelUpdateSchema.parse(input),
   );
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return updated;
 }
 
 export async function deleteTranscriptionModelAction(id: string) {
   const result = await deleteTranscriptionModelCommand(await authzFromSession(), id);
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return result;
 }
 
 export async function setTranscriptionModelDefaultAction(id: string) {
   const updated = await setTranscriptionModelDefaultCommand(await authzFromSession(), id);
   revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
   return updated;
 }
 

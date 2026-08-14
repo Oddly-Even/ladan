@@ -19,9 +19,12 @@ import {
   clearInstanceLogo,
   loadInstanceSettingsRow,
   setInstanceLogo,
+  setManagementDcat,
   upsertInstanceSettings,
 } from "@/lib/instance-settings/store";
 import { resolveInstanceSettingsFromRow } from "@/lib/instance-settings/resolve";
+import { getSystemMount } from "@/lib/mcp/system-mounts";
+import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import type { InstanceSettingsEditor } from "@/lib/instance-settings/types";
 import { resolveSourceTypeSettings } from "@/lib/instance-settings/source-types";
 import {
@@ -58,6 +61,7 @@ export async function loadInstanceSettingsCommand(
     accentColor: resolved.accentColor,
     chatDisplayName: row.chatDisplayName ?? "",
     welcomeMessage: row.welcomeMessage ?? "",
+    groundingExtraContext: row.groundingExtraContext ?? "",
     displayNamePlaceholder: resolved.chatDisplayName,
     welcomePlaceholder: resolved.welcomeMessage,
     logoUrl: resolved.logoUrl,
@@ -85,6 +89,7 @@ export function updateInstanceSettingsCommand(authz: AuthzContext, input: Instan
         accentColor: input.accentColor,
         chatDisplayName: input.chatDisplayName || null,
         welcomeMessage: input.welcomeMessage || null,
+        groundingExtraContext: input.groundingExtraContext || null,
       }),
   );
 }
@@ -188,6 +193,31 @@ export function removeInstanceLogoCommand(authz: AuthzContext) {
           logger.warn({ err, key: row.logoObjectKey }, "instance logo delete: s3 delete failed");
         }
       }
+    },
+  );
+}
+
+/**
+ * Set or clear the management mount's DCAT publishing config
+ * (`instance_settings.management_dcat`). The mount is code-registered — there
+ * is no `mcp_server` row — so its data-catalog surface is deployment
+ * configuration, not an endpoint property. Services own their own DCAT via
+ * `set_service_dcat`.
+ */
+export function setManagementDcatCommand(authz: AuthzContext, config: DcatEndpointConfig | null) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.instance_settings.update",
+      ...actorFields(authz),
+      targetType: "instance_settings",
+      targetId: "singleton",
+      params: { subtype: "management-dcat", enabled: config !== null },
+    },
+    async () => {
+      await setManagementDcat(config);
+      const mount = getSystemMount("management");
+      return { id: mount?.surfaceId ?? "management", slug: "management", dcat: config };
     },
   );
 }

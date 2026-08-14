@@ -11,7 +11,6 @@
 import { z } from "zod";
 import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "./types";
 import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
-import { McpServerFromTemplateCreateSchema, McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
 import {
   EneoConnectionCreateSchema,
   EneoConnectionCreateShape,
@@ -40,12 +39,6 @@ import {
   CompletionModelUpdateSchema,
   CompletionModelUpdateShape,
 } from "@/lib/schemas/completion-model";
-import {
-  CompletionEndpointCreateSchema,
-  CompletionEndpointCreateShape,
-  CompletionEndpointUpdateSchema,
-  CompletionEndpointUpdateShape,
-} from "@/lib/schemas/completion-endpoint";
 import {
   RerankModelCreateSchema,
   RerankModelCreateShape,
@@ -114,6 +107,26 @@ import {
   OpenWebUiProvisioningShape,
 } from "@/lib/schemas/openwebui";
 import { RecipesSchema, RecipesShape } from "@/lib/schemas/recipes";
+import {
+  ApplyBundleUpdatesSchema,
+  ApplyBundleUpdatesShape,
+  BundleIdSchema,
+  BundleIdShape,
+  InstallBundleSchema,
+  InstallBundleShape,
+  PreviewBundleSchema,
+  PreviewBundleShape,
+  RemoveBundleSchema,
+  RemoveBundleShape,
+  ResolveBundleReviewSchema,
+  ResolveBundleReviewShape,
+  StageBundleUpdateSchema,
+  StageBundleUpdateShape,
+  TrustBundlePublisherSchema,
+  TrustBundlePublisherShape,
+  UntrustBundlePublisherSchema,
+  UntrustBundlePublisherShape,
+} from "@/lib/schemas/bundles";
 import { GoalExamplesSchema, GoalExamplesShape } from "@/lib/schemas/goal-examples";
 import {
   InstanceSettingsSchema,
@@ -133,19 +146,10 @@ import {
   updateCollectionCommand,
 } from "@/lib/commands/collections";
 import {
-  createTemplateServerCommand,
-  deleteMcpServerCommand,
-  listMcpServersCommand,
-  loadMcpServerCommand,
-  setMcpServerDcatCommand,
-  updateMcpServerCommand,
-  updateMcpServerParametersCommand,
-  updateMcpServerTemplateCommand,
-} from "@/lib/commands/mcp-servers";
-import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
   listEneoConnectionsCommand,
+  probeEneoConnectionCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
 import { importCrawlSourcesCommand } from "@/lib/commands/imports";
@@ -238,13 +242,6 @@ import {
   updateRerankModelCommand,
   updateTranscriptionModelCommand,
 } from "@/lib/commands/providers";
-import {
-  createCompletionEndpointCommand,
-  deleteCompletionEndpointCommand,
-  listCompletionEndpointsCommand,
-  loadCompletionEndpointCommand,
-  updateCompletionEndpointCommand,
-} from "@/lib/commands/completion-endpoints";
 import { PageShape } from "@/lib/commands/pagination";
 import {
   cancelRunCommand,
@@ -290,7 +287,11 @@ import {
   updateSourceCommand,
 } from "@/lib/commands/sources";
 import { searchMunicipalities, type Municipality } from "@/lib/municipalities";
-import { listCatalogEntries, listFeedTemplates, type FeedTemplate } from "@/lib/source-catalog";
+import {
+  listCatalogEntries,
+  listFeedTemplates,
+  type FeedTemplate,
+} from "@/lib/source-catalog/store";
 import {
   InstallCatalogSourceSchema,
   InstallCatalogSourceShape,
@@ -314,6 +315,7 @@ import {
   adoptServiceCandidateCommand,
   archiveServiceCommand,
   attachServiceChannelCommand,
+  acknowledgeServiceChannelReachCommand,
   attachServiceCollectionCommand,
   confirmServiceMigrationCommand,
   createServiceCommand,
@@ -329,6 +331,13 @@ import {
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
   rotateServiceChannelCommand,
+  createDirectServiceCommand,
+  diagnoseServiceChannelCommand,
+  clearServiceRuntimePolicyCommand,
+  getServiceRuntimePolicyCommand,
+  setServiceChannelRestIntakeCommand,
+  setServiceDcatCommand,
+  setServiceRuntimePolicyCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unarchiveServiceCommand,
@@ -336,11 +345,17 @@ import {
   updateServiceCommand,
 } from "@/lib/commands/services";
 import {
+  ServiceAcknowledgeChannelReachSchema,
   ServiceAdoptCandidateSchema,
   ServiceAttachChannelSchema,
   ServiceAttachCollectionSchema,
   ServiceCreateDraftSchema,
   ServiceCreateSchema,
+  ServiceChannelDiagnoseSchema,
+  ServiceChannelRestIntakeSchema,
+  ServiceRuntimePolicySchema,
+  ServiceRuntimePolicyShape,
+  ServiceDirectCreateSchema,
   ServiceDetachChannelSchema,
   ServiceDetachCollectionSchema,
   ServiceProvisionKnowledgeSchema,
@@ -351,8 +366,6 @@ import {
   ServiceUnpublishChannelSchema,
   ServiceUpdateSchema,
 } from "@/lib/schemas/service";
-import { listMcpTemplates } from "@/lib/mcp/templates/registry";
-import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {
   bulkDeleteFilesCommand,
   deleteFileCommand,
@@ -378,12 +391,27 @@ import {
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
 import { loadRecipesCommand, updateRecipesCommand } from "@/lib/commands/recipes";
+import {
+  applyBundleUpdatesCommand,
+  installBundleCommand,
+  listBundlePublishersCommand,
+  listBundlesCommand,
+  loadBundleCommand,
+  previewBundleCommand,
+  previewBundleRemovalCommand,
+  removeBundleCommand,
+  resolveBundleReviewCommand,
+  stageBundleUpdateCommand,
+  trustBundlePublisherCommand,
+  untrustBundlePublisherCommand,
+} from "@/lib/commands/bundles";
 import { loadGoalExamplesCommand, updateGoalExamplesCommand } from "@/lib/commands/goal-settings";
 import {
   loadInstanceSettingsCommand,
   setQueryTrackingCommand,
   setSourceTypeEnabledCommand,
   updateInstanceSettingsCommand,
+  setManagementDcatCommand,
 } from "@/lib/commands/instance-settings";
 import {
   createLocalUserCommand,
@@ -405,6 +433,8 @@ import {
 } from "@/lib/commands/users";
 import {
   cancelEvalRunCommand,
+  promoteEvalArmCommand,
+  PromoteArmSchema,
   CancelRunSchema,
   CancelRunShape,
   createEvalSetCommand,
@@ -463,6 +493,7 @@ import {
   listTagVocabularyCommand,
   renderResourceTagsSuggestion,
   renderVocabularySuggestion,
+  setDocumentTagsCommand,
   suggestResourceTagsCommand,
   suggestTagVocabularyCommand,
 } from "@/lib/commands/tags";
@@ -473,6 +504,8 @@ import {
   ApplyResourceTagsShape,
   ApplyVocabularySchema,
   ApplyVocabularyShape,
+  SetDocumentTagsSchema,
+  SetDocumentTagsShape,
   SuggestResourceTagsSchema,
   SuggestResourceTagsShape,
   SuggestVocabularySchema,
@@ -564,19 +597,6 @@ const SetCollectionTagsSchema = z.object(SetCollectionTagsShape);
 /** Wire shapes for the template-server ops (no schemas module export — the web
  * wizard composes these inline too). `toolOverrides` is deliberately not on the
  * wire: per-tool description metadata is UI-managed. */
-const UpdateServerParametersShape = {
-  parameterValues: z
-    .record(z.string(), z.unknown())
-    .describe("The complete desired parameter object (template-dependent shape)."),
-};
-const UpdateServerParametersSchema = z.object(UpdateServerParametersShape);
-const UpdateServerTemplateShape = {
-  templateId: z.string().min(1).max(120).describe("New template id (see list_mcp_templates)."),
-  parameterValues: z
-    .record(z.string(), z.unknown())
-    .describe("Complete parameter object for the NEW template."),
-};
-const UpdateServerTemplateSchema = z.object(UpdateServerTemplateShape);
 
 const CheckStandbyCatalogShape = {
   standbyProviderCredentialId: uuid("Candidate standby provider credential id (UUID)."),
@@ -655,36 +675,6 @@ const CatalogEntryResultSchema = z.object({
 // MCP template catalog. Lists the built-in templates the operator UI
 // provisions servers from, with each template's declared parameters, so an
 // agent knows which template kinds exist and what they require.
-const McpTemplateParamSchema = z.object({
-  key: z.string(),
-  type: z.string(),
-  label: z.string(),
-  description: z.string().nullable(),
-  required: z.boolean(),
-});
-const McpTemplateResultSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  description: z.string(),
-  /** Provisioning contract kind, when the template declares one. */
-  setupKind: z.string().nullable(),
-  parameters: z.array(McpTemplateParamSchema),
-});
-function toMcpTemplateResult(t: McpTemplate): z.infer<typeof McpTemplateResultSchema> {
-  return {
-    id: t.id,
-    name: t.name,
-    description: t.description,
-    setupKind: t.setup?.kind ?? null,
-    parameters: Object.entries(t.parameters).map(([key, p]) => ({
-      key,
-      type: p.type,
-      label: p.label,
-      description: p.description ?? null,
-      required: ("required" in p ? p.required : false) ?? false,
-    })),
-  };
-}
 
 export const MANAGEMENT_OPS: ManagementOp[] = [
   // -------------------------------------------------------------------------
@@ -842,12 +832,40 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Get service",
       description:
-        "Get an AI service with its purpose, audience, behavior policy, knowledge, and explicitly typed channels. Live destination and sync state remain derived from the delivery control plane.",
+        "Get a knowledge service with its purpose, audience, behavior policy, knowledge, and explicitly typed channels. Live destination and sync state remain derived from the delivery control plane.",
     },
     "slug",
     slug(SERVICE_SLUG),
     { readOnly: true },
     (authz, s) => getServiceCommand(authz, s),
+  ),
+  bodyOp(
+    {
+      name: "create_direct_service",
+      resource: "services",
+      title: "Create direct-access service",
+      description:
+        "The expert shortcut: create a service over existing knowledge spaces and publish a direct-MCP channel in one call — returns the one-time bearer cleartext and the runtime endpoint URL. Composes the same commands the builder runs (draft, attach knowledge, capabilities, publish), so every gate and the caller-ceiling attenuation still apply. Store the returned key immediately; it is shown once.",
+    },
+    ServiceDirectCreateSchema,
+    ServiceDirectCreateSchema.shape,
+    {},
+    (authz, input) => createDirectServiceCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "diagnose_service_channel",
+      resource: "services",
+      title: "Diagnose service channel access",
+      description:
+        "Read-only diagnosis of a channel's effective access — 'why can't this bearer see collection X'. Resolves the ceiling exactly as the wire does, lists each declared knowledge space with a reachability reason (ok / abacNarrowed / clampedEmpty), optionally simulates an end-user's role/group claims through the ABAC narrowing, and optionally identifies which channel a presented bearer belongs to (the runtime endpoint deliberately hides that distinction behind invalid_token).",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceChannelDiagnoseSchema,
+    ServiceChannelDiagnoseSchema.shape,
+    {},
+    (authz, s, body) => diagnoseServiceChannelCommand(authz, s, body),
   ),
   bodyOp(
     {
@@ -1000,7 +1018,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Create service draft",
       description:
-        "Persist a service draft from a name (purpose and audience optional — recommended, never gates; slug derived and deduped server-side). A dedicated knowledge space named after the service is auto-created and set as content default when a default embedding model exists. The builder's first step: documents, behavior, and destination are attached afterwards and the draft resumes from whatever is already persisted.",
+        "Persist a service draft from a name (purpose and audience optional — recommended, never gates; slug derived and deduped server-side). No knowledge space is created: a corpus is one input path among several, and some services work entirely on files the caller attaches. The builder's first step — inputs, behavior, and destination are attached afterwards and the draft resumes from whatever is already persisted.",
     },
     ServiceCreateDraftSchema,
     ServiceCreateDraftSchema.shape,
@@ -1060,6 +1078,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
   ),
   pathBodyOp(
     {
+      name: "acknowledge_service_channel_reach",
+      resource: "services",
+      title: "Acknowledge service channel reach",
+      description:
+        "Approve extra reach the upstream sweep found beyond the channel's recorded destination (the server enabled on other spaces, or a copied server entry on the same runtime URL). refIds must be ids the last sweep reported; once every found ref is acknowledged the channel's upstream state settles back to ok. The other remedy — removing the attachment — happens at the destination itself.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceAcknowledgeChannelReachSchema,
+    ServiceAcknowledgeChannelReachSchema.shape,
+    {},
+    (authz, s, body) => acknowledgeServiceChannelReachCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
       name: "unpublish_service_channel",
       resource: "services",
       title: "Unpublish service channel",
@@ -1095,6 +1128,83 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         `Rotate the credential of channel ${i.apiKeyId} on "${s}" — the previous bearer stops working immediately.`,
     },
     (authz, s, body) => rotateServiceChannelCommand(authz, s, body.apiKeyId),
+  ),
+  pathBodyOp(
+    {
+      name: "set_service_dcat",
+      resource: "services",
+      title: "Set service DCAT publishing",
+      description:
+        "Enable, update, or disable (config: null) a service's DCAT surface — /dcat/{serviceSlug}/catalog (DCAT-AP-SE snapshot) and /dcat/{serviceSlug}/feed (DCAT-AP Feeds) over the declared knowledge spaces. Enabling backfills the change feed. Anonymous harvesting (dataportal.se) requires the service to have a live public (none-credential) channel; otherwise a bearer that IS one of the service's channel grants is required.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    SetMcpServerDcatSchema,
+    SetMcpServerDcatSchema.shape,
+    {},
+    (authz, s, body) => setServiceDcatCommand(authz, s, body.config),
+  ),
+  argOp(
+    {
+      name: "get_service_runtime_policy",
+      resource: "services",
+      title: "Get service runtime policy",
+      description:
+        "Read which models and retrieval settings a service's channels run on: the DECLARED policy (per axis: inherit / disabled / pinned) alongside what it RESOLVES to against the current deployment defaults. A service with no overrides reports every axis as inherited.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    { readOnly: true },
+    (authz, s) => getServiceRuntimePolicyCommand(authz, s),
+  ),
+  pathBodyOp(
+    {
+      name: "set_service_runtime_policy",
+      resource: "services",
+      title: "Set service runtime policy",
+      description:
+        "Declare which models and retrieval settings this service's channels run on: synthesis (completion), transcription, groundedness scorer, reranker, plus the operator authority floor, no-mix, groundedness sampling and result cards. Each model axis is inherit (follow the deployment default), disabled (turn the feature off for this service — the tools needing it are not emitted), or pinned (an exact model id). Omitted axes keep their current declaration. Takes effect on every live channel of the service immediately. A pinned model must exist, be of the right kind, and be cleared to process the service's most sensitive knowledge.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceRuntimePolicySchema,
+    ServiceRuntimePolicyShape,
+    {
+      confirmSummary: (s) =>
+        `Change the runtime models/retrieval policy of "${s}" — every live channel of this service starts serving the new configuration immediately.`,
+    },
+    (authz, s, body) => setServiceRuntimePolicyCommand(authz, s, body),
+  ),
+  argOp(
+    {
+      name: "clear_service_runtime_policy",
+      resource: "services",
+      title: "Clear service runtime policy",
+      description:
+        "Drop every runtime-policy override on a service — back to the deployment defaults on every axis. Takes effect on every live channel immediately.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    {
+      confirmSummary: (s) =>
+        `Reset "${s}" to the deployment default models and retrieval settings — every live channel changes immediately.`,
+    },
+    (authz, s) => clearServiceRuntimePolicyCommand(authz, s),
+  ),
+  pathBodyOp(
+    {
+      name: "set_service_channel_rest_intake",
+      resource: "services",
+      title: "Toggle REST intake on a service channel",
+      description:
+        "Toggle the push-ingestion REST surface on a direct-MCP (api_key) service channel: enabling adds the `rest` surface to the channel's bearer and assigns it the push sources feeding the service's knowledge spaces (all of them, or an explicit subset); disabling removes the surface and clears the assignments. Requires the service to declare the `ingest` capability. SSO and public channels are rejected — their bearers are never distributed.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceChannelRestIntakeSchema,
+    ServiceChannelRestIntakeSchema.shape,
+    {},
+    (authz, s, body) => setServiceChannelRestIntakeCommand(authz, s, body),
   ),
   argOp(
     {
@@ -1137,132 +1247,20 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
   ),
 
   // -------------------------------------------------------------------------
-  // MCP servers
+  // System mounts
   // -------------------------------------------------------------------------
-  listOp(
+  bodyOp(
     {
-      name: "list_mcp_servers",
+      name: "set_management_dcat",
       resource: "mcp_servers",
-      title: "List MCP servers",
-      description: "List all MCP servers with auth mode and endpoints.",
-    },
-    (authz) => listMcpServersCommand(authz),
-  ),
-  listOp(
-    {
-      name: "list_mcp_templates",
-      resource: "mcp_servers",
-      title: "List MCP templates",
+      title: "Set management DCAT publishing",
       description:
-        "List the built-in MCP server templates the operator UI provisions servers from, each with its declared parameters (key, type, required). Reference data for understanding which template kinds exist and what they need.",
+        "Enable, update, or disable (config: null) the management mount's DCAT surface — /dcat/management/catalog (DCAT-AP-SE snapshot) and /dcat/management/feed. Deployment configuration on instance_settings; services own their own DCAT via set_service_dcat.",
     },
-    async () => {
-      // Lazy side-effect import to register the built-in templates. Done here
-      // rather than at module top level because the barrel imports this very
-      // registry (the management template), so a top-level import would cycle.
-      await import("@/mcp-templates");
-      return listMcpTemplates().map(toMcpTemplateResult);
-    },
-    z.array(McpTemplateResultSchema),
-  ),
-  argOp(
-    {
-      name: "get_mcp_server",
-      resource: "mcp_servers",
-      title: "Get MCP server",
-      description: "Fetch one MCP server (and its tool list) by slug.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    { readOnly: true },
-    (authz, s) => loadMcpServerCommand(authz, s),
-  ),
-  pathBodyOp(
-    {
-      name: "update_mcp_server",
-      resource: "mcp_servers",
-      title: "Update MCP server",
-      description:
-        "Edit an MCP server's name, description, auth mode (api_key | oauth | enterprise_oauth | none), or OAuth required scopes. To change which collections a template server reaches, use update_server_parameters; to swap its template, use update_server_template.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    McpServerUpdateSchema,
-    McpServerUpdateSchema.shape,
-    {},
-    (authz, s, body) => updateMcpServerCommand(authz, s, body),
-  ),
-  pathBodyOp(
-    {
-      name: "set_mcp_server_dcat",
-      resource: "mcp_servers",
-      title: "Set MCP server DCAT publishing",
-      description:
-        "Enable, update, or disable (config: null) an endpoint's DCAT surface — /dcat/{slug}/catalog (DCAT-AP-SE snapshot for dataportal.se harvesting) and /dcat/{slug}/feed (DCAT-AP Feeds). Requires the endpoint's template to expose files (knowledge, feeds, open-eplatform, management). Enabling backfills the change feed for the endpoint's collections. dataportal.se can only harvest endpoints with auth_mode 'none'.",
-    },
-    "slug",
-    slug("MCP server slug."),
     SetMcpServerDcatSchema,
     SetMcpServerDcatSchema.shape,
     {},
-    (authz, s, body) => setMcpServerDcatCommand(authz, s, body.config),
-  ),
-  bodyOp(
-    {
-      name: "create_server_from_template",
-      resource: "mcp_servers",
-      title: "Create MCP server from template",
-      description:
-        "Provision an MCP server from a built-in template (knowledge, file-workbench, feeds, …). Get template ids and their declared parameters from list_mcp_templates; parameterValues is validated against that template's schema, and omitted model picks fall back to the deployment defaults. The new endpoint serves at /mcp/{slug} in api_key auth mode unless `auth` overrides it.",
-    },
-    McpServerFromTemplateCreateSchema,
-    McpServerFromTemplateCreateSchema.shape,
-    {},
-    (authz, input) => createTemplateServerCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_server_parameters",
-      resource: "mcp_servers",
-      title: "Update template server parameters",
-      description:
-        "Replace a template-backed server's parameterValues (e.g. which collections a knowledge server searches, or a tool toggle). Full replace, validated against the server's template schema — read the current values with get_mcp_server first and send the complete desired object. Omitted model picks fall back to the deployment defaults.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    UpdateServerParametersSchema,
-    UpdateServerParametersShape,
-    {},
-    (authz, s, body) => updateMcpServerParametersCommand(authz, s, body.parameterValues),
-  ),
-  pathBodyOp(
-    {
-      name: "update_server_template",
-      resource: "mcp_servers",
-      title: "Swap MCP server template",
-      description:
-        "Change a template-backed server's template in place (and supply the new template's parameterValues, validated against the NEW template's schema). The row id is preserved, so API-key scopes pointing at the server survive the swap.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    UpdateServerTemplateSchema,
-    UpdateServerTemplateShape,
-    {},
-    (authz, s, body) =>
-      updateMcpServerTemplateCommand(authz, s, body.templateId, body.parameterValues),
-  ),
-  argOp(
-    {
-      name: "delete_mcp_server",
-      resource: "mcp_servers",
-      title: "Delete MCP server",
-      description:
-        "Delete an MCP server (its tools are template-materialized, nothing else to clean up).",
-    },
-    "slug",
-    slug("MCP server slug."),
-    { destructive: true, confirmSummary: (s) => `Delete MCP server "${s}" and its tools.` },
-    (authz, s) => deleteMcpServerCommand(authz, s),
+    (authz, body) => setManagementDcatCommand(authz, body.config),
   ),
   // -------------------------------------------------------------------------
   // OpenWebUI pairing
@@ -1405,7 +1403,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Get prompt recipes",
       description:
-        "Read the vendor-neutral curated prompt recipes — the single catalog projected to BOTH Eneo (MCP prompts) and OpenWebUI (slash-command presets). Returns the effective recipes (in the deployment's default language), the raw override (or null when using defaults), and the tool kinds a recipe may gate on.",
+        "Read the vendor-neutral curated prompt recipes — the single catalog projected to BOTH Eneo (MCP prompts) and OpenWebUI (slash-command presets). Returns the effective recipes (in the deployment's default language), `overrides` (null when the catalog is untouched, otherwise the effective list — pass it straight back to update_recipes to preserve the current state), and the tool kinds a recipe may gate on.",
     },
     (authz) => loadRecipesCommand(authz, loadConfig().MCP_DEFAULT_LOCALE),
   ),
@@ -1415,7 +1413,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update prompt recipes",
       description:
-        "Set the vendor-neutral curated prompt recipes shared by Eneo (MCP prompts) and OpenWebUI (presets). Each recipe has a command, title, body (with {{var}} placeholders that become MCP arguments / OpenWebUI variables), and requiresTools (ANY-OF tool-kind gate; [] = always). Full replace; pass null for `recipes` to reset to Ladan's coded default catalog. The stable id is derived from the command.",
+        "Set the vendor-neutral curated prompt recipes shared by Eneo (MCP prompts) and OpenWebUI (presets). Each recipe has a command, title, body (with {{var}} placeholders that become MCP arguments / OpenWebUI variables), and requiresTools (ANY-OF tool-kind gate; [] = always). Full replace of the EFFECTIVE list — call get_recipes first and send back the full set with your edits applied, because any coded default you omit is recorded as removed. Pass null for `recipes` to reset to Ladan's coded default catalog. The stable id is derived from the command.",
     },
     RecipesSchema,
     RecipesShape,
@@ -1525,13 +1523,26 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz) => listEneoConnectionsCommand(authz),
   ),
+  argOp(
+    {
+      name: "probe_eneo_connection",
+      resource: "mcp_servers",
+      title: "Probe Eneo connection",
+      description:
+        "Check whether a stored Eneo connection's admin key still works: one authenticated read of its spaces. Returns { ok: true, destinations } or { ok: false, reason } where reason is unauthorized (key refused — re-paste it), unreachable (nothing answered at the base URL), or error. Read-only; nothing is saved.",
+    },
+    "id",
+    uuid("Eneo connection id (UUID, from list_eneo_connections)."),
+    { readOnly: true },
+    (authz, id) => probeEneoConnectionCommand(authz, id),
+  ),
   bodyOp(
     {
       name: "create_eneo_connection",
       resource: "mcp_servers",
       title: "Create Eneo connection",
       description:
-        "Store an external Eneo instance (label, base URL, service key) so Ladan can provision grants into its spaces and assistants. The service key is write-only — it is never returned.",
+        "Store an external Eneo instance (label, base URL, service key) so Ladan can provision grants into its spaces and assistants. The key is validated against the live instance first — a refused or unreachable credential is not stored. The service key is write-only: it is never returned.",
     },
     EneoConnectionCreateSchema,
     EneoConnectionCreateShape,
@@ -1544,7 +1555,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update Eneo connection",
       description:
-        "Edit a stored Eneo connection's label, base URL, or service key. IMPORTANT: an omitted or empty serviceKey KEEPS the stored key (it is write-only and never re-shown) — it does not clear it.",
+        "Edit a stored Eneo connection's label, base URL, or service key. IMPORTANT: an omitted or empty serviceKey KEEPS the stored key (it is write-only and never re-shown) — it does not clear it. Changing the key or the base URL re-validates against the live instance and fails without saving if the credential is refused; a label-only edit skips the check so renaming works while the instance is down.",
     },
     "id",
     uuid("Eneo connection id (UUID, from list_eneo_connections)."),
@@ -1559,7 +1570,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Delete Eneo connection",
       description:
-        "Delete a stored Eneo connection and its stored service key. Unprovision any grants bound to its spaces first — deleting does not tear down servers already registered in Eneo.",
+        "Delete a stored Eneo connection and its stored service key. Refused while any binding still references it (CONNECTION_HAS_BINDINGS): unpublish the owning services first. Deletion makes no call to Eneo, so anything already registered there stays.",
     },
     "id",
     uuid("Eneo connection id (UUID)."),
@@ -2122,70 +2133,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     (authz, id) => setCompletionModelHelperDefaultCommand(authz, id),
   ),
 
-  // Completion endpoints
-  listOp(
-    {
-      name: "list_completion_endpoints",
-      resource: "completion_endpoints",
-      title: "List completion endpoints",
-      description:
-        "List published completion endpoints (a completion model + a grant scoping the knowledge, exposed for public chat by slug).",
-    },
-    (authz) => listCompletionEndpointsCommand(authz),
-  ),
-  argOp(
-    {
-      name: "get_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Get completion endpoint",
-      description: "Fetch one published completion endpoint by slug.",
-    },
-    "slug",
-    slug("Completion endpoint slug."),
-    { readOnly: true },
-    (authz, s) => loadCompletionEndpointCommand(authz, s),
-  ),
-  bodyOp(
-    {
-      name: "create_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Create completion endpoint",
-      description:
-        "Publish a completion endpoint: a completion model plus one or more attached MCP servers (connected read-only), reachable for public chat by slug. Access is open with rate limits + optional Turnstile.",
-    },
-    CompletionEndpointCreateSchema,
-    CompletionEndpointCreateShape,
-    {},
-    (authz, input) => createCompletionEndpointCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Update completion endpoint",
-      description:
-        "Edit a completion endpoint's model, attached servers, access policy (rate limits, session TTL), or Turnstile opt-in (requires the deployment's TURNSTILE_* env).",
-    },
-    "slug",
-    slug("Completion endpoint slug."),
-    CompletionEndpointUpdateSchema,
-    CompletionEndpointUpdateShape,
-    {},
-    (authz, s, body) => updateCompletionEndpointCommand(authz, s, body),
-  ),
-  argOp(
-    {
-      name: "delete_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Delete completion endpoint",
-      description: "Delete a completion endpoint (its public chat slug stops working).",
-    },
-    "slug",
-    slug("Completion endpoint slug."),
-    { destructive: true, confirmSummary: (s) => `Delete completion endpoint "${s}".` },
-    (authz, s) => deleteCompletionEndpointCommand(authz, s),
-  ),
-
   // Rerank models
   listOp(
     {
@@ -2477,7 +2424,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       description:
         "List the curated RSS/Atom feed catalog (Riksdagen document feeds, SKR, …). Use a row's `feedUrl` as the source `url` together with `crawlType: \"feed\"` — don't guess the feed URL.",
     },
-    () => Promise.resolve(listFeedTemplates().map(toFeedTemplateResult)),
+    async () => (await listFeedTemplates()).map(toFeedTemplateResult),
     z.array(FeedTemplateResultSchema),
   ),
   listOp(
@@ -2488,21 +2435,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       description:
         'List the full curated source catalog (källkatalog): RSS/Atom feeds AND crawl presets from Swedish authorities (Riksdagen, SKR, Boverket, Skolverket, …), sector-tagged. Use an entry\'s `url` as the source `url`; for `kind: "feed"` set `crawlType: "feed"`, for `kind: "crawl"` use the entry\'s crawlType/depth/crawlScope — don\'t guess URLs.',
     },
-    () =>
-      Promise.resolve(
-        listCatalogEntries().map((e) => ({
-          id: e.id,
-          kind: e.kind,
-          provider: e.provider,
-          label: e.label,
-          description: e.description,
-          sectors: [...e.sectors],
-          ...(e.kind === "feed" ? { url: e.feedUrl, crawlType: "feed" } : {}),
-          ...(e.kind === "crawl"
-            ? { url: e.seedUrl, crawlType: e.crawlType, depth: e.depth, crawlScope: e.crawlScope }
-            : {}),
-        })),
-      ),
+    async () =>
+      (await listCatalogEntries()).map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        provider: e.provider,
+        label: e.label,
+        description: e.description,
+        sectors: [...e.sectors],
+        ...(e.kind === "feed" ? { url: e.feedUrl, crawlType: "feed" } : {}),
+        ...(e.kind === "crawl"
+          ? { url: e.seedUrl, crawlType: e.crawlType, depth: e.depth, crawlScope: e.crawlScope }
+          : {}),
+      })),
     z.array(CatalogEntryResultSchema),
   ),
   pathBodyOp(
@@ -3631,6 +3576,22 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {},
     (authz, input) => cancelEvalRunCommand(authz, input),
   ),
+  bodyOp(
+    {
+      name: "promote_eval_arm",
+      resource: "evaluations",
+      title: "Promote eval arm to the service",
+      description:
+        "Write a completed run's winning arm into the live runtime policy of the service whose channel the arm ran on — so a measured configuration becomes the served one. Only the axes the arm actually varied are written (today: the rerank override; an explicit null turns reranking off). An arm over a standalone grant has no service to promote into and is refused. Takes effect on every live channel of that service immediately.",
+    },
+    PromoteArmSchema,
+    PromoteArmSchema.shape,
+    {
+      confirmSummary: (input) =>
+        `Promote arm ${input.arm.toUpperCase()} of run ${input.runId} into its service's runtime policy — every live channel of that service changes immediately.`,
+    },
+    (authz, input) => promoteEvalArmCommand(authz, input),
+  ),
   // -------------------------------------------------------------------------
   // Insights (knowledge-gap analytics)
   // -------------------------------------------------------------------------
@@ -3795,6 +3756,25 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       confirmSummary: (i) => `Tag ${i.resourceType} ${i.resourceId} with ${i.keys.length} tag(s).`,
     },
     (authz, input) => applyResourceTagsCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "set_document_tags",
+      resource: "tags",
+      title: "Set document tags",
+      description:
+        "Replace one document's OPERATOR tags with the given approved vocabulary keys (the full desired " +
+        "set — an empty list clears them; non-approved keys are dropped and reported in `ignored`). " +
+        "Pipeline tags from push payloads or curated frontmatter are untouched. Document tags back the " +
+        "`filters.tags` axis of search_knowledge.",
+    },
+    SetDocumentTagsSchema,
+    SetDocumentTagsShape,
+    {
+      destructive: true,
+      confirmSummary: (i) => `Set ${i.keys.length} tag(s) on document ${i.documentId}.`,
+    },
+    (authz, input) => setDocumentTagsCommand(authz, input),
   ),
   listOp(
     {
@@ -4003,6 +3983,180 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         `Turn the ${input.feature} feature ${input.enabled ? "ON" : "OFF"}.`,
     },
     (authz, input) => setFeatureSettingCommand(authz, input),
+  ),
+  // -------------------------------------------------------------------------
+  // Bundles — distributable, signed vertical configuration.
+  // -------------------------------------------------------------------------
+  listOp(
+    {
+      name: "list_bundles",
+      resource: "bundles",
+      title: "List bundles",
+      description:
+        "Installed bundles: version, publisher, whether the signature verified, per-resource state counts, and how many resources of a staged update still need review.",
+    },
+    (authz) => listBundlesCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "get_bundle",
+      resource: "bundles",
+      title: "Get bundle",
+      description:
+        "One installed bundle with every tracked resource and, while a newer version is staged, the three-way drift per resource (clean_update / conflict / obsolete / restorable / new).",
+    },
+    BundleIdSchema,
+    BundleIdShape,
+    { readOnly: true },
+    (authz, input) => loadBundleCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "preview_bundle",
+      resource: "bundles",
+      title: "Preview bundle",
+      description:
+        "Verify and plan a .ladanbundle archive WITHOUT writing anything: signature outcome, the selection groups with their resources, resource kinds this build cannot apply, and whether the bundle's Ladan version requirement is met. Call this before install_bundle to choose groups.",
+    },
+    PreviewBundleSchema,
+    PreviewBundleShape,
+    { readOnly: true },
+    (authz, input) => previewBundleCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "install_bundle",
+      resource: "bundles",
+      title: "Install bundle",
+      description:
+        "Apply the selected groups of a .ladanbundle. Partial application is first-class: a group you leave out is RECORDED as declined, so its future members are not added by later updates. A bundle produces raw material only — it never creates a grant, publishes a channel, or connects an integration.",
+    },
+    InstallBundleSchema,
+    InstallBundleShape,
+    {
+      confirmSummary: (input) =>
+        `Install ${input.selectedGroups.length} bundle group(s)${input.acknowledgeUnverified ? " WITHOUT a verified signature" : ""}.`,
+    },
+    (authz, input) => installBundleCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "stage_bundle_update",
+      resource: "bundles",
+      title: "Stage bundle update",
+      description:
+        "Upload a newer version of an installed bundle and compute the three-way drift. Nothing is applied — content changes answers, so updates are never silent. Returns how many resources update cleanly and how many conflict.",
+    },
+    StageBundleUpdateSchema,
+    StageBundleUpdateShape,
+    {},
+    (authz, input) => stageBundleUpdateCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "apply_bundle_updates",
+      resource: "bundles",
+      title: "Apply bundle updates",
+      description:
+        "Apply every clean update in the staged version (upstream changed, nothing local diverged) plus new resources whose group was not declined, and drop obsolete resources that are still pristine. Conflicts are left for resolve_bundle_review.",
+    },
+    ApplyBundleUpdatesSchema,
+    ApplyBundleUpdatesShape,
+    {
+      confirmSummary: (input) =>
+        input.resourceKeys
+          ? `Apply ${input.resourceKeys.length} bundle resource update(s).`
+          : "Apply every clean update in the staged bundle version.",
+    },
+    (authz, input) => applyBundleUpdatesCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "resolve_bundle_review",
+      resource: "bundles",
+      title: "Resolve bundle conflict",
+      description:
+        "Resolve one conflicting resource. `adopt` takes the publisher's version. `keep` keeps yours AND advances the baseline, so you are asked again only if the publisher changes it again. `detach` removes the resource from bundle management permanently.",
+    },
+    ResolveBundleReviewSchema,
+    ResolveBundleReviewShape,
+    {
+      confirmSummary: (input) => `Resolve "${input.resourceKey}" as ${input.resolution}.`,
+    },
+    (authz, input) => resolveBundleReviewCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "preview_bundle_removal",
+      resource: "bundles",
+      title: "Preview bundle removal",
+      description:
+        "What removing a bundle would do: which pristine resources are deleted, which modified ones are kept and detached, which containers stay because they hold local content, and how many sources were installed from its catalog entries.",
+    },
+    BundleIdSchema,
+    BundleIdShape,
+    { readOnly: true },
+    (authz, input) => previewBundleRemovalCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "remove_bundle",
+      resource: "bundles",
+      title: "Remove bundle",
+      description:
+        "Remove a bundle. Pristine resources are deleted; edited ones are kept and detached; knowledge spaces and curated sets are kept (local content inside them is never bundle-owned). Run preview_bundle_removal first.",
+    },
+    RemoveBundleSchema,
+    RemoveBundleShape,
+    {
+      destructive: true,
+      confirmSummary: () =>
+        "Remove this bundle: pristine resources are deleted, edited ones are kept and detached.",
+    },
+    (authz, input) => removeBundleCommand(authz, input),
+  ),
+  listOp(
+    {
+      name: "list_bundle_publishers",
+      resource: "bundles",
+      title: "List bundle publishers",
+      description:
+        "The trust keyring: the publisher key pinned in this build plus every key an operator has confirmed. A bundle installs normally only when its signature verifies under one of these.",
+    },
+    (authz) => listBundlePublishersCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "trust_bundle_publisher",
+      resource: "bundles",
+      title: "Trust bundle publisher",
+      description:
+        "Add a publisher key to the trust keyring. The fingerprint must be confirmed out of band — the key is rejected unless it hashes to exactly the fingerprint you pass.",
+    },
+    TrustBundlePublisherSchema,
+    TrustBundlePublisherShape,
+    {
+      confirmSummary: (input) =>
+        `Trust bundle publisher "${input.name}" (${input.fingerprint.slice(0, 16)}…).`,
+    },
+    (authz, input) => trustBundlePublisherCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "untrust_bundle_publisher",
+      resource: "bundles",
+      title: "Untrust bundle publisher",
+      description:
+        "Remove a confirmed publisher key from the keyring. Installed bundles are unaffected; future archives from that publisher stop verifying.",
+    },
+    UntrustBundlePublisherSchema,
+    UntrustBundlePublisherShape,
+    {
+      destructive: true,
+      confirmSummary: (input) =>
+        `Remove publisher key ${input.fingerprint.slice(0, 16)}… from the trust keyring.`,
+    },
+    (authz, input) => untrustBundlePublisherCommand(authz, input),
   ),
 ];
 

@@ -8,28 +8,24 @@
  *      GRANT_SERVICE_OWNED code; the end-user (ABAC) mapping stays editable
  *      through its dedicated command.
  *   3. Channel rotation is mode-aware: direct MCP returns a fresh one-time
- *      bearer; a completion-chat channel has nothing to rotate; a provisioned
- *      STANDALONE grant must sync instead of raw-rotating.
- *   4. Mode-aware unpublish: a completion-chat channel deletes the endpoint
- *      AND its grant as one operation (no disabled endpoint over a revoked
- *      grant).
- *   5. Destructive blockers: collection deletion while service-attached,
- *      completion-endpoint scope/delete while it is a service channel, and
+ *      bearer; a provisioned STANDALONE grant must sync instead of
+ *      raw-rotating.
+ *   4. Mode-aware unpublish: a direct-MCP channel revokes its grant and
+ *      detaches.
+ *   5. Destructive blockers: collection deletion while service-attached, and
  *      connection deletion while grant bindings remain.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, auditLog, completionEndpoint, serviceChannel } from "@/lib/db/schema";
+import { apiKey, auditLog } from "@/lib/db/schema";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCompletionModel } from "@/lib/providers/completion-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createCompletionEndpoint } from "@/lib/completion-endpoints/store";
 import { recordBinding } from "@/lib/grants/target-bindings";
 import { createConnection } from "@/lib/eneo/connection";
 import { mapServicesByCollectionIds, mapServicesByGrantIds } from "@/lib/services/relations";
@@ -49,10 +45,6 @@ import {
   unprovisionGrantFromTargetCommand,
 } from "@/lib/commands/provisioning";
 import { deleteCollectionCommand } from "@/lib/commands/collections";
-import {
-  deleteCompletionEndpointCommand,
-  updateCompletionEndpointCommand,
-} from "@/lib/commands/completion-endpoints";
 import { deleteEneoConnectionCommand } from "@/lib/commands/eneo";
 import {
   attachServiceChannelCommand,
@@ -72,7 +64,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_collection, service_channel, grant_target_binding, completion_endpoint, eneo_connection, api_key, api_key_collection, mcp_server, collection, embedding_model, completion_model, provider_credential, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_collection, service_channel, grant_target_binding, eneo_connection, api_key, api_key_collection, collection, embedding_model, completion_model, provider_credential, audit_log RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -210,35 +202,6 @@ describe("service channel mode compatibility", () => {
       }),
     );
 
-    const credential = await createProviderCredential({
-      kind: "openai",
-      label: "mode-matrix-chat",
-      apiKey: "sk-test-mode-matrix-XXXX",
-    });
-    const completion = await createCompletionModel({
-      name: "Mode matrix chat",
-      providerCredentialId: credential.id,
-      modelName: "gpt-test",
-    });
-    const endpoint = await createCompletionEndpoint({
-      slug: "mode-matrix-chat",
-      name: "Mode matrix chat",
-      completionModelId: completion.id,
-      collections: [colA],
-      capabilities: ["knowledge"],
-    });
-    await expectMismatch(() =>
-      attachServiceChannelCommand(admin(), SERVICE.slug, {
-        apiKeyId: endpoint.grantId,
-        mode: "direct_mcp",
-      }),
-    );
-
-    await attachServiceChannelCommand(admin(), SERVICE.slug, {
-      apiKeyId: endpoint.grantId,
-      mode: "completion_chat",
-    });
-
     const bound = await createApiKey({
       name: "Bound MCP",
       surfaces: ["mcp"],
@@ -259,10 +222,7 @@ describe("service channel mode compatibility", () => {
     });
 
     const detail = await loadServiceBySlug(SERVICE.slug);
-    expect(detail?.channels.map((channel) => channel.mode).sort()).toEqual([
-      "completion_chat",
-      "managed_integration",
-    ]);
+    expect(detail?.channels.map((channel) => channel.mode).sort()).toEqual(["managed_integration"]);
   });
 });
 
@@ -341,40 +301,6 @@ describe("service channel rotation", () => {
     expect(after[0]!.tokenHash).not.toBe(before[0]!.tokenHash);
   });
 
-  it("rejects rotation of a completion-chat channel (nothing to rotate)", async () => {
-    const { colA } = await seedCollections();
-    const cred = await createProviderCredential({
-      kind: "openai",
-      label: "chat-cred",
-      apiKey: "sk-test-chat-XXXX",
-    });
-    const completion = await createCompletionModel({
-      name: "Chat model",
-      providerCredentialId: cred.id,
-      modelName: "gpt-test",
-    });
-    const endpoint = await createCompletionEndpoint({
-      slug: "medborgarchatt",
-      name: "Medborgarchatt",
-      completionModelId: completion.id,
-      collections: [colA],
-      capabilities: ["knowledge"],
-    });
-    await createServiceCommand(admin(), SERVICE);
-    await attachServiceCollectionCommand(admin(), SERVICE.slug, { collectionId: colA });
-    await attachServiceChannelCommand(admin(), SERVICE.slug, {
-      apiKeyId: endpoint.grantId,
-      mode: "completion_chat",
-    });
-
-    const err = await rotateServiceChannelCommand(admin(), SERVICE.slug, endpoint.grantId).then(
-      () => null,
-      (e: unknown) => e,
-    );
-    expect(err).toBeInstanceOf(ServiceCommandError);
-    expect((err as ServiceCommandError).code).toBe("ROTATION_UNAVAILABLE");
-  });
-
   it("rejects raw rotation of a provisioned STANDALONE grant — sync installs the bearer", async () => {
     const { colA } = await seedCollections();
     const grant = await createApiKey({ name: "Provisionerad", collectionIds: [colA] });
@@ -431,42 +357,6 @@ describe("service channel rotation", () => {
 });
 
 describe("mode-aware unpublish", () => {
-  it("completion-chat unpublish deletes the endpoint AND its grant as one operation", async () => {
-    const { colA } = await seedCollections();
-    const cred = await createProviderCredential({
-      kind: "openai",
-      label: "chat-cred-2",
-      apiKey: "sk-test-chat2-XXXX",
-    });
-    const completion = await createCompletionModel({
-      name: "Chat model 2",
-      providerCredentialId: cred.id,
-      modelName: "gpt-test",
-    });
-    const endpoint = await createCompletionEndpoint({
-      slug: "medborgarchatt",
-      name: "Medborgarchatt",
-      completionModelId: completion.id,
-      collections: [colA],
-      capabilities: ["knowledge"],
-    });
-    await createServiceCommand(admin(), SERVICE);
-    await attachServiceCollectionCommand(admin(), SERVICE.slug, { collectionId: colA });
-    await attachServiceChannelCommand(admin(), SERVICE.slug, {
-      apiKeyId: endpoint.grantId,
-      mode: "completion_chat",
-    });
-
-    const detail = await unpublishServiceChannelCommand(admin(), SERVICE.slug, endpoint.grantId);
-    expect(detail.channels).toHaveLength(0);
-    expect(await auditRows("admin.service.unpublish_channel")).toHaveLength(1);
-
-    // Endpoint row gone, grant gone, channel row cascaded away.
-    expect(await db.select().from(completionEndpoint)).toHaveLength(0);
-    expect(await db.select().from(apiKey).where(eq(apiKey.id, endpoint.grantId))).toHaveLength(0);
-    expect(await db.select().from(serviceChannel)).toHaveLength(0);
-  });
-
   it("direct-MCP unpublish revokes the grant and detaches the channel", async () => {
     const { colA } = await seedCollections();
     const { grantId } = await seedServiceWithChannel(colA);
@@ -495,49 +385,6 @@ describe("destructive blockers", () => {
     await detachServiceCollectionCommand(admin(), SERVICE.slug, colA);
     const res = await deleteCollectionCommand(admin(), "kolada");
     expect(res.found).toBe(true);
-  });
-
-  it("blocks completion-endpoint scope edits and deletion while it is a service channel", async () => {
-    const { colA } = await seedCollections();
-    const cred = await createProviderCredential({
-      kind: "openai",
-      label: "chat-cred-3",
-      apiKey: "sk-test-chat3-XXXX",
-    });
-    const completion = await createCompletionModel({
-      name: "Chat model 3",
-      providerCredentialId: cred.id,
-      modelName: "gpt-test",
-    });
-    const endpoint = await createCompletionEndpoint({
-      slug: "medborgarchatt",
-      name: "Medborgarchatt",
-      completionModelId: completion.id,
-      collections: [colA],
-      capabilities: ["knowledge"],
-    });
-    await createServiceCommand(admin(), SERVICE);
-    await attachServiceCollectionCommand(admin(), SERVICE.slug, { collectionId: colA });
-    await attachServiceChannelCommand(admin(), SERVICE.slug, {
-      apiKeyId: endpoint.grantId,
-      mode: "completion_chat",
-    });
-
-    // Scope axes are the service's declaration.
-    await expect(
-      updateCompletionEndpointCommand(admin(), "medborgarchatt", { collections: [] }),
-    ).rejects.toMatchObject({ code: "ENDPOINT_SERVICE_CHANNEL" });
-    // Deletion goes through the service's unpublish.
-    await expect(deleteCompletionEndpointCommand(admin(), "medborgarchatt")).rejects.toMatchObject({
-      code: "ENDPOINT_SERVICE_CHANNEL",
-    });
-    // Operational config stays editable with the endpoint intact.
-    const updated = await updateCompletionEndpointCommand(admin(), "medborgarchatt", {
-      rateLimitPerIp: 5,
-      enabled: false,
-    });
-    expect(updated.rateLimitPerIp).toBe(5);
-    expect(updated.enabled).toBe(false);
   });
 
   it("blocks connection deletion while grant bindings remain, naming services and standalone grants", async () => {

@@ -7,9 +7,6 @@
  * The dashboard hands over what its own Promise.all already fetched via
  * `preloaded`, so the strip adds only the delivery reads to that page.
  */
-import { count } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { completionEndpoint } from "@/lib/db/schema";
 import { listCollections } from "@/lib/providers/collections";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { countBoundConnections } from "@/lib/grants/target-bindings";
@@ -30,24 +27,21 @@ export type InstanceChainState = {
   spaces: { count: number; indexing: number };
   deliveries: DeliveryStatusCounts;
   /** `connections` = configured integration connections (from the registry), bound or not. */
-  tools: { connections: number; chatEndpoints: number; boundConnections: number };
+  tools: { connections: number; boundConnections: number };
   /** The FIRST broken link, or null when the chain is complete (health mode). */
   firstBroken: ChainLinkKey | null;
 };
 
 export async function loadInstanceChainState(preloaded?: {
   sourceHealth?: SourceHealthOverview;
-  completionEndpointCount?: number;
 }): Promise<InstanceChainState> {
-  const [sourceHealth, collections, grants, boundConnections, integrations, chatEndpointCount] =
-    await Promise.all([
-      preloaded?.sourceHealth ?? loadSourceHealthOverview(),
-      listCollections(),
-      listApiKeys(),
-      countBoundConnections(),
-      listAllIntegrationConnections(),
-      preloaded?.completionEndpointCount ?? countCompletionEndpoints(),
-    ]);
+  const [sourceHealth, collections, grants, boundConnections, integrations] = await Promise.all([
+    preloaded?.sourceHealth ?? loadSourceHealthOverview(),
+    listCollections(),
+    listApiKeys(),
+    countBoundConnections(),
+    listAllIntegrationConnections(),
+  ]);
 
   // Same scope as the dashboard's Kunskapsytor KPI: externally managed
   // (Eneo-provisioned) spaces are not part of the operator's own chain.
@@ -73,7 +67,6 @@ export async function loadInstanceChainState(preloaded?: {
     deliveries,
     tools: {
       connections: integrations.reduce((sum, i) => sum + i.connections.length, 0),
-      chatEndpoints: chatEndpointCount,
       boundConnections,
     },
   };
@@ -93,9 +86,4 @@ function firstBrokenLink(state: Omit<InstanceChainState, "firstBroken">): ChainL
   if (state.deliveries.total === 0) return "deliveries";
   if (state.deliveries.active + (state.deliveries.outOfSync ?? 0) === 0) return "tools";
   return null;
-}
-
-async function countCompletionEndpoints(): Promise<number> {
-  const [row] = await db.select({ total: count() }).from(completionEndpoint);
-  return row?.total ?? 0;
 }

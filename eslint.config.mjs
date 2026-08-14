@@ -29,6 +29,8 @@ const config = [
       // Vendored agent-skill reference material (e.g. the ladan-design skill's
       // React-via-Babel ui_kits) — diffed against, never imported as app code.
       ".claude/**",
+      ".agents/**",
+      ".github/skills/**",
     ],
   },
 ];

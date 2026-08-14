@@ -26,6 +26,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import { FORMAT_FAMILY_VALUES } from "@/lib/mcp/format-families";
 import {
   runDeepResearch,
   type DeepResearchGraphDeps,
@@ -46,12 +47,26 @@ const PAGE_TYPE_VALUES = [
   "curated",
 ] as const satisfies readonly PageType[];
 
+/** Canonical vocabulary tag key — mirrors `search_knowledge`'s schema. */
+const TagKeySchema = z
+  .string()
+  .min(1)
+  .max(60)
+  .regex(/^[a-z0-9][a-z0-9-]*$/);
+
+/** Caller `filters.metadata`: ≤8 pairs, jsonb-containment (ALL must match). */
+const MetadataFilterSchema = z
+  .record(z.string().min(1).max(100), z.union([z.string().max(500), z.number(), z.boolean()]))
+  .refine((m) => Object.keys(m).length <= 8, { message: "at most 8 metadata keys" });
+
 export const DeepResearchConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
   /** completion_model.id used for planning, each inner deep_retrieve judge, and synthesis. */
   completionModelId: z.uuid(),
   /** Operator-fixed page-type ceiling (caps the caller's `filters.types`). */
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+  /** Operator-pinned content-tag slice (ANY-of) — same semantics as `search_knowledge`. */
+  tags: z.array(TagKeySchema).min(1).optional(),
   /**
    * Optional groundedness model. When set, the synthesized report is scored 0..1
    * for how well its claims are supported by the cited sources, and the score
@@ -115,6 +130,24 @@ export const DeepResearchInputSchema = z.object({
         })
         .optional()
         .describe("Only research content dated on or before this ISO-8601 date (inclusive)."),
+      tags: z
+        .array(TagKeySchema)
+        .min(1)
+        .max(16)
+        .optional()
+        .describe(
+          "Restrict every inner search to content carrying ANY of these tag keys (controlled vocabulary). Matches tags on the document or its source; narrows within the tool's configured tag slice.",
+        ),
+      formats: z
+        .array(z.enum(FORMAT_FAMILY_VALUES))
+        .min(1)
+        .optional()
+        .describe(
+          'Restrict every inner search to these document formats, e.g. ["pdf"]. Families map to concrete MIME types server-side.',
+        ),
+      metadata: MetadataFilterSchema.optional().describe(
+        "Key/value filter over document metadata supplied at ingest. ALL pairs must match.",
+      ),
     })
     .optional()
     .describe("Optional metadata filters applied to every inner search."),
@@ -231,6 +264,10 @@ export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefiniti
                 types: narrowTypes(args.config.types, filters?.types),
                 dateFrom: filters?.date_from,
                 dateTo: filters?.date_to,
+                tags: filters?.tags,
+                tagCeiling: args.config.tags,
+                formats: filters?.formats,
+                metadata: filters?.metadata,
                 attribution,
               },
               graphDeps,

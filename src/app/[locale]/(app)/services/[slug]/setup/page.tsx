@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
-import { authorize } from "@/lib/auth/authz";
+import { authorize, authzFromSession } from "@/lib/auth/authz";
+import { getServiceRuntimePolicyCommand } from "@/lib/commands/services";
 import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/services/source-stats";
 import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
 import { loadServiceBySlug } from "@/lib/services/store";
+import { listVocabulary } from "@/lib/tag-vocabulary";
 import { recordedIndexingCost } from "@/lib/usage/ingest-estimate";
 import { SetupBuilder, type SetupKnowledge } from "./setup-builder";
 
@@ -61,6 +63,8 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
     tabularFileCount,
     disabledSourceTypes,
     indexingCost,
+    approvedVocabulary,
+    runtimePolicy,
   ] = await Promise.all([
     loadDefaultEmbeddingModel(),
     listAllIntegrationConnections(),
@@ -72,6 +76,8 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
     countTabularFiles(declaredIds),
     listDisabledSourceTypes(),
     recordedIndexingCost(declaredIds),
+    listVocabulary({ status: "approved" }),
+    getServiceRuntimePolicyCommand(await authzFromSession(), slug),
   ]);
 
   const knowledge: SetupKnowledge[] = await Promise.all(
@@ -133,8 +139,11 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
       tabularSignalCount={(sourceStats.byKind.dataset ?? 0) + tabularFileCount}
       sources={serviceSources}
       attachable={attachable}
+      knowledgeTags={overview.detail.knowledgeTags}
+      knowledgeTagOptions={approvedVocabulary.map((v) => ({ key: v.key, label: v.label }))}
       disabledSourceTypes={disabledSourceTypes}
       hasDefaultModel={defaultModel !== null}
+      policyOverrides={runtimePolicy.overrides}
       indexingCost={indexingCost}
       integrations={integrationConnections
         .filter((entry) => entry.integration.serviceAdapter !== undefined)
@@ -144,7 +153,10 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
           hubHref: entry.integration.hubHref,
           connections: entry.connections,
         }))}
-      canPublish={ability.can("manage", "ApiKey") && ability.can("manage", "McpServer")}
+      // Endpoints leave the operator journey: publishing mints a grant and a
+      // channel, and the channel's runtime endpoint is derived — no mcp_server
+      // row is created, so `manage McpServer` is no longer part of the gate.
+      canPublish={ability.can("manage", "ApiKey")}
       setupState={overview.detail.setupState}
     />
   );

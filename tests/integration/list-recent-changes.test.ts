@@ -6,8 +6,6 @@
  * one in-process MCP roundtrip to pin the wire schema (golden) and confirm the
  * tool registers and returns its structured-JSON payload.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -17,8 +15,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { dataSource, sourceDocument } from "@/lib/db/schema";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { listRecentChanges, type RecentChangeRecord } from "@/lib/mcp/tools/list-recent-changes";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the `knowledge` template.
@@ -32,7 +29,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, data_source, source_document RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, provider_credential, crawl_source, data_source, source_document RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -268,26 +265,7 @@ describe("list_recent_changes", () => {
     const c = await seedCollection("feed-wire");
     await seedStandardWindow(c);
 
-    const server = await createMcpServerFromTemplate({
-      slug: "feed-server",
-      name: "Feed server",
-      templateId: "knowledge",
-      parameterValues: { collections: ["feed-wire"], enable_recent_changes: true },
-    });
-
-    const instance = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "feed-server",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
-    });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await instance.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
+    const { client } = await connectRuntimeSurface({ collectionIds: [c.collectionId] });
 
     const { tools } = await client.listTools();
     const tool = tools.find((t) => t.name === "list_recent_changes");

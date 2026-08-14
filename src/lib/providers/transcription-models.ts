@@ -218,13 +218,35 @@ export async function swapTranscriptionModelProvider(id: string): Promise<Transc
   return updated!;
 }
 
+/** How many services pin this transcription model in their runtime policy. */
+export type TranscriptionModelUsage = { serviceCount: number };
+
+export async function getTranscriptionModelUsage(id: string): Promise<TranscriptionModelUsage> {
+  const { countServicesPinningModel } = await import("@/lib/services/runtime-policy");
+  return { serviceCount: await countServicesPinningModel("transcription", id) };
+}
+
+export async function listTranscriptionModelUsage(): Promise<Map<string, TranscriptionModelUsage>> {
+  const { listModelPinCounts } = await import("@/lib/services/runtime-policy");
+  const counts = await listModelPinCounts("transcription");
+  return new Map([...counts].map(([id, serviceCount]) => [id, { serviceCount }]));
+}
+
 export type DeleteTranscriptionModelResult =
   | { deleted: true }
-  | { deleted: false; reason: "not_found" };
+  | { deleted: false; reason: "not_found" }
+  | { deleted: false; reason: "in_use"; usage: TranscriptionModelUsage };
 
 export async function deleteTranscriptionModel(
   id: string,
 ): Promise<DeleteTranscriptionModelResult> {
+  // A service pinning this model would lose its audio tools silently, and the
+  // FK is ON DELETE RESTRICT anyway — refuse readably instead of surfacing a
+  // constraint violation.
+  const usage = await getTranscriptionModelUsage(id);
+  if (usage.serviceCount > 0) {
+    return { deleted: false, reason: "in_use", usage };
+  }
   const [row] = await db
     .delete(transcriptionModel)
     .where(eq(transcriptionModel.id, id))

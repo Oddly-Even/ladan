@@ -11,8 +11,6 @@
  * Embedder is deterministic; the report planner + inner judge are injected, so
  * the only "LLM" the scorer touches is the deterministic JSON model.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -21,13 +19,16 @@ import { instanceSettings, querySignal } from "@/lib/db/schema";
 import { invalidateQueryTrackingCache } from "@/lib/analytics/query-tracking";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCompletionModel } from "@/lib/providers/completion-models";
+import {
+  createCompletionModel,
+  setCompletionModelHelperDefault,
+} from "@/lib/providers/completion-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface, connectRuntimeSurfaceWithModels } from "../helpers/runtime-surface";
+import { runtimeToolModels } from "@/lib/runtime/policy";
 import { runOverview } from "@/lib/llm/graphs/overview";
 import {
   runDeepResearch,
@@ -54,7 +55,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE query_signal, mcp_server, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE query_signal, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
   // query_signal recording is opt-in (default off); these tests assert rows.
   await db
@@ -199,7 +200,7 @@ describe("deep_research tool — real scorer + query_signal", () => {
       "gnd-tool",
       "<p>Återvinning och sophämtning sköts av kommunen.</p>",
     );
-    const researchModel = await createCompletionModel({
+    await createCompletionModel({
       name: "gnd-tool-research",
       providerCredentialId,
       modelName: "gpt-4o-mini",
@@ -209,26 +210,12 @@ describe("deep_research tool — real scorer + query_signal", () => {
       providerCredentialId,
       modelName: "gpt-4o-mini-grounded",
     });
-    const server = await createMcpServerFromTemplate({
-      slug: "gnd-tool-mcp",
-      name: "Research gnd-tool",
-      templateId: "knowledge",
-      parameterValues: {
-        collections: [collection.slug],
-        enable_deep_research: true,
-        research_model_id: researchModel.id,
-        research_groundedness_model_id: groundednessModel.id,
-      },
-    });
-
-    const mcp = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "gnd-tool-mcp",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
+    // The scorer runs on the deployment's helper-default model — the runtime
+    // surface's counterpart of the template's per-endpoint groundedness pin.
+    await setCompletionModelHelperDefault(groundednessModel.id);
+    const { client } = await connectRuntimeSurface({
+      collectionIds: [collection.id],
+      capabilities: ["knowledge", "deep_research"],
       toolDeps: {
         searchDeps: { embedQuery: deterministicQueryEmbed },
         deepResearchGraphDeps: {
@@ -250,10 +237,6 @@ describe("deep_research tool — real scorer + query_signal", () => {
         },
       },
     });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await mcp.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
 
     const result = (await client.callTool({
       name: "research",
@@ -276,7 +259,7 @@ describe("deep_research tool — real scorer + query_signal", () => {
     await client.close();
   });
 
-  it("a 0% sampling rate skips scoring entirely (no score, null in the signal)", async () => {
+  it("no groundedness model on the surface skips scoring entirely (no score, null in the signal)", async () => {
     const { collection, providerCredentialId } = await setupCollection(
       "gnd-sample0",
       "<p>Snöröjning på kommunala vägar sker efter prioritetsordning.</p>",
@@ -286,38 +269,22 @@ describe("deep_research tool — real scorer + query_signal", () => {
       providerCredentialId,
       modelName: "gpt-4o-mini",
     });
-    const groundednessModel = await createCompletionModel({
+    await createCompletionModel({
       name: "gnd-sample0-scorer",
       providerCredentialId,
       modelName: "gpt-4o-mini-grounded",
     });
-    const server = await createMcpServerFromTemplate({
-      slug: "gnd-sample0-mcp",
-      name: "Research gnd-sample0",
-      templateId: "knowledge",
-      parameterValues: {
-        collections: [collection.slug],
-        enable_deep_research: true,
-        research_model_id: researchModel.id,
-        research_groundedness_model_id: groundednessModel.id,
-        groundedness_sample_percent: 0, // never sample → scorer never runs
-      },
-    });
-
-    const mcp = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "gnd-sample0-mcp",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
-      toolDeps: {
+    // The runtime surface's counterpart of "never sample": no groundedness
+    // model resolved for the surface — the scorer never runs.
+    const { client } = await connectRuntimeSurfaceWithModels(
+      { collectionIds: [collection.id], capabilities: ["knowledge", "deep_research"] },
+      runtimeToolModels({ completionModelId: researchModel.id }),
+      {
         searchDeps: { embedQuery: deterministicQueryEmbed },
         deepResearchGraphDeps: {
           planner: recordingPlanner(["snöröjning"]),
           judge: passthroughJudge,
-          // Would score 0.9 if ever called — the 0% rate must prevent that.
+          // Would score 0.9 if ever called — the absent model must prevent that.
           buildChatModel: () =>
             deterministicChatModel({
               build: () =>
@@ -330,11 +297,7 @@ describe("deep_research tool — real scorer + query_signal", () => {
             }),
         },
       },
-    });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await mcp.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
+    );
 
     const result = (await client.callTool({
       name: "research",

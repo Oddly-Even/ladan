@@ -76,8 +76,8 @@ export function InlineCollectionCreate({
       const embeddingModelName = embeddingModels.find((m) => m.id === modelId)?.name;
       toast.success(t("toastSuccess"));
       onCreated({
-        slug: result.collection.slug,
-        name: result.collection.name,
+        slug: result.slug,
+        name: result.name,
         embeddingModelName,
       });
     } catch (err) {

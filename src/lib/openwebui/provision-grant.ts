@@ -15,12 +15,9 @@
  * Keeps the command (`src/lib/commands/provisioning.ts`) thin — it owns authz +
  * audit; this module owns the OpenWebUI-side choreography, mirroring `pairing.ts`.
  */
-import { eq } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { completionEndpoint } from "@/lib/db/schema";
 import { loadApiKeyWithScope, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
-import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
-import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
+import { findChannelForGrant } from "@/lib/runtime/resolve";
+import { runtimeEndpointFor } from "@/lib/runtime/urls";
 import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import {
   buildAssistantSteeringPrompt,
@@ -100,23 +97,6 @@ export async function provisionGrantToModel(
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) throw new Error(`api_key ${apiKeyId} not found`);
   if (grant.revokedAt) throw new Error("cannot provision a revoked grant");
-  if (grant.surfaces.includes("chat")) {
-    throw new Error(
-      "this grant's surfaces cannot be provisioned to a model (a chat bearer is not usable on the MCP wire); create an mcp-surface grant",
-    );
-  }
-
-  // Guardrail: rotation would break any other use of the grant's bearer.
-  const [endpointBacked] = await db
-    .select({ id: completionEndpoint.id })
-    .from(completionEndpoint)
-    .where(eq(completionEndpoint.grantId, apiKeyId))
-    .limit(1);
-  if (endpointBacked) {
-    throw new Error(
-      "this grant backs a completion endpoint; provisioning would rotate its token. Create a separate grant for this model",
-    );
-  }
   const modelId = targetModelId(target);
   const existingBinding = await findBindingForGrant(apiKeyId);
   if (
@@ -132,29 +112,27 @@ export async function provisionGrantToModel(
     );
   }
 
-  // Which MCP endpoints does this grant reach? Those become the tool servers.
-  // OpenWebUI authenticates tool servers with a stored static key only, so
-  // oauth-mode endpoints (per-user JWTs) cannot be provisioned here.
-  const servers = await listMcpServers();
-  const { endpoints: reachable } = await resolveGrantConnections(
-    { collectionIds: grant.collectionIds, capabilities: grant.capabilities },
-    servers,
-  );
-  const endpoints = reachable.filter((e) => e.authMode === "api_key");
-  if (endpoints.length === 0) {
+  // ONE tool server per grant: the channel's runtime endpoint. Its surface is
+  // derived from this grant's own ceiling, so however many knowledge spaces the
+  // service spans, OpenWebUI installs a single URL with a single key. OpenWebUI
+  // authenticates tool servers with a stored static key only, so an SSO channel
+  // (per-user JWTs) cannot be provisioned here.
+  const channel = await findChannelForGrant(apiKeyId);
+  if (!channel) {
     throw new Error(
-      reachable.length > 0
-        ? `this grant's endpoint(s) (${reachable.map((e) => e.slug).join(", ")}) use OAuth auth, which OpenWebUI cannot present; switch them to api_key mode or publish to a destination that supports per-user SSO`
-        : "this grant reaches no MCP endpoint; wire its collections into an endpoint first",
+      "this grant is not a service channel, so it has no runtime endpoint to expose; publish it from its service",
     );
   }
-  const byslug = new Map(servers.map((s) => [s.slug, s]));
-  const specs: ToolServerSpec[] = endpoints.map((e) => ({
-    slug: e.slug,
-    name: e.name,
-    description: byslug.get(e.slug)?.description ?? e.name,
-  }));
-  const targetUrls = endpoints.map((e) => e.mcpUrl);
+  if (channel.credentialMode !== "api_key") {
+    throw new Error(
+      "this channel authenticates end users via SSO, which OpenWebUI cannot present; switch the channel to a static bearer or publish to a destination that brokers per-user tokens",
+    );
+  }
+  const runtimeUrl = runtimeEndpointFor(channel.channelRef);
+  const specs: ToolServerSpec[] = [
+    { url: runtimeUrl, name: channel.serviceName, description: grant.name },
+  ];
+  const targetUrls = [runtimeUrl];
 
   // Collision guard: an OpenWebUI tool server is keyed by URL, so the grant's
   // bearer would clobber whatever key already sits at that URL — another
@@ -163,9 +141,11 @@ export async function provisionGrantToModel(
   const occupied = new Set([...(await sharedToolServerUrls(target.connectionId, apiKeyId))]);
   const conflicts = targetUrls.filter((u) => occupied.has(u));
   if (conflicts.length > 0) {
-    const slugs = endpoints.filter((e) => conflicts.includes(e.mcpUrl)).map((e) => e.slug);
+    // A runtime URL belongs to exactly one grant, so this can only fire on a
+    // double-publish race for the same channel. Losing the race beats silently
+    // clobbering the other attempt's key.
     throw new Error(
-      `endpoint(s) already exposed on this OpenWebUI (${slugs.join(", ")}); reuse the existing exposure or scope this grant to other collections`,
+      `this channel's endpoint is already exposed on this OpenWebUI (${conflicts.join(", ")}); the other publication holds the installed key`,
     );
   }
 
@@ -213,7 +193,7 @@ export async function provisionGrantToModel(
     // authored example questions (same source as `what_i_can_help_with`) — so the
     // suggestions match what the model can actually answer. Keep the generic opener
     // as the first chip; fall back to the curated chips when a space has no examples.
-    const spaces = await describeScope(grant.collectionIds);
+    const spaces = await describeScope(grant.collectionIds ?? []);
     const grounded = spaces.flatMap((s) => s.example_questions);
     const chips =
       grounded.length > 0
@@ -409,11 +389,15 @@ export async function loadGrantBindingDetail(
   const conn = await getConnectionPublic(binding.connectionId);
   const secret = await loadConnectionSecret(binding.connectionId);
 
-  const servers = await listMcpServers();
-  const boundUrls = new Set(binding.toolServerUrls);
-  const endpointBase = servers
-    .filter((s) => boundUrls.has(mcpEndpointFor(s.slug)))
-    .map((s) => ({ slug: s.slug, name: s.name, url: mcpEndpointFor(s.slug) }));
+  // Report the URLs Ladan actually installed, verbatim. Re-deriving them from
+  // slugs would silently drop the runtime endpoint, whose URL belongs to a
+  // channel rather than to any `mcp_server` row.
+  const channel = await findChannelForGrant(apiKeyId);
+  const endpointBase = binding.toolServerUrls.map((url) => ({
+    slug: channel?.serviceSlug ?? url,
+    name: channel?.serviceName ?? url,
+    url,
+  }));
 
   let modelName: string | null = null;
   let baseModelId: string | null = null;

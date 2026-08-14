@@ -13,7 +13,34 @@ import {
 } from "@/lib/recipes/resolve";
 import { recipePromptDefs } from "@/lib/recipes/mcp-projection";
 import { recipesForOpenWebUi } from "@/lib/openwebui/recipe-projection";
-import type { StoredRecipe } from "@/lib/recipes/types";
+import { RECIPE_DEFAULTS } from "@/lib/recipes/catalog";
+import type { RecipeRow } from "@/lib/recipes/types";
+
+/** A content overlay row; `position` defaults past the coded catalog (appends). */
+function row(r: Partial<RecipeRow> & Pick<RecipeRow, "id">): RecipeRow {
+  return {
+    position: RECIPE_DEFAULTS.length,
+    command: `/${r.id}`,
+    title: r.id,
+    body: `Do {{thing}} for ${r.id}.`,
+    requiresTools: [],
+    deletedAt: null,
+    ...r,
+  };
+}
+
+/** A tombstone row: the operator removed this coded default. */
+function tombstone(id: string): RecipeRow {
+  return {
+    id,
+    position: 0,
+    command: null,
+    title: null,
+    body: null,
+    requiresTools: [],
+    deletedAt: new Date("2026-08-12T00:00:00Z"),
+  };
+}
 
 describe("argsFromBody / substituteVars", () => {
   it("extracts distinct vars in order, unicode-aware, whitespace-tolerant", () => {
@@ -40,13 +67,63 @@ describe("resolveStoredRecipes", () => {
     expect(en.find((r) => r.id === "overview")!.command).toBe("/overview");
   });
 
-  it("null override ⇒ defaults; a list (even empty) ⇒ wholesale replace", () => {
-    expect(resolveStoredRecipes("en", null).length).toBeGreaterThan(0);
-    expect(resolveStoredRecipes("en", [])).toEqual([]);
-    const custom: StoredRecipe[] = [
-      { id: "x", command: "/x", title: "X", body: "Do {{thing}}.", requiresTools: [] },
-    ];
-    expect(resolveStoredRecipes("en", custom)).toEqual(custom);
+  it("no overlay ⇒ the coded defaults, in catalog order", () => {
+    const ids = (rows: RecipeRow[] | null) => resolveStoredRecipes("en", rows).map((r) => r.id);
+    const coded = RECIPE_DEFAULTS.map((r) => r.id);
+    expect(ids(null)).toEqual(coded);
+    expect(ids([])).toEqual(coded);
+  });
+
+  it("a row overrides the coded default with the same id IN PLACE", () => {
+    const codedIndex = RECIPE_DEFAULTS.findIndex((r) => r.id === "overview");
+    const effective = resolveStoredRecipes("en", [
+      row({ id: "overview", position: codedIndex, title: "Vår lägesbild", command: "/lägesbild" }),
+    ]);
+    expect(effective.map((r) => r.id)).toEqual(RECIPE_DEFAULTS.map((r) => r.id));
+    expect(effective[codedIndex]).toMatchObject({
+      id: "overview",
+      title: "Vår lägesbild",
+      command: "/lägesbild",
+    });
+  });
+
+  it("a tombstone suppresses a coded default", () => {
+    const ids = resolveStoredRecipes("en", [tombstone("overview")]).map((r) => r.id);
+    expect(ids).not.toContain("overview");
+    expect(ids).toHaveLength(RECIPE_DEFAULTS.length - 1);
+  });
+
+  it("a row with an unknown id appends, ordered by position", () => {
+    const effective = resolveStoredRecipes("en", [
+      row({ id: "house", position: 99 }),
+      row({ id: "barn", position: 98 }),
+    ]);
+    expect(effective.slice(-2).map((r) => r.id)).toEqual(["barn", "house"]);
+    expect(effective).toHaveLength(RECIPE_DEFAULTS.length + 2);
+  });
+
+  it("an orphan tombstone (no such coded default) is ignored", () => {
+    const effective = resolveStoredRecipes("en", [tombstone("gone_upstream")]);
+    expect(effective.map((r) => r.id)).toEqual(RECIPE_DEFAULTS.map((r) => r.id));
+  });
+
+  it("tombstoning every coded default yields the empty catalog", () => {
+    expect(
+      resolveStoredRecipes(
+        "en",
+        RECIPE_DEFAULTS.map((r) => tombstone(r.id)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("a NEW coded default reaches a customized deployment (bundle-add mechanic)", () => {
+    // The old wholesale array suppressed upstream additions forever; the overlay
+    // keeps every default the operator did not explicitly remove.
+    const customized = RECIPE_DEFAULTS.slice(0, 3).map((r, position) =>
+      row({ id: r.id, position }),
+    );
+    const ids = resolveStoredRecipes("en", customized).map((r) => r.id);
+    for (const coded of RECIPE_DEFAULTS) expect(ids).toContain(coded.id);
   });
 });
 
@@ -92,11 +169,14 @@ describe("MCP projection", () => {
     expect(overview?.title).toBe("Lägesbild");
   });
 
-  it("applies an operator override (same store both projectors read)", () => {
-    const override: StoredRecipe[] = [
-      { id: "house", command: "/house", title: "House", body: "About {{q}}.", requiresTools: [] },
+  it("applies the operator overlay (same store both projectors read)", () => {
+    // Tombstone the ungated defaults so only the operator's own recipe survives
+    // the `search_knowledge` gate.
+    const overlay: RecipeRow[] = [
+      ...RECIPE_DEFAULTS.map((r) => tombstone(r.id)),
+      row({ id: "house", command: "/house", title: "House", body: "About {{q}}." }),
     ];
-    expect(recipePromptDefs(["search_knowledge"], "en", override).map((d) => d.name)).toEqual([
+    expect(recipePromptDefs(["search_knowledge"], "en", overlay).map((d) => d.name)).toEqual([
       "house",
     ]);
   });
@@ -110,12 +190,13 @@ describe("OpenWebUI projection", () => {
     expect(recipes[0]?.content).toContain("{{topic}}");
   });
 
-  it("the SAME override drives both projectors (the unification invariant)", () => {
-    const override: StoredRecipe[] = [
-      { id: "house", command: "/house", title: "House", body: "About {{q}}.", requiresTools: [] },
+  it("the SAME overlay drives both projectors (the unification invariant)", () => {
+    const overlay: RecipeRow[] = [
+      ...RECIPE_DEFAULTS.map((r) => tombstone(r.id)),
+      row({ id: "house", command: "/house", title: "House", body: "About {{q}}." }),
     ];
-    const owui = recipesForOpenWebUi("en", override, new Set());
-    const mcp = recipePromptDefs([], "en", override);
+    const owui = recipesForOpenWebUi("en", overlay, new Set());
+    const mcp = recipePromptDefs([], "en", overlay);
     expect(owui.map((r) => r.command)).toEqual(["/house"]);
     expect(mcp.map((d) => d.name)).toEqual(["house"]);
   });

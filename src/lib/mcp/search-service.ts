@@ -73,6 +73,8 @@ import { withSpan } from "@/lib/otel";
 import type { ProviderKind } from "@/lib/providers/types";
 import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
 import { normalizePath, pathPrefixLike } from "@/lib/data-sources/documents";
+import { tagKeyArrayLiteral } from "@/lib/document-tags";
+import { mimeTypesForFormats, type FormatFamily } from "@/lib/mcp/format-families";
 
 export type SearchHit = {
   text: string;
@@ -219,6 +221,32 @@ export type SearchKnowledgeOptions = {
    * query is implicitly push-document only. Empty/omitted = no scope.
    */
   pathPrefix?: string[];
+  /**
+   * Caller-supplied content-tag filter (ANY-of, controlled-vocabulary keys). A
+   * document matches when IT (`source_document_tag`) or its OWNING SOURCE
+   * (`resource_tag` on `data_source`/`crawl_source`, scope `content`) carries
+   * one of the keys — so source-level tagging works before any per-document
+   * tags exist. Session-file hits carry no tags and are excluded when set.
+   */
+  tags?: string[];
+  /**
+   * Operator-pinned tag slice from the grant's knowledge axis / endpoint
+   * config. Compiled as a SECOND independent ANY-of predicate, so a caller can
+   * only narrow within the ceiling, never widen past it. Same match semantics
+   * as `tags`.
+   */
+  tagCeiling?: string[];
+  /**
+   * Restrict to document-format families (`pdf`, `word`, …) — mapped to the
+   * concrete `source_document.mime_type` values server-side.
+   */
+  formats?: FormatFamily[];
+  /**
+   * Key/value filter over `source_document.metadata` (push-payload / crawler
+   * metadata). ALL pairs must match — compiled to one indexed jsonb `@>`
+   * containment probe. Documents with no metadata never match.
+   */
+  metadata?: Record<string, string | number | boolean>;
   /**
    * Collapse crawl-document hits to their full source page (the `broad`
    * strategy). Default `true` — the long-standing behavior. Set `false`
@@ -463,7 +491,14 @@ export async function searchKnowledge(
   // Authority floor (Biba "no read down") on `sd.authority_tier`, concatenated
   // into the same fragment. Untiered rows coalesce to the default tier.
   const authorityFilter = authorityFloorFilter(options.authorityFloor);
-  const sdFilter = sql`${dateFilter}${pathFilter}${authorityFilter}`;
+  // Content-tag predicates: the caller's ANY-of set and the operator ceiling
+  // compile independently, so their conjunction is "within the ceiling AND
+  // matching the caller's narrowing" — a caller can never widen past the pin.
+  const tagFilter = sql`${tagsFilter(options.tagCeiling)}${tagsFilter(options.tags)}`;
+  // Format-family (`sd.mime_type`) and jsonb-metadata containment predicates.
+  const formatFilter = formatsFilter(options.formats);
+  const metaFilter = metadataFilter(options.metadata);
+  const sdFilter = sql`${dateFilter}${pathFilter}${authorityFilter}${tagFilter}${formatFilter}${metaFilter}`;
   const sort = options.sort ?? "relevance";
 
   // Resolve which Tier-2 derived tables exist for (collection × type), keeping
@@ -530,6 +565,14 @@ export async function searchKnowledge(
   // drop them from the union when a floor is set (the Biba-safe default — the
   // model's own session uploads are not auto-trusted above the floor).
   const authorityFloorActive = !!options.authorityFloor;
+  // Tags, formats, and metadata are likewise source-document queries a
+  // session-file cache row can never satisfy — drop the cache path when any
+  // is set instead of returning rows the filter can't have vetted.
+  const sdOnlyFilterActive =
+    (options.tags?.length ?? 0) > 0 ||
+    (options.tagCeiling?.length ?? 0) > 0 ||
+    (options.formats?.length ?? 0) > 0 ||
+    Object.keys(options.metadata ?? {}).length > 0;
   const denseListByGroup: SearchRow[][] = [];
   for (const group of groupList) {
     const parts = derivedTables
@@ -539,7 +582,8 @@ export async function searchKnowledge(
       group.uploadedFileIds.length > 0 &&
       !dateFilterActive &&
       !pathFilterActive &&
-      !authorityFloorActive
+      !authorityFloorActive &&
+      !sdOnlyFilterActive
     ) {
       parts.push(
         cacheFileSelect(
@@ -665,6 +709,60 @@ function authorityFloorFilter(floor?: AuthorityTier): SQL {
     { atLeast: tierRank(floor) },
     DEFAULT_AUTHORITY_TIER,
   );
+}
+
+/**
+ * Content-tag predicate (ANY-of), threaded into each per-table SELECT next to
+ * the date/path/authority filters. A row passes when the document itself
+ * (`source_document_tag`) OR its owning source (`resource_tag` on the
+ * `data_source` row or the crawl source behind it, scope `content`) carries
+ * one of the keys — the doc∪source union that makes source-level tagging work
+ * before any per-document tags exist. Collection tags are deliberately
+ * excluded (inside a collection-scoped tool they would be a near-no-op).
+ * References the `sd`/`ds` aliases every builder carries; NULL parents fail
+ * the EXISTS and drop out, which is the intended behaviour for session files.
+ */
+function tagsFilter(tags?: string[]): SQL {
+  if (!tags || tags.length === 0) return sql.empty();
+  const keys = sql.raw(tagKeyArrayLiteral(tags));
+  return sql` AND (
+    EXISTS (
+      SELECT 1 FROM source_document_tag sdt
+      WHERE sdt.source_document_id = sd.id AND sdt.key = ANY(${keys})
+    )
+    OR EXISTS (
+      SELECT 1 FROM resource_tag rt
+      WHERE rt.resource_type = 'data_source' AND rt.resource_id = sd.data_source_id
+        AND rt.scope = 'content' AND rt.key = ANY(${keys})
+    )
+    OR EXISTS (
+      SELECT 1 FROM resource_tag rt
+      WHERE rt.resource_type = 'crawl_source' AND rt.resource_id = ds.crawl_source_id
+        AND rt.scope = 'content' AND rt.key = ANY(${keys})
+    )
+  )`;
+}
+
+/**
+ * Format-family predicate on `sd.mime_type`. The families expand to internal
+ * MIME constants (never caller strings), so the literal interpolation is safe.
+ */
+function formatsFilter(formats?: FormatFamily[]): SQL {
+  if (!formats || formats.length === 0) return sql.empty();
+  const mimes = mimeTypesForFormats(formats);
+  const literal = "ARRAY[" + mimes.map((m) => `'${m}'`).join(",") + "]::text[]";
+  return sql` AND sd.mime_type = ANY(${sql.raw(literal)})`;
+}
+
+/**
+ * jsonb containment predicate over `source_document.metadata` — one `@>` probe
+ * (ALL pairs must match) backed by the partial `jsonb_path_ops` GIN index. The
+ * object is bound as a parameter; a NULL `sd.metadata` fails containment and
+ * drops out.
+ */
+function metadataFilter(metadata?: Record<string, string | number | boolean>): SQL {
+  if (!metadata || Object.keys(metadata).length === 0) return sql.empty();
+  return sql` AND sd.metadata @> ${JSON.stringify(metadata)}::jsonb`;
 }
 
 /**
@@ -920,7 +1018,7 @@ function fileTableSelect(
       CASE
         WHEN sd.uri IS NOT NULL THEN sd.uri
         WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
-        ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
+        ELSE '/api/mcp-files/' || uf.id
       END AS source_url,
       COALESCE(uf.name, sd.title) AS title,
       c.page_range AS page_range,
@@ -973,7 +1071,7 @@ function cacheFileSelect(
       c.text AS text,
       CASE
         WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
-        ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
+        ELSE '/api/mcp-files/' || uf.id
       END AS source_url,
       uf.name AS title,
       c.page_range AS page_range,

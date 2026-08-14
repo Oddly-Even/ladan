@@ -33,7 +33,7 @@ import { logger } from "@/lib/logger";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { loadConfig } from "@/lib/config";
 import { resolveStoredRecipes } from "@/lib/recipes/resolve";
-import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows } from "@/lib/recipes/store";
 import { substituteVars } from "@/lib/recipes/args";
 import { citationMetrics, scoreArm } from "./metrics";
 import { createEvalJudge, type EvalJudge } from "./judge";
@@ -105,6 +105,9 @@ async function runTool(
         evalRunId: runId,
       };
       const types = resolved.types ?? undefined;
+      const tags = resolved.tags ?? undefined;
+      const formats = resolved.formats ?? undefined;
+      const tagCeiling = resolved.tagCeiling ?? undefined;
       const rerank = resolved.rerankModelId
         ? (hits: SearchHit[], topN: number) =>
             rerankHits(
@@ -123,6 +126,9 @@ async function runTool(
               topK: resolved.topK,
               expand: resolved.mode === "broad",
               types,
+              tags,
+              formats,
+              tagCeiling,
               embeddingModelId: resolved.embeddingModelId,
               attribution,
             },
@@ -142,6 +148,9 @@ async function runTool(
               topK: resolved.topK,
               maxHops: resolved.maxHops,
               types,
+              tags,
+              formats,
+              tagCeiling,
               attribution,
             },
             { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel },
@@ -159,6 +168,7 @@ async function runTool(
               completionModelId: resolved.completionModelId!,
               topK: resolved.topK,
               types,
+              tagCeiling,
               attribution,
             },
             { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel, rerank },
@@ -181,6 +191,9 @@ async function runTool(
               perQuestionTopK: 5,
               maxHopsPerQuestion: resolved.maxHops,
               types,
+              tags,
+              formats,
+              tagCeiling,
               attribution,
             },
             { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel },
@@ -334,10 +347,7 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
     const hasAssistant = arms.some((a) => a.resolved.tool === "assistant_chat");
     let recipeBodies: Map<string, string> | null = null;
     if (hasAssistant && questions.some((q) => q.recipeId)) {
-      const recipes = resolveStoredRecipes(
-        loadConfig().MCP_DEFAULT_LOCALE,
-        await loadRecipeOverrides(),
-      );
+      const recipes = resolveStoredRecipes(loadConfig().MCP_DEFAULT_LOCALE, await loadRecipeRows());
       recipeBodies = new Map(recipes.map((r) => [r.id, r.body]));
       for (const q of questions) {
         if (q.recipeId && !recipeBodies.has(q.recipeId)) {

@@ -7,15 +7,9 @@
  * static table and derived tables are created lazily by the reconcile worker
  * when a tuple first has data. So creating a model is a plain row insert.
  */
-import { and, count, eq, ne, sql } from "drizzle-orm";
+import { and, count, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import {
-  collection,
-  embeddingModel,
-  mcpServer,
-  providerCredential,
-  uploadedFile,
-} from "@/lib/db/schema";
+import { collection, embeddingModel, providerCredential, uploadedFile } from "@/lib/db/schema";
 import { listProviderCredentials } from "./credentials";
 import {
   PROBE_MIN_SIMILARITY,
@@ -194,10 +188,9 @@ export async function updateEmbeddingModel(
 
 /**
  * Counts of rows that depend on this embedding model. An embedding model is
- * deletable when every count is zero. `toolCount` covers `mcp_server_tool`
- * rows whose JSONB config pins this model (currently only `file_workbench_qa`
- * stores `embeddingModelId`; the JSON accessor is generic so future tool
- * kinds that pin one are caught without changing this code).
+ * deletable when every count is zero. `toolCount` is always 0 now — runtime
+ * channels take the deployment defaults, so no endpoint pins a model — and
+ * stays in the shape until the providers UI drops the column.
  */
 export type EmbeddingModelUsage = {
   collectionCount: number;
@@ -206,7 +199,7 @@ export type EmbeddingModelUsage = {
 };
 
 export async function getEmbeddingModelUsage(id: string): Promise<EmbeddingModelUsage> {
-  const [collections, files, tools] = await Promise.all([
+  const [collections, files] = await Promise.all([
     db
       .select({ n: count() })
       .from(collection)
@@ -217,17 +210,8 @@ export async function getEmbeddingModelUsage(id: string): Promise<EmbeddingModel
       .from(uploadedFile)
       .where(eq(uploadedFile.embeddingModelId, id))
       .then((r) => r[0]?.n ?? 0),
-    db
-      .select({ n: count() })
-      .from(mcpServer)
-      .where(
-        sql`EXISTS (
-        SELECT 1 FROM jsonb_each_text(${mcpServer.parameterValues}) kv WHERE kv.value = ${id}
-      )`,
-      )
-      .then((r) => r[0]?.n ?? 0),
   ]);
-  return { collectionCount: collections, uploadedFileCount: files, toolCount: tools };
+  return { collectionCount: collections, uploadedFileCount: files, toolCount: 0 };
 }
 
 /**
@@ -235,7 +219,7 @@ export async function getEmbeddingModelUsage(id: string): Promise<EmbeddingModel
  * id in one query per dependency table. Avoids N+1 when rendering the list.
  */
 export async function listEmbeddingModelUsage(): Promise<Map<string, EmbeddingModelUsage>> {
-  const [byCollection, byFile, byTool] = await Promise.all([
+  const [byCollection, byFile] = await Promise.all([
     db
       .select({ id: collection.embeddingModelId, n: count() })
       .from(collection)
@@ -244,17 +228,6 @@ export async function listEmbeddingModelUsage(): Promise<Map<string, EmbeddingMo
       .select({ id: uploadedFile.embeddingModelId, n: count() })
       .from(uploadedFile)
       .groupBy(uploadedFile.embeddingModelId),
-    db
-      .select({
-        id: sql<string>`kv.value`.as("id"),
-        n: count(),
-      })
-      .from(mcpServer)
-      .innerJoin(
-        sql`LATERAL jsonb_each_text(${mcpServer.parameterValues}) kv`,
-        sql`kv.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
-      )
-      .groupBy(sql`kv.value`),
   ]);
 
   const usage = new Map<string, EmbeddingModelUsage>();
@@ -269,9 +242,6 @@ export async function listEmbeddingModelUsage(): Promise<Map<string, EmbeddingMo
   }
   for (const r of byCollection) bump(r.id, "collectionCount", r.n);
   for (const r of byFile) bump(r.id, "uploadedFileCount", r.n);
-  for (const r of byTool) {
-    if (r.id) bump(r.id, "toolCount", r.n);
-  }
   return usage;
 }
 

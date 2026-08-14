@@ -14,8 +14,6 @@
  *      forbidden to a server scoped to collection A.
  *   7. A non-tabular collection file gets the "not tabular" pointer.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
@@ -29,8 +27,7 @@ import {
   ensureManualUploadDataSourceForCollection,
   listAllDataSources,
 } from "@/lib/data-sources/data-sources";
-import { createMcpServerFromTemplate, type McpServerPublic } from "@/lib/mcp/mcp-servers";
-import { createMcpServerInstance } from "@/lib/mcp/server";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import type { ApiKeyCeiling } from "@/lib/auth/api-keys";
 import { performUpload } from "@/lib/files/upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
@@ -48,7 +45,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -83,39 +80,13 @@ async function uploadCollectionCsv(collectionSlug: string, filename = "kpi.csv")
   return result;
 }
 
-async function tabularKnowledgeServer(slug: string, collectionSlugs: string[]) {
-  return createMcpServerFromTemplate({
-    slug,
-    name: `Tabular knowledge ${slug}`,
-    templateId: "knowledge",
-    parameterValues: { collections: collectionSlugs, enable_tabular: true },
-    auth: { mode: "none" },
+async function connectedClient(keyCeiling: ApiKeyCeiling) {
+  // The runtime surface over the ceiling — the dataset tools are gated by the
+  // `tabular` capability downstream, same as on a service channel.
+  const { client } = await connectRuntimeSurface({
+    collectionIds: keyCeiling.collectionIds,
+    capabilities: keyCeiling.capabilities,
   });
-}
-
-async function connectedClient(server: McpServerPublic, keyCeiling: ApiKeyCeiling | null = null) {
-  const instance = await createMcpServerInstance({
-    mcpServerId: server.id,
-    ctx: {
-      mcpServerId: server.id,
-      mcpServerSlug: server.slug,
-      publicBaseUrl: "http://localhost:3001",
-      caller: null,
-    },
-    ...(keyCeiling
-      ? {
-          access: {
-            apiKeyId: "11111111-1111-1111-1111-111111111111",
-            identity: null,
-            keyCeiling,
-          },
-        }
-      : {}),
-  });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await instance.connect(serverTransport);
-  const client = new Client({ name: "collection-tabular-test", version: "1.0.0" });
-  await client.connect(clientTransport);
   return client;
 }
 
@@ -264,13 +235,17 @@ describe("listAllDataSources — dataset tabular tallies", () => {
 describe("knowledge template — enable_tabular", () => {
   it("exposes the four dataset tools alongside search_knowledge", async () => {
     const model = await makeModel("col-tab-tools");
-    await createCollection({ slug: "tab-b", name: "Tab B", embeddingModelId: model.id });
-    const server = await tabularKnowledgeServer("tab-tools", ["tab-b"]);
-
-    const client = await connectedClient(server);
+    const colB = await createCollection({
+      slug: "tab-b",
+      name: "Tab B",
+      embeddingModelId: model.id,
+    });
+    const client = await connectedClient({ collectionIds: [colB.id], capabilities: null });
     const tools = await client.listTools();
-    const names = tools.tools.map((t) => t.name).sort();
-    expect(names).toEqual([
+    const names = tools.tools.map((t) => t.name);
+    // The runtime surface has no per-tool toggles: assert the dataset cluster
+    // rides alongside search rather than pinning the whole implicit surface.
+    for (const expected of [
       "ask_user",
       "assert_dataset",
       "inspect_dataset",
@@ -278,16 +253,21 @@ describe("knowledge template — enable_tabular", () => {
       "query_dataset",
       "search_knowledge",
       "what_i_can_help_with",
-    ]);
+    ]) {
+      expect(names).toContain(expected);
+    }
     await client.close();
   });
 
   it("list → inspect → query round-trip over a collection CSV", async () => {
     const model = await makeModel("col-tab-rt");
-    await createCollection({ slug: "tab-c", name: "Tab C", embeddingModelId: model.id });
+    const colC = await createCollection({
+      slug: "tab-c",
+      name: "Tab C",
+      embeddingModelId: model.id,
+    });
     const upload = await uploadCollectionCsv("tab-c");
-    const server = await tabularKnowledgeServer("tab-rt", ["tab-c"]);
-    const client = await connectedClient(server);
+    const client = await connectedClient({ collectionIds: [colC.id], capabilities: null });
 
     const listResult = (await client.callTool({ name: "list_datasets", arguments: {} })) as {
       content: { type: string; text?: string }[];
@@ -333,10 +313,13 @@ describe("knowledge template — enable_tabular", () => {
 
   it("accepts a bare filename (not just the composite file_id) — resolves it to the dataset", async () => {
     const model = await makeModel("col-tab-bare");
-    await createCollection({ slug: "tab-bare", name: "Tab Bare", embeddingModelId: model.id });
+    const colBare = await createCollection({
+      slug: "tab-bare",
+      name: "Tab Bare",
+      embeddingModelId: model.id,
+    });
     await uploadCollectionCsv("tab-bare");
-    const server = await tabularKnowledgeServer("tab-bare", ["tab-bare"]);
-    const client = await connectedClient(server);
+    const client = await connectedClient({ collectionIds: [colBare.id], capabilities: null });
 
     // Pass the human filename a model would echo from what_i_can_help_with, NOT
     // the composite {slug}#{uuid}. It must still resolve and query.
@@ -367,10 +350,13 @@ describe("knowledge template — enable_tabular", () => {
 
   it("assert_dataset reports pass/fail per check", async () => {
     const model = await makeModel("col-tab-assert");
-    await createCollection({ slug: "tab-d", name: "Tab D", embeddingModelId: model.id });
+    const colD = await createCollection({
+      slug: "tab-d",
+      name: "Tab D",
+      embeddingModelId: model.id,
+    });
     const upload = await uploadCollectionCsv("tab-d");
-    const server = await tabularKnowledgeServer("tab-assert", ["tab-d"]);
-    const client = await connectedClient(server);
+    const client = await connectedClient({ collectionIds: [colD.id], capabilities: null });
 
     const fileId = buildFileRef(upload.id, upload.name);
     const result = JSON.parse(
@@ -400,9 +386,7 @@ describe("knowledge template — enable_tabular", () => {
       name: "Tab E",
       embeddingModelId: model.id,
     });
-    const server = await tabularKnowledgeServer("tab-cap", ["tab-e"]);
-
-    const without = await connectedClient(server, {
+    const without = await connectedClient({
       collectionIds: [col.id],
       capabilities: ["knowledge"],
     });
@@ -412,7 +396,7 @@ describe("knowledge template — enable_tabular", () => {
     expect(namesWithout).not.toContain("list_datasets");
     await without.close();
 
-    const withTabular = await connectedClient(server, {
+    const withTabular = await connectedClient({
       collectionIds: [col.id],
       capabilities: ["knowledge", "tabular"],
     });
@@ -424,26 +408,14 @@ describe("knowledge template — enable_tabular", () => {
     await withTabular.close();
   });
 
-  it("a collection ceiling disjoint from the server clamps the dataset tools away", async () => {
+  it("an explicit EMPTY ceiling clamps every corpus tool away", async () => {
     const model = await makeModel("col-tab-clamp");
     await createCollection({ slug: "tab-f", name: "Tab F", embeddingModelId: model.id });
-    const other = await createCollection({
-      slug: "tab-g",
-      name: "Tab G",
-      embeddingModelId: model.id,
-    });
-    // ask_user (always-on, collection-free) keeps the tool surface non-empty —
-    // a server whose every tool clamps away stops advertising tools/list.
-    const server = await createMcpServerFromTemplate({
-      slug: "tab-clamp",
-      name: "Tabular knowledge tab-clamp",
-      templateId: "knowledge",
-      parameterValues: { collections: ["tab-f"], enable_tabular: true, enable_ask_user: true },
-      auth: { mode: "none" },
-    });
-
-    const client = await connectedClient(server, {
-      collectionIds: [other.id],
+    // The tri-state's `[]`: the grant reaches no corpus, so no dataset or
+    // search tool materializes. ask_user (always-on, collection-free) keeps
+    // the surface non-empty.
+    const client = await connectedClient({
+      collectionIds: [],
       capabilities: null,
     });
     const names = (await client.listTools()).tools.map((t) => t.name);
@@ -456,11 +428,14 @@ describe("knowledge template — enable_tabular", () => {
 
   it("cross-collection isolation: a file in another collection is opaquely forbidden", async () => {
     const model = await makeModel("col-tab-iso");
-    await createCollection({ slug: "tab-h", name: "Tab H", embeddingModelId: model.id });
+    const colH = await createCollection({
+      slug: "tab-h",
+      name: "Tab H",
+      embeddingModelId: model.id,
+    });
     await createCollection({ slug: "tab-i", name: "Tab I", embeddingModelId: model.id });
     const foreign = await uploadCollectionCsv("tab-i", "secret.csv");
-    const server = await tabularKnowledgeServer("tab-iso", ["tab-h"]);
-    const client = await connectedClient(server);
+    const client = await connectedClient({ collectionIds: [colH.id], capabilities: null });
 
     const result = (await client.callTool({
       name: "query_dataset",
@@ -476,14 +451,17 @@ describe("knowledge template — enable_tabular", () => {
 
   it("a non-tabular collection file gets the 'not tabular' pointer", async () => {
     const model = await makeModel("col-tab-prose");
-    await createCollection({ slug: "tab-j", name: "Tab J", embeddingModelId: model.id });
+    const colJ = await createCollection({
+      slug: "tab-j",
+      name: "Tab J",
+      embeddingModelId: model.id,
+    });
     const prose = new File(["Plain prose document.\n"], "notes.txt", { type: "text/plain" });
     const upload = await performUpload("tab-j", prose);
     await processFileIngest(upload.id, {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
-    const server = await tabularKnowledgeServer("tab-prose", ["tab-j"]);
-    const client = await connectedClient(server);
+    const client = await connectedClient({ collectionIds: [colJ.id], capabilities: null });
 
     const result = (await client.callTool({
       name: "inspect_dataset",

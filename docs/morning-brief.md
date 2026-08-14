@@ -1,6 +1,6 @@
 # Morning brief (Sedan sist)
 
-The brief is the compact "Sedan sist" section of the service-led Översikt (`/`). The page leads with the service ledger (see [AI services](./services.md)); the brief answers "what happened since my last visit?" below it as generated, text-first prose instead of KPI cards. Facts come from the database on every render. An LLM writes only the mode-4 headline and transition sentences, cached to about one call per day, with a templated fallback so the page never blocks on generation. On a service-less empty instance the mode-1 brief collapses entirely: the service builder empty state is the onboarding.
+The brief is the compact "Sedan sist" section of the service-led Översikt (`/`). The page leads with the service ledger (see [Knowledge services](./services.md)); the brief answers "what happened since my last visit?" below it as generated, text-first prose instead of KPI cards. Facts come from the database on every render. An LLM writes only the mode-4 headline and transition sentences, cached to about one call per day, with a templated fallback so the page never blocks on generation. On a service-less empty instance the mode-1 brief collapses entirely: the service builder empty state is the onboarding.
 
 ## Anatomy
 

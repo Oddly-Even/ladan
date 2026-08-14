@@ -22,7 +22,7 @@ export type CollectionTableRow = {
   name: string;
   sourceCount: number;
   fileCount: number;
-  mcpServerCount: number;
+  serviceCount: number;
   lastCrawlStartedAt: string | null;
   createdAt: string;
   /** Resolved creator (from the audit log), or null when unknown. */
@@ -146,7 +146,7 @@ export function CollectionsTable({
       header: tCol("endpoints"),
       cell: ({ row }) => (
         <span className="text-muted-foreground font-mono text-[12px]">
-          {row.original.mcpServerCount > 0 ? format.number(row.original.mcpServerCount) : "—"}
+          {row.original.serviceCount > 0 ? format.number(row.original.serviceCount) : "—"}
         </span>
       ),
       meta: { width: "w-28", align: "right", hideBelow: "lg" },

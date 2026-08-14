@@ -153,7 +153,7 @@ function composeBuilding(
         facts.toolLabel
           ? t("building.p2Receipt", { tool: facts.toolLabel })
           : t("building.p2ReceiptNoTool"),
-        { access: (label) => link(label, "/api-keys") },
+        { access: (label) => link(label, "/services/matrix") },
       ),
     );
   } else if (facts.chain.firstBroken === "tools") {
@@ -184,7 +184,7 @@ function composeBuilding(
         id: "use-mcp",
         label: t("building.actionUseMcp"),
         primary: false,
-        behavior: { type: "href", href: "/api-keys" },
+        behavior: { type: "href", href: "/services" },
       },
     ],
     section: buildingSection(facts, i18n),
@@ -194,11 +194,11 @@ function composeBuilding(
 
 /**
  * Where "skapa åtkomst" sends the operator. When one service owns the journey
- * it is that service's own page — the service aggregate owns its channel, and
- * minting a grant at /api-keys instead produces an åtkomst outside it.
+ * it is that service's own page — otherwise /services, where publishing a
+ * channel is how access is minted.
  */
 function accessHref(facts: BriefFacts): string {
-  return facts.services?.soleOngoing?.href ?? "/api-keys?new=1";
+  return facts.services?.soleOngoing?.href ?? "/services";
 }
 
 function buildingSection(facts: BriefFacts, i18n: BriefI18n): BriefSection {

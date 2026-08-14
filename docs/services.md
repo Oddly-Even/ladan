@@ -1,6 +1,6 @@
-# AI services (AI-tjänster)
+# Knowledge services (kunskapstjänster)
 
-An **AI service** is the operator-facing unit of responsibility in Ladan: an outcome such as “the Kolada assistant for analysts”. It is the primary object in the operator UI and brings the underlying control plane together without replacing it.
+A **knowledge service** is the operator-facing unit of responsibility in Ladan: an outcome such as “the Kolada assistant for analysts”. It is the primary object in the operator UI and brings the underlying control plane together without replacing it.
 
 An operator manages five questions on the service:
 
@@ -10,9 +10,59 @@ An operator manages five questions on the service:
 4. **Channels** — where users can reach it.
 5. **Quality** — whether the service is healthy, grounded, and useful.
 
-Collections, sources, grants, endpoints, and integrations remain reusable building blocks. Their registries are available for advanced administration and troubleshooting, but they are not the primary workflow.
+Collections, sources, grants, and integrations remain reusable building blocks. The collection and source pages stay available for advanced administration and troubleshooting, but they are not the primary workflow. Grants are hidden enforcement, inspected on the service page and `/services/matrix`.
 
 Source: `src/lib/services/**` (including `lifecycle.ts`, `migration.ts`, `document-stats.ts`, `query-stats.ts`, and `capability-groups.ts`), `src/lib/commands/services.ts`, `src/lib/schemas/service.ts`, and `src/app/[locale]/(app)/services/**`.
+
+## The builder
+
+Four steps: **Inputs**, **Behavior**, **Destination**, **Review**.
+
+### Presets skip the steps that hold no decision
+
+A service whose capabilities all work on what the caller sends in (`file_workbench`, `audio`, `dataportal`) has a fully determined tool surface: deployment-default models, no corpus, no per-endpoint knobs. For those, `/services/new` offers a preset. Picking one creates the draft with its capabilities and its Inputs answer already set, and opens the builder on **Destination**, the one genuine choice left.
+
+| Preset              | Capabilities              | Needs registered                            |
+| ------------------- | ------------------------- | ------------------------------------------- |
+| File analysis       | `file_workbench`          | a default embedding model                   |
+| Audio transcription | `file_workbench`, `audio` | a default embedding and transcription model |
+| Open data           | `dataportal`              | nothing                                     |
+
+A preset whose deployment models are missing is disabled on the card with the reason inline, so an operator learns it before building rather than at the publish gate.
+
+Nothing is skipped that matters. The publish gates still run, the operator still acknowledges who reaches the service, and the earlier steps stay navigable, so a preset can be edited rather than only accepted. A preset also does not merge several services into one: each still buys its own accountable credential (own bearer, audit trail, cost attribution, caps, independently revocable), its own destination, and its own purpose and audience feeding the generated steering prompt.
+
+Presets are collection-less by construction, enforced by `assertPresetsAreConfigurationFree` and pinned in `tests/unit/service-presets.test.ts`. A preset over a corpus-reading capability would land the operator on Destination with no knowledge attached and no remaining step that asks for it.
+
+The first step asks how content reaches the service and offers four choices: attached files, durable knowledge, datasets, external sources. Several may be on at once. Each choice toggles the capability group that opens that path, so the answer is durable in `capabilityScope`, not just in the draft. A knowledge space is created only when the operator picks durable knowledge or datasets. Creating one up front pre-decided the question this step exists to ask and left an empty, unused space behind on every service that turned out to analyse attached files instead.
+
+There is no policy step. Runtime configuration (models, limits) is a deployment default, shown as a read-only row on Review. See `docs/runtime-endpoint.md`.
+
+The step gate is `inputReady`: satisfied either by real knowledge content, or by a behavior that needs none.
+
+## Input paths: what a service needs before it publishes
+
+A service does not always need a knowledge space. What it needs depends on how content reaches it.
+
+| Path              | Capabilities                                                                                                          | Needs a kunskapsyta                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Durable knowledge | `knowledge`, `deep_retrieve`, `overview`, `deep_research`, `introspection`, `tabular`, `ingest`, `feeds`, `eservices` | Yes, at least one                       |
+| Ephemeral files   | `file_workbench`, `audio`                                                                                             | No. The caller uploads into the session |
+| External data     | `dataportal`                                                                                                          | No. The corpus lives outside Ladan      |
+
+The publish gate asks one question: does the declared behavior read a durable corpus? If it does and no space is attached, publication fails with `NO_INPUT_PATH`. If it does not, the service publishes with zero spaces and its channel grant gets an **explicit empty ceiling** (see the tri-state in `docs/access-model.md`), which reaches no collection at all. That is what makes a spreadsheet-analysis service possible: upload, analyse, retain nothing.
+
+Document checks (`NO_DOCUMENTS`, `NO_USABLE_DOCUMENTS`) apply only to declared durable knowledge. The lifecycle follows the same rule, so a live workbench-only service reads `ready` rather than sitting in `draft` waiting for documents that will never exist.
+
+A second gate covers deployment models. A capability whose model is not registered would materialize no tools at all, so publication fails with `RUNTIME_PREREQ_MISSING` rather than shipping an empty endpoint:
+
+- the synthesis ladder (`deep_retrieve`, `overview`, `deep_research`) needs a default completion model,
+- `audio` needs a default transcription model,
+- `file_workbench` and `audio` need a default embedding model (uploaded files are chunked and embedded on intake).
+
+A completion model is not required for `file_workbench`. Without one the workbench still ingests, lists, deletes, and queries tables. It only loses `qa` and `summarize`.
+
+Source: src/lib/services/input-paths.ts, src/lib/services/presets.ts, src/lib/commands/services.ts, src/lib/services/lifecycle.ts
 
 ## Domain model
 
@@ -23,13 +73,16 @@ Three tables define the aggregate:
 - `service_channel` — one dedicated grant per channel, globally unique per grant, with an explicit mode:
   - `direct_mcp`
   - `managed_integration`
-  - `completion_chat`
 
 A managed channel also persists its **publication intent** as the generic `ProvisionGrantTarget`, separate operator-facing presentation metadata (integration, destination, and optional user-surface labels), generic operation state (`publish`, `sync`, or `unpublish`), and the operator's access acknowledgment. The intent is written before Ladan contacts the integration, so a failed or interrupted operation always leaves a visible, retryable channel.
 
+Besides `direct_mcp` and `integration` destinations, a service can publish a **`public_mcp`** destination: an anonymous channel (`credential_mode: none`) whose runtime URL serves without any credential. It requires its own explicit acknowledgment ("anyone on the internet"), and two gates protect it: the service may declare no session-intake capability (`file_workbench`, `audio`, `ingest`), and every attached knowledge space's high-water content sensitivity must be `public`. The reveal is the URL alone — the channel's grant is an internal enforcement row whose bearer is never shown and never rotated; revoking it is the kill switch. See [runtime-endpoint.md](runtime-endpoint.md) for the wire behavior.
+
+A direct-MCP channel can additionally enable **REST intake** (`set_service_channel_rest_intake`): the channel's bearer becomes valid on the push-ingestion REST surface ([push-ingestion.md](push-ingestion.md)), assigned to the push sources feeding the service's knowledge spaces (all of them, or an explicit subset). It requires the service to declare the `ingest` capability, and it is the sanctioned path for surface changes on a service-owned grant — the generic grant commands reject them. SSO and public channels are refused: their bearers are never distributed.
+
 Channel intent is stored because it cannot safely be inferred from delivery state. A managed publication that has not completed is still a managed channel; it must not appear as direct MCP.
 
-The live destination and sync state remain derived from `grant_target_binding`, `completion_endpoint`, and the delivery-status resolver. The intent column is what SHOULD be provisioned; the binding is what IS.
+The live destination and sync state remain derived from `grant_target_binding` and the delivery-status resolver. The intent column is what SHOULD be provisioned; the binding is what IS.
 
 ## Authoritative policy
 
@@ -42,7 +95,49 @@ The service owns its knowledge and behavior policy:
 - Changing service capabilities updates every live service channel automatically.
 - The last knowledge space cannot be removed while a channel is active.
 
+The knowledge declaration has an optional second dimension: a **content-tag
+slice** (avgränsning, `service.knowledge_tags`) of controlled-vocabulary keys
+([tagging](tagging.md)). When set, the service's retrieval reaches only content
+carrying one of the keys (on the document or its owning source) — reach =
+collections ∩ slice. The slice propagates like the collection set: the publish
+path mints the channel grant with it, and every save re-stamps the live
+channels (`syncServiceChannels` → `api_key.knowledge_tags`), where it becomes
+the `tags` ceiling on every tag-capable retrieval tool (see
+[rag-retrieval-modes.md](rag-retrieval-modes.md)). This is how one corpus
+serves several differently-scoped services without splitting knowledge spaces.
+The picker (in the builder's knowledge step and the service page's Kunskap
+section) shows a live document-match count and warns on a zero-match slice.
+
 This prevents the declaration from drifting away from what users can actually reach. Grant pages remain useful for inspection, rotation, and advanced access administration, but ordinary service policy is edited once on the service.
+
+## Runtime policy
+
+The service owns WHICH models and retrieval settings its channels run on, as distinct from WHAT they may reach (still the grant's ceiling). Stored in `service_runtime_policy`, one optional row per service: **no row means the deployment defaults**, which is the normal case.
+
+Each model axis is three-state, because "off for this service" and "follow the default" are different intents a nullable model id cannot tell apart:
+
+- **`inherit`**: follow the deployment default, including when it changes.
+- **`disabled`**: the feature is off for this service. The tools needing that model are not emitted, even though a default exists.
+- **`pinned`**: this exact model, regardless of the deployment default.
+
+| Field                       | What it drives                                                       |
+| --------------------------- | -------------------------------------------------------------------- |
+| `completion`                | `deep_retrieve`, `overview`, `deep_research`, file `qa`/`summarize`  |
+| `groundedness`              | scoring a synthesized answer against its sources                     |
+| `rerank`                    | `search_knowledge` (precise), `deep_retrieve`, `overview`            |
+| `transcription`             | speech-to-text; disabling it removes the audio tools                 |
+| `authorityFloor`            | operator provenance floor, see [authority tiers](authority-tiers.md) |
+| `noMix`                     | collapse a tier-spanning result set to its highest tier              |
+| `groundednessSamplePercent` | share of answers scored (100 = every answer)                         |
+| `resultUi`                  | the interactive MCP Apps search-result cards                         |
+
+Validation at write time: a pinned model must exist, be of the pinned kind, and be cleared to process the service's most sensitive declared content (the same Bell-LaPadula gate the rest of the console uses). A model a service pins cannot be deleted out from under it. The providers pages refuse and name the service count.
+
+The authority floor attenuates in the OPPOSITE direction from every reach axis: a delegated caller may raise a floor it inherits, never lower or clear it. That check lives with the command that writes the floor, not with the reach ceiling.
+
+Operators edit this in the service page's collapsed **Models and retrieval policy** section, or over MCP with `get_service_runtime_policy` / `set_service_runtime_policy` / `clear_service_runtime_policy`. A change takes effect on every live channel immediately. The four-step builder never asks. The Review step only reports whether anything was overridden.
+
+Source: `src/lib/services/runtime-policy.ts`, `src/lib/runtime/policy.ts`, `src/lib/runtime/surface.ts`.
 
 ## Ownership enforcement
 
@@ -56,24 +151,25 @@ What stays available on a service-owned grant:
 
 Credential rotation is mode-aware (`rotate_service_channel`): a direct MCP channel rotates the grant and returns the one-time bearer; a managed channel re-provisions the recorded destination so the provisioner rotates and installs the new bearer atomically; a completion-chat channel has no rotatable bearer and is rejected. A provisioned STANDALONE grant is also protected: raw rotation is rejected in favor of `sync_grant_provisioning`, which rotates and installs in one step.
 
-Unpublish is mode-aware too: managed integrations tear down provisioning, revoke, and detach; direct MCP revokes and detaches; a completion-chat channel deletes the completion endpoint together with its owned grant as one operation, so no disabled endpoint is left over a revoked grant.
+Unpublish is mode-aware too: managed integrations tear down provisioning, revoke, and detach; direct MCP revokes and detaches.
+
+Re-push (`retry_service_channel`) is the remedy for both a failed publication and a drifted channel. It re-provisions when a binding already exists and publishes when one does not, so the operator has one verb for "make the destination match the service". The service page offers it two ways on a managed channel: inline next to the row whenever the channel carries an operation error or reads **Out of sync**, and always from the row's ⋯ menu. It is idempotent, so it asks for no confirmation. A direct MCP channel is inbound-only and has nothing to push, so it gets rotate instead.
 
 Destructive guards on shared infrastructure:
 
 - A collection cannot be deleted while any service declares it as knowledge (`COLLECTION_SERVICE_ATTACHED`).
-- A completion endpoint's knowledge scope and deletion are locked while its grant is a service channel (`ENDPOINT_SERVICE_CHANNEL`); operational config (model, limits, Turnstile, naming, enabled) stays editable with an impact notice.
 - An integration connection cannot be deleted while any grant binding remains on it (`CONNECTION_HAS_BINDINGS`); the error lists the affected services and standalone grants.
 
-Source and MCP-endpoint changes stay allowed, but their pages warn with the affected services first.
+Source changes stay allowed, but their pages warn with the affected services first.
 
-Source: `src/lib/services/ownership.ts`, `src/lib/services/errors.ts`, `src/lib/services/error-i18n.ts`, and the guards inside `src/lib/commands/{api-keys,provisioning,collections,completion-endpoints,eneo,openwebui}.ts`.
+Source: `src/lib/services/ownership.ts`, `src/lib/services/errors.ts`, `src/lib/services/error-i18n.ts`, and the guards inside `src/lib/commands/{api-keys,provisioning,collections,eneo,openwebui}.ts`.
 
 ## Service relationships across the console
 
 Every technical surface resolves its service context through two batched relation maps (`src/lib/services/relations.ts`): grant → owning service (via `service_channel`, 1:1) and collection → consuming services (via `service_collection`). Archived services stay visible with an archived treatment so technical objects never appear ownerless. Three shared treatments render them (`src/app/[locale]/(app)/_components/service-refs.tsx`):
 
-- **Owned channel resources** (grants, service-backed chat endpoints) show a singular owner notice that replaces the scope/provision/delete editors.
-- **Shared dependencies** (collections, sources, MCP endpoints, integrations) show "used by services" chips and an affected-services warning before disruptive changes.
+- **Owned channel resources** (the grants a service mints) show a singular owner notice that replaces the scope/provision/delete editors.
+- **Shared dependencies** (collections, sources, integrations) show "used by services" chips and an affected-services warning before disruptive changes.
 - **Operational evidence** (sessions, insights, evaluations, costs, storage, flow, audit) attributes rows back to services and links into the service page's `#knowledge` / `#channels` / `#quality` sections.
 
 Evidence pages share one filter convention: `?service=<slug>` on Sessions, Insights queries, and Costs. The cost table aggregates a service's channel grants under one summed row (channel details indented beneath), the CSV export carries service id/slug/name and channel/grant columns, and the service page links its trailing-30-day economy line to `/costs?service=<slug>`. Flöde adds a service lens (a selector above the four lanes — never a fifth lane) that highlights the service's sources, spaces, channel grants, and tools.
@@ -110,7 +206,7 @@ The service page leads with state, not building blocks:
 - **Behavior** is edited as three capability groups (Knowledge, Datasets, Tools) mapped over `capabilityScope`. Toggling a group writes the whole group through the update command, which re-syncs every live channel grant. Fine-grained capability selection stays in the edit dialog.
 - **Channels** show their stored mode as a badge (Direct MCP, managed integration, completion chat) plus an explicit note that the channel follows the service policy. Per-row menus carry the channel verbs with visible guard reasons: direct MCP channels offer key rotation (the new key is revealed once, in the same show-once dialog as publish), and the destructive unpublish/detach actions sit below it.
 - **Quality** shows three tiles: questions in the trailing 7 days, the grounded-answer share (queries with at least one source hit), and source health. The first two come from `query_signal` scoped to the service's channel grants and are empty when the query-tracking opt-in is off (fail-closed, same gate as the recorder).
-- **Technical details** is a collapsed panel that consolidates the generated grants, MCP endpoint URLs, and any chat endpoint, with links to the underlying registries for troubleshooting.
+- **Technical details** is a collapsed panel that consolidates the generated grants and each channel's runtime endpoint URL, with links to the underlying registries for troubleshooting.
 
 The list page mirrors the same vocabulary: named fact rows (knowledge, channels, audience), a status pill, and one concrete footer action per state.
 
@@ -126,7 +222,7 @@ The setup steps:
 
 1. **Knowledge**: a dedicated, isolated knowledge space is created and attached by default (`provision_service_knowledge`); reusing an existing space is an Advanced choice. Documents upload in batches with a confirmed classification (default `Internal`); a sensitivity the space's embedding model may not process blocks the upload. Per-file states (queued, indexing, ready, failed with retry) stay live. Below the uploader, the full source palette is always visible: website crawl, curated documents, and push sources open their create dialogs directly against the service's space, open data links to the catalog with the space preselected and a way back, and an advisor recommends a type. Attached non-file sources are listed on the step (kind and name) with a manage link to the collection page.
 2. **Behaviour**: the service starts with the minimum capabilities (`knowledge`). Temporary chat attachments are a separate group, off by default.
-3. **Destination**: a chooser. Direct MCP access is always available and needs no integration: the service publishes as an inbound-only MCP channel (dedicated key + endpoint, shown once at publish). Every integration with a service adapter in the registry appears as an optional destination — with a connection the vendor fields render inline (Eneo: connection, space, assistant; OpenWebUI: connection plus a model preset, created from the service name or picked from existing ones), without one the card links to the integration hub instead of blocking the step. The operator must acknowledge who reaches the service (key holders for direct MCP; destination membership for integrations). Changing any destination component immediately invalidates the persisted acknowledgment. Eneo space-only publication is an explicit Advanced option and is described as having no end-user test surface.
+3. **Destination**: a chooser. Direct MCP access is always available and needs no integration: the service publishes as an inbound-only MCP channel with a dedicated key and its own derived endpoint at `/mcp/runtime/{channelRef}`, both shown once at publish. Every integration with a service adapter in the registry appears as an optional destination — with a connection the vendor fields render inline (Eneo: connection, space, assistant; OpenWebUI: connection plus a model preset, created from the service name or picked from existing ones), without one the card links to the integration hub instead of blocking the step. The operator must acknowledge who reaches the service (key holders for direct MCP; destination membership for integrations). Changing any destination component immediately invalidates the persisted acknowledgment. Eneo space-only publication is an explicit Advanced option and is described as having no end-user test surface.
 4. **Review and publish**: one summary of knowledge, accepted/ready/processing/failed documents, configured sources, behaviour, classification, destination, and the actual access scope. Publishing requires at least one queued, processing, or ready document. A configured source becomes publishable only after it has created a queued or indexed document; an empty, paused, or failed source never bypasses the knowledge gate. Indexing may continue asynchronously and the journey finishes on the service page.
 
 Missing prerequisites (no default embedding model, an unconfigured integration) surface as contextual guidance inside the affected step; the draft always survives the detour, and setup always completes via direct MCP even on a clean install with zero integrations. The creation CTA is never hidden.
@@ -135,7 +231,7 @@ Missing prerequisites (no default embedding model, an unconfigured integration) 
 
 `publish_service_channel` takes a destination union (`direct_mcp` or `integration` + target) and runs the orchestration in a fixed order:
 
-1. Pre-flight the endpoint reach. Each vendor adapter declares which endpoint auth modes it authenticates against (`endpointAuthModes`: static bearer everywhere, Eneo also per-user SSO for `enterprise_oauth` endpoints, direct MCP is bearer-only). A service whose endpoints all fall outside that set is rejected with `ENDPOINT_AUTH_UNSUPPORTED`, and knowledge wired into no endpoint at all with `NO_REACHABLE_ENDPOINT`, before anything is minted.
+1. Decide how callers authenticate. There is no endpoint-reachability pre-flight: the channel's runtime URL exists the moment its row does, so nothing can be unreachable. The destination decides the channel's `credential_mode`: `public_mcp` publishes anonymously (`none`), an Eneo destination with `perUserSso: true` yields `enterprise_oauth` when the adapter declares that mode in its `endpointAuthModes`, and everything else takes the static bearer (`api_key`). The builder's Eneo card sets no `perUserSso` flag, so per-user SSO is reachable only through `publish_service_channel` over the management MCP or REST (see [Eneo](./eneo.md#per-user-sso-provisioning-enterprise_oauth-channels)). Each vendor adapter declares which channel credential modes it authenticates against (`endpointAuthModes`: static bearer everywhere, Eneo also per-user SSO). A public destination is additionally gated here: no session-intake capability (`PUBLIC_CHANNEL_CAPABILITY`) and only `public`-classified knowledge (`PUBLIC_CHANNEL_SENSITIVITY`).
 2. Mint a dedicated grant with exactly the service's collections and capabilities. Normal service workflows never widen or reuse an existing grant.
 3. Attach the channel with the publication intent and the access acknowledgment persisted, BEFORE any external call. A direct MCP destination attaches a `direct_mcp` channel with no target.
 4. An integration destination provisions through the integration adapter. Success clears the operation error; failure records `last_operation_error` on the channel (audited, never swallowed) and leaves the channel retryable. A direct MCP destination makes no external call and instead returns the one-time credential (the grant's cleartext plus the MCP endpoint URLs) for the show-once reveal.
@@ -153,7 +249,14 @@ Deployments that predate services import their live deliveries via the migration
 - Binding and completion-chat delivery are detected independently. Multiple-delivery candidates are quarantined with every detected mode shown; unrestricted, privileged, implicitly scoped, ambiguous, and conflicting candidates also land in the inbox with a named reason.
 - Safe import runs as an idempotent, versioned reconcile-queue job on worker startup with a stable job id and a system audit actor. The UI exposes retry only when automatic reconciliation needs another attempt.
 
-`list_service_candidates` remains the read-only projection behind both flows. Existing deliveries keep functioning until reviewed.
+Adoption is how a deployment crosses onto this release, which removes the configured-endpoint generation entirely:
+
+- A managed candidate's delivery is **re-synced immediately after adoption**: the provisioner swaps the installed URL to the channel's runtime endpoint (`/mcp/runtime/{ref}`), so the Eneo/OpenWebUI cutover is zero-touch. A failed sync lands on the channel row as a retryable operation error.
+- A legacy knowledge endpoint's **DCAT config follows its collections** onto the adopted service (when the service's declared set covers the endpoint's), so `/dcat/{serviceSlug}` serves what the endpoint published.
+- **Adoption preserves access, not configuration.** The grant, its ceiling, its capabilities and its content-tag slice carry over. The endpoints' model pins, rerank bindings, authority floor and groundedness sampling do not, because the derived surface has no per-endpoint parameters. Run `scripts/preflight-endpoint-policy.ts` against the old database first. It names every setting that will be lost and the [runtime policy](#runtime-policy) field that replaces it. See [runtime-endpoint.md](runtime-endpoint.md#configuration-does-not-come-across).
+- **Before upgrading TO this release, the migration inbox must be empty.** Migration `0166` drops the `mcp_server` table behind a guard: any remaining row makes the migration refuse with an error naming the fix. On the previous release, run `list_service_migration_inbox` (scriptable over the management MCP for pre-upgrade checks), adopt the deliveries — or delete the endpoints deliberately — and then upgrade. See [Runtime endpoints](runtime-endpoint.md#upgrading-past-the-endpoint-generation).
+
+`list_service_candidates` remains the read-only projection behind both flows.
 
 ## Authorization and audit
 

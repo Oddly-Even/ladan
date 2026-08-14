@@ -95,6 +95,12 @@ export const EneoTargetSchema = z.object({
   assistant: EneoAssistantChoice.optional().describe(
     "Assistant to enable the grant's tools on. Omit to only enable them at the space level.",
   ),
+  perUserSso: z
+    .boolean()
+    .optional()
+    .describe(
+      "Broker per-user SSO tokens (ID-JAG) instead of installing a static bearer. The channel's runtime URL becomes the OAuth audience, and each Eneo user's own identity narrows the channel's ceiling via its ABAC bindings. Omit for a shared bearer.",
+    ),
 });
 
 export const ProvisionGrantTargetSchema = z.object({

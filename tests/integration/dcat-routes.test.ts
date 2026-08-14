@@ -1,8 +1,9 @@
 /**
- * The DCAT producer surface end to end against real route handlers:
- * `/dcat/{slug}/catalog` (RDF/XML + Turtle + ETag/304), `/dcat/{slug}/feed`
- * (TriG, changelog-driven members incl. update + tombstone), the
- * distribution download route, the opt-in gate, and per-authMode access.
+ * The DCAT producer surface end to end against real route handlers, on a
+ * SERVICE surface (`/dcat/{serviceSlug}`): catalog (RDF/XML + Turtle +
+ * ETag/304), feed (TriG, changelog-driven members incl. update + tombstone),
+ * the distribution download route, the opt-in gate, and per-credential-mode
+ * access.
  *
  * Documents are seeded through `persistPage` (not direct inserts) so the
  * `dcat_change` write-path hooks are exercised — the feed asserts against
@@ -13,12 +14,11 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { dcatChange, dataSource, mcpServer } from "@/lib/db/schema";
+import { dcatChange, dataSource } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
-import { createMcpServerFromTemplate, type McpServerAuthInput } from "@/lib/mcp/mcp-servers";
 import { persistPage } from "@/lib/indexer/persistence";
 import { removeSourceDocumentByUrl } from "@/lib/indexer/source-documents";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
@@ -29,7 +29,11 @@ import { closeQueueConnections } from "@/lib/queue/queues";
 import { GET as catalogGet } from "@/app/dcat/[slug]/catalog/route";
 import { GET as feedGet } from "@/app/dcat/[slug]/feed/route";
 import { GET as filesGet } from "@/app/dcat/[slug]/files/[...path]/route";
-import { mintGlobalApiKey } from "../helpers/api-key";
+import { createApiKey } from "@/lib/auth/api-keys";
+import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
+import { abilityForRole } from "@/lib/auth/rbac";
+import { attachServiceChannel, attachServiceCollection, createService } from "@/lib/services/store";
+import { setServiceDcatCommand } from "@/lib/commands/services";
 // Side-effect: register templates (knowledge, management).
 import "@/mcp-templates";
 
@@ -39,8 +43,9 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, collection, embedding_model, provider_credential,
-        crawl_source, data_source, source_document, chunk, uploaded_file, dcat_change
+    sql`TRUNCATE api_key, api_key_collection, collection, embedding_model,
+        provider_credential, crawl_source, data_source, source_document, chunk, uploaded_file,
+        dcat_change, service, service_channel, service_collection
         RESTART IDENTITY CASCADE`,
   );
 });
@@ -107,21 +112,32 @@ async function seedPage(
   });
 }
 
-async function createDcatEndpoint(
+function admin(): AuthzContext {
+  return makeAuthzContext({
+    actorKind: "operator",
+    actorRef: "user-admin",
+    ability: abilityForRole("admin"),
+  });
+}
+
+/** A service over one collection with a PUBLIC channel — the anonymous DCAT producer. */
+async function createDcatService(
   slug: string,
-  collectionSlug: string,
-  auth: McpServerAuthInput = { mode: "none" },
+  collectionId: string,
   dcat: DcatEndpointConfig | null = DCAT_CONFIG,
 ) {
-  const server = await createMcpServerFromTemplate({
-    slug,
-    name: `dcat ${slug}`,
-    templateId: "knowledge",
-    parameterValues: { collections: [collectionSlug] },
-    auth,
+  const svc = await createService({ slug, name: `dcat ${slug}` });
+  await attachServiceCollection(svc.id, collectionId);
+  const grant = await createApiKey({
+    name: `${slug} kanal`,
+    surfaces: ["mcp"],
+    collectionIds: [collectionId],
   });
-  if (dcat) await db.update(mcpServer).set({ dcat }).where(eq(mcpServer.id, server.id));
-  return server;
+  await attachServiceChannel(svc.id, grant.id, "kanal", "direct_mcp", {
+    credentialMode: "none",
+  });
+  if (dcat) await setServiceDcatCommand(admin(), slug, dcat);
+  return { svc, grant };
 }
 
 function routeParams<T extends Record<string, unknown>>(params: T) {
@@ -133,7 +149,7 @@ describe("dcat catalog route", () => {
     const c = await seedCollection("kat");
     await seedPage(c, "https://example.test/om-oss", "Om oss", "Vi är en kommun.");
     await seedPage(c, "https://example.test/styrning", "Styrning", "Styrdokument.");
-    await createDcatEndpoint("kat-endpoint", "kat");
+    await createDcatService("kat-endpoint", c.collectionId);
 
     const res = await catalogGet(new Request("http://x/dcat/kat-endpoint/catalog"), {
       ...routeParams({ slug: "kat-endpoint" }),
@@ -172,37 +188,15 @@ describe("dcat catalog route", () => {
     expect((await parseRdf(await turtle.text(), "turtle")).length).toBe(quads.length);
   });
 
-  it("404s when the endpoint has no dcat config", async () => {
+  it("404s when the service has no dcat config", async () => {
     const c = await seedCollection("av");
     await seedPage(c, "https://example.test/sida", "Sida", "Text.");
-    await createDcatEndpoint("av-endpoint", "av", { mode: "none" }, null);
+    await createDcatService("av-endpoint", c.collectionId, null);
     const res = await catalogGet(
       new Request("http://x/dcat/av-endpoint/catalog"),
       routeParams({ slug: "av-endpoint" }),
     );
     expect(res.status).toBe(404);
-  });
-
-  it("requires a bearer on api_key endpoints", async () => {
-    const c = await seedCollection("nyckel");
-    await seedPage(c, "https://example.test/sida", "Sida", "Text.");
-    await createDcatEndpoint("nyckel-endpoint", "nyckel", { mode: "api_key" });
-
-    const denied = await catalogGet(
-      new Request("http://x/dcat/nyckel-endpoint/catalog"),
-      routeParams({ slug: "nyckel-endpoint" }),
-    );
-    expect(denied.status).toBe(401);
-    expect(denied.headers.get("www-authenticate")).toContain("Bearer");
-
-    const key = await mintGlobalApiKey();
-    const allowed = await catalogGet(
-      new Request("http://x/dcat/nyckel-endpoint/catalog", {
-        headers: { authorization: `Bearer ${key}` },
-      }),
-      routeParams({ slug: "nyckel-endpoint" }),
-    );
-    expect(allowed.status).toBe(200);
   });
 });
 
@@ -210,7 +204,7 @@ describe("dcat files route", () => {
   it("streams a document's text as markdown", async () => {
     const c = await seedCollection("fil");
     await seedPage(c, "https://example.test/om-oss", "Om oss", "Vi är en kommun.");
-    await createDcatEndpoint("fil-endpoint", "fil");
+    await createDcatService("fil-endpoint", c.collectionId);
 
     const res = await filesGet(
       new Request("http://x/dcat/fil-endpoint/files/fil/example.test/om-oss.md"),
@@ -224,7 +218,7 @@ describe("dcat files route", () => {
   it("404s an unknown path", async () => {
     const c = await seedCollection("fel");
     await seedPage(c, "https://example.test/sida", "Sida", "Text.");
-    await createDcatEndpoint("fel-endpoint", "fel");
+    await createDcatService("fel-endpoint", c.collectionId);
     const res = await filesGet(
       new Request("http://x/dcat/fel-endpoint/files/fel/finns-inte.md"),
       routeParams({ slug: "fel-endpoint", path: ["fel", "finns-inte.md"] }),
@@ -246,7 +240,7 @@ describe("dcat feed route", () => {
     const c = await seedCollection("flode");
     await seedPage(c, "https://example.test/a", "A", "Första versionen.");
     await seedPage(c, "https://example.test/b", "B", "Annan sida.");
-    await createDcatEndpoint("flode-endpoint", "flode");
+    await createDcatService("flode-endpoint", c.collectionId);
 
     const AS = "https://www.w3.org/ns/activitystreams#";
     let quads = await feedQuads("flode-endpoint");
@@ -292,10 +286,83 @@ describe("dcat feed route", () => {
   it("replays idempotently — an unchanged re-persist emits no new event", async () => {
     const c = await seedCollection("idem");
     await seedPage(c, "https://example.test/x", "X", "Samma text.");
-    await createDcatEndpoint("idem-endpoint", "idem");
+    await createDcatService("idem-endpoint", c.collectionId);
     const before = await db.select().from(dcatChange);
     await seedPage(c, "https://example.test/x", "X", "Samma text.");
     const after = await db.select().from(dcatChange);
     expect(after).toEqual(before);
+  });
+});
+
+describe("a service's DCAT surface (/dcat/{serviceSlug})", () => {
+  async function seedService(opts: { credentialMode: "api_key" | "none" }) {
+    const c = await seedCollection("tjanstekatalog");
+    await seedPage(
+      c,
+      "https://example.test/riktlinje",
+      "Riktlinje",
+      "Riktlinjens fullständiga text.",
+    );
+    const svc = await createService({ slug: "oppna-tjansten", name: "Öppna tjänsten" });
+    await attachServiceCollection(svc.id, c.collectionId);
+    const grant = await createApiKey({
+      name: "kanal",
+      surfaces: ["mcp"],
+      collectionIds: [c.collectionId],
+      capabilities: ["knowledge"],
+    });
+    await attachServiceChannel(svc.id, grant.id, "kanal", "direct_mcp", {
+      credentialMode: opts.credentialMode,
+    });
+    await setServiceDcatCommand(admin(), svc.slug, DCAT_CONFIG);
+    return { svc, grant, collectionId: c.collectionId };
+  }
+
+  it("serves the catalog anonymously when the service has a public channel", async () => {
+    await seedService({ credentialMode: "none" });
+    const res = await catalogGet(new Request("http://x/dcat/oppna-tjansten/catalog"), {
+      ...routeParams({ slug: "oppna-tjansten" }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("Riktlinje");
+    expect(body).toContain("Testkatalog");
+  });
+
+  it("requires the channel's own bearer when there is no public channel", async () => {
+    const { grant } = await seedService({ credentialMode: "api_key" });
+
+    const anonymous = await catalogGet(new Request("http://x/dcat/oppna-tjansten/catalog"), {
+      ...routeParams({ slug: "oppna-tjansten" }),
+    });
+    expect(anonymous.status).toBe(401);
+
+    // A VALID bearer that is not one of the service's channels: same shape.
+    const foreign = await createApiKey({ name: "främmande", surfaces: ["mcp"] });
+    const wrongGrant = await catalogGet(
+      new Request("http://x/dcat/oppna-tjansten/catalog", {
+        headers: { authorization: `Bearer ${foreign.cleartext}` },
+      }),
+      { ...routeParams({ slug: "oppna-tjansten" }) },
+    );
+    expect(wrongGrant.status).toBe(401);
+
+    const own = await catalogGet(
+      new Request("http://x/dcat/oppna-tjansten/catalog", {
+        headers: { authorization: `Bearer ${grant.cleartext}` },
+      }),
+      { ...routeParams({ slug: "oppna-tjansten" }) },
+    );
+    expect(own.status).toBe(200);
+    expect(await own.text()).toContain("Riktlinje");
+  });
+
+  it("stays indistinguishable from a missing surface when DCAT is off", async () => {
+    await seedService({ credentialMode: "none" });
+    await setServiceDcatCommand(admin(), "oppna-tjansten", null);
+    const res = await catalogGet(new Request("http://x/dcat/oppna-tjansten/catalog"), {
+      ...routeParams({ slug: "oppna-tjansten" }),
+    });
+    expect(res.status).toBe(404);
   });
 });

@@ -23,7 +23,9 @@ export function auditTargetHref(
   if (!targetType || !targetId) return null;
   switch (targetType) {
     case "mcp_server":
-      return slug ? `/mcp-servers/${slug}` : null;
+      // The configured-endpoint generation is deleted — historical rows stay
+      // readable but unlinked.
+      return null;
     case "collection":
       return slug ? `/collections/${slug}` : null;
     case "crawl_source":
@@ -33,7 +35,8 @@ export function auditTargetHref(
     case "user":
       return `/users/${targetId}`;
     case "api_key":
-      return `/api-keys/${targetId}`;
+      // Grants have no page of their own; the matrix is the access overview.
+      return "/services/matrix";
     case "provider_credential":
     case "completion_model":
     case "embedding_model":
@@ -48,6 +51,6 @@ export function auditTargetHref(
 export function auditActorHref(actorKind: string, actorRef: string | null): string | null {
   if (!actorRef) return null;
   if (actorKind === "operator") return `/users/${actorRef}`;
-  if (actorKind === "api-key") return `/api-keys/${actorRef}`;
+  if (actorKind === "api-key") return "/services/matrix";
   return null;
 }

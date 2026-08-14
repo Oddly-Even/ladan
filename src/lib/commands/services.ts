@@ -14,24 +14,40 @@
  *  - Deleting/archiving a service only removes link rows; grants, collections,
  *    endpoints, and downstream resources are never touched.
  */
+import { and, eq, inArray } from "drizzle-orm";
+
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
+import { db } from "@/lib/db/client";
+import { dataSource, service } from "@/lib/db/schema";
+import { seedDcatChangelogForCollections } from "@/lib/dcat/changelog";
+import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
+import { replaceResourceTags } from "@/lib/resource-tags";
 import {
-  deleteApiKey,
   loadApiKeyWithScope,
+  narrowCollectionCeilingForSubject,
+  resolveApiKey,
+  resolveApiKeyGrant,
   revokeApiKey,
   rotateApiKey,
+  setApiKeyDataSources,
   setApiKeyScope,
 } from "@/lib/auth/api-keys";
-import {
-  deleteCompletionEndpointBySlug,
-  findCompletionEndpointByGrantId,
-} from "@/lib/completion-endpoints/store";
-import { findBindingForGrant, sharedToolServerUrls } from "@/lib/grants/target-bindings";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
+import { findBindingForGrant } from "@/lib/grants/target-bindings";
+import type { CallerIdentity } from "@/lib/auth/oauth/types";
 import { loadCollectionBySlug } from "@/lib/providers/collections";
-import type { AuthorityTier } from "@/lib/authority/tiers";
+import { compareTier, type AuthorityTier } from "@/lib/authority/tiers";
+import type { RuntimeToolModels } from "@/lib/runtime/policy";
+import {
+  INHERITED_POLICY,
+  clearServiceRuntimePolicy,
+  countPolicyOverrides,
+  loadServiceRuntimePolicy,
+  resolveServiceRuntimePolicy,
+  saveServiceRuntimePolicy,
+  validateServiceRuntimePolicy,
+  type ServiceRuntimePolicy,
+} from "@/lib/services/runtime-policy";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import {
   loadServiceCandidates,
@@ -67,16 +83,26 @@ import type {
   ServiceCreateDraft,
   ServiceCreateFromSetup,
   ServiceProvisionKnowledge,
+  ServiceChannelDiagnose,
+  ServiceChannelRestIntake,
+  ServiceDirectCreate,
   ServicePublishChannel,
   ServiceSaveSetupState,
   ServiceSetContentDefault,
+  ServiceRuntimePolicyInput,
   ServiceUpdate,
 } from "@/lib/schemas/service";
 import { ProvisionTargetSchema, type ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { slugify } from "@/lib/text/slug";
-import { IMPLICIT_CAPABILITIES, isExplicitOnlyCapability } from "@/lib/mcp/tools/capabilities";
+import {
+  IMPLICIT_CAPABILITIES,
+  isExplicitOnlyCapability,
+  PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES,
+  type Capability,
+} from "@/lib/mcp/tools/capabilities";
+import { collectionMaxSensitivity } from "@/lib/confidentiality/sql";
 import { actorFields } from "./audit";
-import { createApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
+import { assertWithinCallerCeiling, createApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
 import { createCollectionCommand } from "./collections";
 // The service is the aggregate root over its channels' grants: it mutates
 // them through the NON-PUBLIC cores (the generic commands would reject a
@@ -89,6 +115,19 @@ import {
 import { uploadFileCommand } from "./uploaded-files";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
+import { requiresCollections } from "@/lib/services/input-paths";
+import { resolveServicePreset } from "@/lib/services/presets";
+import { missingServiceRuntimePrerequisites } from "@/lib/services/runtime-prereqs";
+import { runtimeEndpointFor } from "@/lib/runtime/urls";
+import { findBindingsForGrants } from "@/lib/grants/target-bindings";
+import { listEnablements, upsertEnablement } from "@/lib/services/channel-enablements";
+import {
+  adoptDiscoveredReach,
+  resolveChannelUpstream,
+  resolveChannelUpstreams,
+  type ChannelUpstream,
+} from "@/lib/services/channel-upstream";
+import type { ServiceChannelCredentialMode } from "@/lib/schemas/service";
 import {
   resolveServiceAccessBoundaryGuidance,
   serviceEndpointAuthModes,
@@ -154,10 +193,65 @@ export async function updateServiceCommand(
       params: { slug, ...patch },
     },
     async () => {
-      const row = await updateService(existing.id, patch);
+      // Empty slice normalizes to NULL — "no avgränsning"; an empty reach is
+      // expressed on the collection axis, mirroring the grant write path.
+      const normalized = {
+        ...patch,
+        ...(patch.knowledgeTags !== undefined
+          ? { knowledgeTags: patch.knowledgeTags?.length ? patch.knowledgeTags : null }
+          : {}),
+      };
+      // Caller-ceiling attenuation: a capability change re-stamps every live
+      // channel grant via the sync — an api-key caller may only declare
+      // capabilities within its own ceiling (operators are unrestricted).
+      if (patch.capabilities) {
+        await assertWithinCallerCeiling(authz, {
+          capabilities: patch.capabilities as Capability[],
+          surfaces: ["mcp"],
+        });
+      }
+      const row = await updateService(existing.id, normalized);
       if (!row) throw serviceNotFound(slug);
-      if (patch.capabilities) await syncServiceChannels(authz, existing.id);
+      // Both the capability set and the tag slice are channel-borne policy —
+      // re-stamp every live channel grant when either changes.
+      if (patch.capabilities || patch.knowledgeTags !== undefined) {
+        await syncServiceChannels(authz, existing.id);
+      }
       return row;
+    },
+  );
+}
+
+/**
+ * Replace a service's content tags. Tags are the registry's grouping dimension
+ * (förvaltning, verksamhetsområde) — the one field that makes ~40 services
+ * sliceable. Same replace-semantics and `resource_tag` store as collections, so
+ * the shared editor and facet helpers work unchanged.
+ */
+export async function setServiceContentTagsCommand(
+  authz: AuthzContext,
+  slug: string,
+  tags: { key: string; label: string }[],
+): Promise<{ tagged: number }> {
+  authz.require("update", "Service");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.update",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { subtype: "set-tags", slug, scope: "content", tags },
+    },
+    async () => {
+      await replaceResourceTags(
+        "service",
+        existing.id,
+        tags.map((tag) => ({ key: tag.key, label: tag.label })),
+        db,
+        "content",
+      );
+      return { tagged: tags.length };
     },
   );
 }
@@ -255,6 +349,13 @@ export async function attachServiceCollectionCommand(
       params: { slug, ...input },
     },
     async () => {
+      // Caller-ceiling attenuation: attaching a collection WIDENS every live
+      // channel grant via the sync — an api-key caller may only widen within
+      // its own ceiling (operators are unrestricted).
+      await assertWithinCallerCeiling(authz, {
+        collections: [input.collectionId],
+        surfaces: ["mcp"],
+      });
       await attachServiceCollection(existing.id, input.collectionId);
       await syncServiceChannels(authz, existing.id);
       return (await loadServiceBySlug(slug))!;
@@ -276,8 +377,11 @@ export async function detachServiceCollectionCommand(
   const existing = await requireService(slug);
   if (
     existing.collections.length === 1 &&
+    requiresCollections(existing.capabilityScope) &&
     existing.channels.some((channel) => !channel.grantRevoked)
   ) {
+    // Only a service whose capabilities READ a durable corpus is broken by
+    // losing its last space. A workbench-only service never had one.
     throw new ServiceCommandError(
       "LAST_KNOWLEDGE_ACTIVE_CHANNEL",
       {},
@@ -352,11 +456,8 @@ export async function attachServiceChannelCommand(
   if (!grant) throw grantNotFound(input.apiKeyId);
   if (grant.revokedAt !== null) throw grantRevoked(grant.name);
 
-  const [binding, endpoint] = await Promise.all([
-    findBindingForGrant(input.apiKeyId),
-    findCompletionEndpointByGrantId(input.apiKeyId),
-  ]);
-  assertChannelModeCompatible(input.mode, grant, { binding, endpoint });
+  const binding = await findBindingForGrant(input.apiKeyId);
+  assertChannelModeCompatible(input.mode, grant, { binding });
 
   const already = await findServiceForGrant(input.apiKeyId);
   if (already) {
@@ -370,23 +471,24 @@ export async function attachServiceChannelCommand(
   }
 
   const declaredIds = await listServiceCollectionIds(existing.id);
-  if (declaredIds.length === 0) {
+  if (declaredIds.length === 0 && requiresCollections(existing.capabilityScope)) {
     throw new ServiceCommandError(
-      "SERVICE_KNOWLEDGE_REQUIRED",
+      "NO_INPUT_PATH",
       {},
-      "attach knowledge to the service before adding a channel",
+      "this service's behavior reads a knowledge base, so attach one before adding a channel — or switch to a behavior that works on what the caller brings",
     );
   }
-  if (grant.collectionIds.length === 0) {
+  if (grant.collectionIds === null) {
     throw new ServiceCommandError(
       "GRANT_UNRESTRICTED",
       { grant: grant.name },
       `grant "${grant.name}" is unrestricted — service channels must be locked to exactly the service's knowledge`,
     );
   }
+  const grantCollectionIds = grant.collectionIds;
   const declared = new Set(declaredIds);
-  const reached = new Set(grant.collectionIds);
-  const outside = grant.collectionIds.filter((id) => !declared.has(id));
+  const reached = new Set(grantCollectionIds);
+  const outside = grantCollectionIds.filter((id) => !declared.has(id));
   const missing = declaredIds.filter((id) => !reached.has(id));
   if (outside.length > 0 || missing.length > 0) {
     throw new ServiceCommandError(
@@ -423,6 +525,14 @@ export async function attachServiceChannelCommand(
         input.label ?? grant.name,
         input.mode,
       );
+      // The avgränsning is service policy like the collection set — align the
+      // grant on attach (the next sync would rewrite it anyway; aligning now
+      // closes the drift window between attach and the first service save).
+      const declaredSlice = [...(existing.knowledgeTags ?? [])].sort().join(",");
+      const grantSlice = [...(grant.knowledgeTags ?? [])].sort().join(",");
+      if (declaredSlice !== grantSlice) {
+        await setApiKeyScope(input.apiKeyId, { knowledgeTags: existing.knowledgeTags ?? null });
+      }
       return (await loadServiceBySlug(slug))!;
     },
   );
@@ -481,13 +591,14 @@ export async function adoptServiceCandidateCommand(
   const grant = await loadApiKeyWithScope(input.apiKeyId);
   if (!grant) throw grantNotFound(input.apiKeyId);
   if (grant.revokedAt !== null) throw grantRevoked(grant.name);
-  if (grant.collectionIds.length === 0) {
+  if (grant.collectionIds === null) {
     throw new ServiceCommandError(
       "GRANT_UNRESTRICTED",
       { grant: grant.name },
       `grant "${grant.name}" is unrestricted — restrict it before reconciling it as a service`,
     );
   }
+  const grantCollectionIds = grant.collectionIds;
   const already = await findServiceForGrant(input.apiKeyId);
   if (already) {
     throw new ServiceCommandError(
@@ -512,8 +623,11 @@ export async function adoptServiceCandidateCommand(
     capabilities: [...(grant.capabilities ?? IMPLICIT_CAPABILITIES)].filter(
       (capability) => !isExplicitOnlyCapability(capability),
     ) as NonNullable<ServiceCreate["capabilities"]>,
+    // Adoption declares the service FROM the grant — inherit its avgränsning,
+    // or the first channel sync would silently wipe the grant's slice.
+    knowledgeTags: grant.knowledgeTags,
   });
-  for (const collectionId of grant.collectionIds) {
+  for (const collectionId of grantCollectionIds) {
     await attachServiceCollectionCommand(authz, input.slug, { collectionId });
   }
   const candidate = (await loadServiceCandidates()).candidates.find(
@@ -521,12 +635,7 @@ export async function adoptServiceCandidateCommand(
   );
   return attachServiceChannelCommand(authz, input.slug, {
     apiKeyId: input.apiKeyId,
-    mode:
-      candidate?.channels[0]?.type === "integration"
-        ? "managed_integration"
-        : candidate?.channels[0]?.type === "chat"
-          ? "completion_chat"
-          : "direct_mcp",
+    mode: candidate?.channels[0]?.type === "integration" ? "managed_integration" : "direct_mcp",
   });
 }
 
@@ -569,25 +678,37 @@ export async function createServiceFromSetupCommand(
  * Purpose is valid. Slug derived + deduped server-side; the builder resumes
  * from the persisted service afterwards (no separate setup-session state).
  *
- * A dedicated kunskapsyta named after the service is provisioned in the same
- * step (first attach becomes the content default) so the Kunskap step never
- * starts empty. Best-effort: when no default embedding model is configured
- * the collection cannot be created — the draft still lands and the builder's
- * empty state remains the recovery path.
+ * NO kunskapsyta is provisioned here. A knowledge space is one input path among
+ * several, and creating one up front pre-decided the question the Inputs step
+ * exists to ask — leaving an empty, unused space behind on every service that
+ * turned out to analyse attached files instead. The Inputs step creates one
+ * when, and only when, the operator picks durable knowledge.
+ *
+ * A `preset` answers Inputs and Behavior up front, for services that have
+ * nothing to configure (see `@/lib/services/presets`). The draft then opens on
+ * Destination, the one genuine choice left. An explicit `capabilities` wins over
+ * the preset's — a caller that spells them out has already decided.
  */
 export async function createServiceDraftCommand(
   authz: AuthzContext,
   input: ServiceCreateDraft,
 ): Promise<ServiceDetail> {
   authz.require("create", "Service");
+  const preset = input.preset ? resolveServicePreset(input.preset) : null;
+  const { preset: _preset, ...declaration } = input;
   const slug = await uniqueServiceSlug(slugify(input.name, "tjanst"));
-  await createServiceCommand(authz, { slug, ...input });
-  await saveServiceSetupStateCommand(authz, slug, { step: "knowledge" });
-  try {
-    await provisionServiceKnowledgeCommand(authz, slug, {});
-  } catch (error) {
-    console.warn(`service draft "${slug}": knowledge space not auto-provisioned —`, error);
-  }
+  await createServiceCommand(authz, {
+    slug,
+    ...declaration,
+    ...(preset && !input.capabilities
+      ? { capabilities: preset.capabilities as NonNullable<ServiceCreate["capabilities"]> }
+      : {}),
+  });
+  await saveServiceSetupStateCommand(
+    authz,
+    slug,
+    preset ? { step: "destination", inputChoices: preset.inputChoices } : { step: "inputs" },
+  );
   return requireService(slug);
 }
 
@@ -648,7 +769,7 @@ export async function provisionServiceKnowledgeCommand(
     slug: collectionSlug,
     name: collectionName,
   });
-  return attachServiceCollectionCommand(authz, slug, { collectionId: created.collection.id });
+  return attachServiceCollectionCommand(authz, slug, { collectionId: created.id });
 }
 
 /**
@@ -682,16 +803,20 @@ export async function uploadServiceDocumentCommand(
   );
 }
 
-/** One-time credential returned by a direct-MCP publish (cleartext shown once). */
+/**
+ * One-time reveal returned by an inbound publish. For `direct_mcp` the
+ * cleartext bearer is shown once; for `public_mcp` it is null — the channel is
+ * anonymous and the enforcement grant's bearer is never handed out.
+ */
 export type ServicePublishCredential = {
   apiKeyId: string;
-  cleartext: string;
+  cleartext: string | null;
   endpoints: { slug: string; name: string; mcpUrl: string }[];
 };
 
 export type ServicePublishResult = {
   detail: ServiceDetail;
-  /** Set only for `direct_mcp` publishes. */
+  /** Set for the inbound publishes (`direct_mcp`, `public_mcp`). */
   credential: ServicePublishCredential | null;
 };
 
@@ -721,54 +846,84 @@ export async function publishServiceChannelCommand(
   authz.require("manage", "ApiKey");
   const existing = await requireService(slug);
   const declaredIds = existing.collections.map((c) => c.collectionId);
-  if (declaredIds.length === 0) {
-    throw new ServiceCommandError("NO_KNOWLEDGE");
+  // Input path: a service whose behavior reads a durable corpus needs one. A
+  // service that works on what the caller brings (an ephemeral file analysis)
+  // publishes with zero knowledge spaces, and its grant gets an explicit EMPTY
+  // ceiling rather than an unrestricted one.
+  if (declaredIds.length === 0 && requiresCollections(existing.capabilityScope)) {
+    throw new ServiceCommandError("NO_INPUT_PATH");
   }
-  const documents = await loadServiceDocumentStats(declaredIds);
-  if (documents.ready + documents.pending + documents.failed === 0) {
-    throw new ServiceCommandError("NO_DOCUMENTS");
+  // Document checks apply only to declared durable knowledge.
+  if (declaredIds.length > 0) {
+    const documents = await loadServiceDocumentStats(declaredIds);
+    if (documents.ready + documents.pending + documents.failed === 0) {
+      throw new ServiceCommandError("NO_DOCUMENTS");
+    }
+    if (documents.ready + documents.pending === 0) {
+      throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
+    }
   }
-  if (documents.ready + documents.pending === 0) {
-    throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
+  // Runtime prerequisites, asked of the SERVICE's resolved policy rather than
+  // the deployment defaults: a capability whose model does not resolve — never
+  // registered, or disabled by this service's own policy — would materialize no
+  // tools at all, so the channel would publish a surface missing what it
+  // declares.
+  const missingPrereqs = await missingServiceRuntimePrerequisites(
+    existing.id,
+    existing.capabilityScope,
+  );
+  if (missingPrereqs.length > 0) {
+    throw new ServiceCommandError(
+      "RUNTIME_PREREQ_MISSING",
+      { models: missingPrereqs.join(", ") },
+      `this service's behavior needs a ${missingPrereqs.join(" and ")} model, but its runtime policy resolves none (not registered on the deployment, or disabled for this service) — those tools would never materialize`,
+    );
   }
   if (input.acknowledgeAccess !== true) {
     throw new ServiceCommandError("ACCESS_ACK_REQUIRED");
   }
   const destination = input.destination;
 
-  // Pre-flight the endpoint reach BEFORE anything is minted: which of the
-  // service's endpoints can this destination actually authenticate against?
-  // Integrations declare their supported auth modes in the vendor adapter
-  // (static bearer everywhere; Eneo also brokers per-user SSO tokens against
-  // enterprise_oauth endpoints); the direct-MCP reveal hands out a bearer, so
-  // it is api_key-only. Failing here — a deterministic local check — beats
-  // leaving an orphaned grant plus a channel whose retry can never succeed.
-  const servers = await listMcpServers();
-  const { endpoints: reachableEndpoints } = await resolveGrantConnections(
-    { collectionIds: declaredIds, capabilities: existing.capabilityScope },
-    servers,
-  );
-  const supportedModes =
-    destination.kind === "integration"
-      ? serviceEndpointAuthModes(destination.target)
-      : (["api_key"] as const);
-  const publishableEndpoints = reachableEndpoints.filter((e) =>
-    supportedModes.includes(e.authMode),
-  );
-  if (publishableEndpoints.length === 0) {
-    if (reachableEndpoints.length > 0) {
-      const slugs = reachableEndpoints.map((e) => e.slug).join(", ");
+  // No endpoint-reachability pre-flight any more: the channel's runtime URL
+  // exists the moment its row does, so there is nothing to be unreachable. What
+  // the destination DOES decide is how callers authenticate there. Only a
+  // destination whose adapter brokers per-user tokens can take an SSO channel;
+  // a `public_mcp` destination serves anonymously.
+  const credentialMode: ServiceChannelCredentialMode =
+    destination.kind === "public_mcp"
+      ? "none"
+      : destination.kind === "integration" &&
+          destination.target.type === "eneo" &&
+          destination.target.perUserSso === true &&
+          serviceEndpointAuthModes(destination.target).includes("enterprise_oauth")
+        ? "enterprise_oauth"
+        : "api_key";
+
+  if (destination.kind === "public_mcp") {
+    // An anonymous surface must not carry session intake: uploads onto a
+    // public channel are an open write path (storage, transcription spend).
+    const intake = (existing.capabilityScope ?? []).filter((capability) =>
+      PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES.has(capability),
+    );
+    if (intake.length > 0) {
       throw new ServiceCommandError(
-        "ENDPOINT_AUTH_UNSUPPORTED",
-        { endpoints: slugs },
-        `this destination cannot authenticate against the service's endpoint(s) (${slugs}) — their OAuth auth mode needs a destination with per-user SSO support, or switch the endpoints to api_key mode`,
+        "PUBLIC_CHANNEL_CAPABILITY",
+        { capabilities: intake.join(", ") },
+        `a public channel cannot carry session-intake capabilities (${intake.join(", ")}) — anyone on the internet could upload`,
       );
     }
-    throw new ServiceCommandError(
-      "NO_REACHABLE_ENDPOINT",
-      {},
-      "the service's knowledge is not wired into any MCP endpoint; check the knowledge spaces' paired endpoints",
-    );
+    // Bell-LaPadula at the front door: everything the channel can serve must
+    // be classified public. The high-water mark per attached space decides.
+    for (const attached of existing.collections) {
+      const level = await collectionMaxSensitivity(attached.collectionId);
+      if (level !== "public") {
+        throw new ServiceCommandError(
+          "PUBLIC_CHANNEL_SENSITIVITY",
+          { collection: attached.name, level },
+          `knowledge space "${attached.name}" carries ${level} content — a public channel serves only public-classified content`,
+        );
+      }
+    }
   }
 
   if (destination.kind === "integration") {
@@ -786,23 +941,62 @@ export async function publishServiceChannelCommand(
       throw new ServiceCommandError("ASSISTANT_REQUIRED");
     }
 
-    // Pre-flight the endpoint collision the provisioner would reject: a
-    // downstream tool server is keyed by URL, so a collection already exposed
-    // on this connection by ANOTHER grant cannot be published again. Typical
-    // cause: the service reuses a knowledge space that an older delivery
-    // already exposes; adopt that delivery via the migration inbox.
-    const occupied = await sharedToolServerUrls(destination.target.connectionId, "");
-    const conflicts = publishableEndpoints.filter((e) => occupied.has(e.mcpUrl));
-    if (conflicts.length > 0) {
-      throw new ServiceCommandError(
-        "INTEGRATION_KNOWLEDGE_CONFLICT",
-        { collections: conflicts.map((endpoint) => endpoint.slug).join(", ") },
-        `knowledge already published to this integration by another grant (${conflicts
-          .map((e) => e.slug)
-          .join(
-            ", ",
-          )}) — unpublish or adopt that delivery first, or use a dedicated knowledge space`,
+    // The endpoint-collision pre-flight is gone with paired endpoints. A
+    // downstream tool server is keyed by URL, and a channel's runtime URL is
+    // minted per channel, so two services can no longer collide on a shared
+    // knowledge space's endpoint. The provisioner keeps a same-URL guard as a
+    // double-publish race check.
+  }
+
+  // ONE channel per connection: the vendor registers the server GLOBALLY, so
+  // a second publish into the same connection must extend the existing
+  // channel's reach — enabling the new space/assistant under the one
+  // registration — never mint a sibling grant and a look-alike registration
+  // ("Ladan · Filanalys (2)"). Spaces and assistants are enablements on the
+  // channel, which is exactly the vendor's own model.
+  if (destination.kind === "integration") {
+    const liveManaged = existing.channels.filter(
+      (entry) => !entry.grantRevoked && entry.mode === "managed_integration",
+    );
+    const managedBindings = await findBindingsForGrants(liveManaged.map((c) => c.apiKeyId));
+    const reuse = managedBindings.find(
+      (b) =>
+        b.targetType === destination.target.type &&
+        b.connectionId === destination.target.connectionId,
+    );
+    if (reuse) {
+      const channelRow = liveManaged.find((entry) => entry.apiKeyId === reuse.apiKeyId)!;
+      await withAudit(
+        {
+          action: "admin.service.enable_channel_surface",
+          ...actorFields(authz),
+          targetType: "service",
+          targetId: existing.id,
+          params: {
+            slug,
+            apiKeyId: reuse.apiKeyId,
+            destination: { kind: destination.kind, target: destination.target },
+          },
+        },
+        async () => {
+          await attemptChannelOperation(existing.id, reuse.apiKeyId, "sync", async () =>
+            provisionGrantToTargetCore({ apiKeyId: reuse.apiKeyId, target: destination.target }),
+          );
+          // Per-space acknowledgment: enabling a NEW space extends who can
+          // reach the service, and the operator confirmed exactly that.
+          await stampSpaceAcknowledgment(channelRow.id, destination.target, authz.actorRef);
+        },
       );
+      // The remedy-clears-its-warning rule applies here too: the enable just
+      // changed the destination, so the cached upstream verdict is stale.
+      const enabledBinding = await findBindingForGrant(reuse.apiKeyId);
+      if (enabledBinding) {
+        await resolveChannelUpstream(authz, enabledBinding, { force: true, sweep: false }).catch(
+          () => {},
+        );
+      }
+      await saveServiceSetupState(existing.id, null);
+      return { detail: await requireService(slug), credential: null };
     }
   }
 
@@ -810,16 +1004,21 @@ export async function publishServiceChannelCommand(
     input.label ??
     (destination.kind === "integration"
       ? `${destination.presentation.integrationLabel} · ${destination.presentation.destinationLabel}`
-      : "MCP");
+      : destination.kind === "public_mcp"
+        ? "Public MCP"
+        : "MCP");
   const grant = await createApiKeyCommand(authz, {
     name: `${existing.name} · ${label}`,
     collections: declaredIds,
     capabilities: existing.capabilityScope as NonNullable<ApiKeyCreateInput["capabilities"]>,
+    // The service's declared avgränsning is channel-borne policy from birth —
+    // a fresh channel must not serve the whole corpus until the first sync.
+    knowledgeTags: existing.knowledgeTags ?? null,
     origin: "service",
     groupLabel: existing.name,
   });
 
-  await withAudit(
+  const { channelRef } = await withAudit(
     {
       action: "admin.service.publish_channel",
       ...actorFields(authz),
@@ -836,12 +1035,13 @@ export async function publishServiceChannelCommand(
       },
     },
     async () => {
-      await attachServiceChannel(
+      const attached = await attachServiceChannel(
         existing.id,
         grant.id,
         label,
         destination.kind === "integration" ? "managed_integration" : "direct_mcp",
         {
+          credentialMode,
           ...(destination.kind === "integration"
             ? {
                 publicationTarget: destination.target,
@@ -852,7 +1052,7 @@ export async function publishServiceChannelCommand(
           accessAcknowledgedBy: authz.actorRef,
         },
       );
-      return { channelGrantId: grant.id };
+      return { channelGrantId: grant.id, channelRef: attached.channelRef };
     },
   );
 
@@ -861,17 +1061,33 @@ export async function publishServiceChannelCommand(
     await attemptChannelOperation(existing.id, grant.id, "publish", async () =>
       provisionGrantToTargetCore({ apiKeyId: grant.id, target: destination.target }),
     );
+    // Stamp the per-space acknowledgment on the reach row the provisioner just
+    // recorded — the channel-level ack covers the first space by definition.
+    const freshDetail = await requireService(slug);
+    const attachedChannel = freshDetail.channels.find((entry) => entry.apiKeyId === grant.id);
+    if (attachedChannel) {
+      await stampSpaceAcknowledgment(attachedChannel.id, destination.target, authz.actorRef);
+    }
+  } else if (destination.kind === "public_mcp") {
+    // Anonymous surface: the reveal is the URL alone. The grant's bearer is
+    // deliberately NOT handed out — the grant is the enforcement row, not a
+    // credential, and nothing should ever authenticate as it.
+    credential = {
+      apiKeyId: grant.id,
+      cleartext: null,
+      endpoints: [
+        { slug: existing.slug, name: existing.name, mcpUrl: runtimeEndpointFor(channelRef) },
+      ],
+    };
   } else {
-    // Inbound-only: nothing to provision. The pre-flighted api_key endpoints
-    // are what the reveal shows as copyable URL + bearer pairs.
+    // Inbound-only: nothing to provision. The reveal hands out ONE URL — the
+    // channel's runtime endpoint — plus the bearer that opens it.
     credential = {
       apiKeyId: grant.id,
       cleartext: grant.cleartext,
-      endpoints: publishableEndpoints.map((e) => ({
-        slug: e.slug,
-        name: e.name,
-        mcpUrl: e.mcpUrl,
-      })),
+      endpoints: [
+        { slug: existing.slug, name: existing.name, mcpUrl: runtimeEndpointFor(channelRef) },
+      ],
     };
   }
   await saveServiceSetupState(existing.id, null);
@@ -924,6 +1140,14 @@ export async function syncServiceChannelCommand(
           provisionGrantToTargetCore({ apiKeyId, target }),
         );
       }
+      // The remedy must clear the warning it fixed: a re-sync that reattached
+      // the wiring would otherwise keep serving the stored fault for the cache
+      // TTL. Probe-only (no sweep) and best-effort — a slow destination must
+      // not fail a sync that already succeeded.
+      const synced = await findBindingForGrant(apiKeyId);
+      if (synced) {
+        await resolveChannelUpstream(authz, synced, { force: true, sweep: false }).catch(() => {});
+      }
       return requireService(slug);
     },
   );
@@ -936,10 +1160,6 @@ export async function syncServiceChannelCommand(
  *    dedicated grant, detach the channel. A teardown failure keeps the channel
  *    (with the error recorded) so the operation stays retryable.
  *  - `direct_mcp`: nothing is provisioned — revoke the grant and detach.
- *  - `completion_chat`: the endpoint owns its grant, so delete the completion
- *    endpoint AND its grant as one lifecycle operation (never a disabled
- *    endpoint backed by a revoked grant). The grant deletion cascades the
- *    channel row.
  */
 export async function unpublishServiceChannelCommand(
   authz: AuthzContext,
@@ -961,22 +1181,6 @@ export async function unpublishServiceChannelCommand(
       params: { slug, apiKeyId, mode: channel.mode },
     },
     async () => {
-      if (channel.mode === "completion_chat") {
-        const endpoint = await findCompletionEndpointByGrantId(apiKeyId);
-        if (endpoint) {
-          // Endpoint + grant are deleted in one transaction; deleting the
-          // grant cascades the channel row only after the transaction commits.
-          const deleted = await deleteCompletionEndpointBySlug(endpoint.slug);
-          if (!deleted.found) throw new Error(`completion endpoint "${endpoint.slug}" not found`);
-        } else {
-          // Endpoint already gone — hard-delete the orphaned internal grant;
-          // its FK cascade removes the channel row.
-          const deleted = await deleteApiKey(apiKeyId);
-          if (!deleted) throw new Error(`api_key ${apiKeyId} not found`);
-        }
-        return requireService(slug);
-      }
-
       const binding = await findBindingForGrant(apiKeyId);
       if (binding) {
         try {
@@ -1010,9 +1214,6 @@ export async function unpublishServiceChannelCommand(
  *    rotation would silently break it. Refresh by re-provisioning the recorded
  *    destination — the provisioner rotates and installs the new bearer. No
  *    cleartext to show.
- *  - `completion_chat`: the grant's bearer is internal and unusable (the
- *    `chat` surface is rejected on every wire) — rotation is meaningless and
- *    hidden in the UI.
  */
 export async function rotateServiceChannelCommand(
   authz: AuthzContext,
@@ -1027,14 +1228,6 @@ export async function rotateServiceChannelCommand(
   if (channel.grantRevoked) {
     throw channelRevoked(channel.label);
   }
-  if (channel.mode === "completion_chat") {
-    throw new ServiceCommandError(
-      "ROTATION_UNAVAILABLE",
-      {},
-      "a completion-chat channel's bearer is internal and never leaves the server — there is nothing to rotate",
-    );
-  }
-
   return withAudit(
     {
       action: "admin.service.rotate_channel",
@@ -1044,6 +1237,16 @@ export async function rotateServiceChannelCommand(
       params: { slug, apiKeyId, mode: channel.mode },
     },
     async () => {
+      // An anonymous channel's grant is an internal enforcement row — its
+      // bearer is ignored on the channel itself but would authenticate on any
+      // remaining api_key endpoint, so its cleartext must never be revealed.
+      if (channel.credentialMode === "none") {
+        throw new ServiceCommandError(
+          "ROTATION_UNAVAILABLE",
+          { channel: channel.label },
+          `channel "${channel.label}" is a public (anonymous) channel — its internal bearer is never revealed, so there is nothing to rotate`,
+        );
+      }
       if (channel.mode === "direct_mcp") {
         const rotated = await rotateApiKey(apiKeyId);
         if (!rotated) throw new Error(`api_key ${apiKeyId} not found`);
@@ -1065,6 +1268,405 @@ export async function rotateServiceChannelCommand(
       return { detail: await requireService(slug), cleartext: null };
     },
   );
+}
+
+/**
+ * Toggle REST intake on a direct-MCP channel: the channel's bearer becomes
+ * valid on the push-ingestion REST surface (`/api/sources/{id}/documents*`),
+ * assigned to push sources feeding the service's knowledge. This is the
+ * sanctioned path for surface changes on a service-owned grant — the generic
+ * grant commands reject them (`GRANT_SERVICE_OWNED`).
+ *
+ * Only `api_key`-credential channels qualify: an SSO or public channel's
+ * bearer is never distributed, so a REST surface on it would be unreachable
+ * (public) or a credential leak (SSO).
+ */
+export async function setServiceChannelRestIntakeCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: ServiceChannelRestIntake,
+): Promise<ServiceDetail> {
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  const channel = existing.channels.find((entry) => entry.apiKeyId === input.apiKeyId);
+  if (!channel) throw channelNotFound(input.apiKeyId, existing.name);
+  if (channel.grantRevoked) throw channelRevoked(channel.label);
+  if (channel.credentialMode !== "api_key") {
+    throw new ServiceCommandError(
+      "CHANNEL_MODE_INCOMPATIBLE",
+      { channel: channel.label },
+      `channel "${channel.label}" does not use a distributable bearer (${channel.credentialMode}) — REST intake needs an api_key channel`,
+    );
+  }
+  if (input.enabled && !(existing.capabilityScope ?? []).includes("ingest")) {
+    throw new ServiceCommandError(
+      "REST_INTAKE_REQUIRES_INGEST",
+      {},
+      "REST intake requires the service to declare the `ingest` capability — the push API rejects the bearer without it",
+    );
+  }
+
+  const declaredIds = existing.collections.map((c) => c.collectionId);
+  let dataSourceIds: string[] = [];
+  if (input.enabled) {
+    // The assignable universe is the push sources feeding the service's
+    // knowledge — an explicit pick outside it would widen past the declaration.
+    const pushSources =
+      declaredIds.length > 0
+        ? await db
+            .select({ id: dataSource.id, name: dataSource.name })
+            .from(dataSource)
+            .where(and(eq(dataSource.kind, "push"), inArray(dataSource.collectionId, declaredIds)))
+        : [];
+    if (input.dataSourceIds) {
+      const known = new Map(pushSources.map((s) => [s.id, s.name]));
+      for (const id of input.dataSourceIds) {
+        if (!known.has(id)) {
+          throw new ServiceCommandError(
+            "REST_INTAKE_SOURCE_OUT_OF_SCOPE",
+            { source: id },
+            `push source ${id} does not feed any of this service's knowledge spaces`,
+          );
+        }
+      }
+      dataSourceIds = input.dataSourceIds;
+    } else {
+      dataSourceIds = pushSources.map((s) => s.id);
+    }
+  }
+
+  return withAudit(
+    {
+      action: "admin.service.set_channel_rest_intake",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: {
+        slug,
+        apiKeyId: input.apiKeyId,
+        enabled: input.enabled,
+        dataSourceIds,
+      },
+    },
+    async () => {
+      await setApiKeyScope(input.apiKeyId, {
+        surfaces: input.enabled ? ["mcp", "rest"] : ["mcp"],
+      });
+      await setApiKeyDataSources(input.apiKeyId, dataSourceIds);
+      return (await loadServiceBySlug(slug))!;
+    },
+  );
+}
+
+/**
+ * The "Direct access" quick create — one call composing the existing cores:
+ * draft → attach knowledge → declare capabilities → publish a direct-MCP
+ * channel. Every gate the builder enforces still runs (publish gates,
+ * caller-ceiling attenuation, audit per step); this skips steps, not checks.
+ * Returns the show-once credential like a manual publish.
+ *
+ * Management-MCP only (`create_direct_service`): the operator UI deliberately
+ * has no express door — the builder covers the same path with direct MCP as
+ * its destination default — so scripts are this command's one consumer.
+ */
+export async function createDirectServiceCommand(
+  authz: AuthzContext,
+  input: ServiceDirectCreate,
+): Promise<ServicePublishResult> {
+  authz.require("create", "Service");
+  authz.require("manage", "ApiKey");
+  const draft = await createServiceDraftCommand(authz, { name: input.name });
+  for (const collectionId of input.collectionIds) {
+    await attachServiceCollectionCommand(authz, draft.slug, { collectionId });
+  }
+  if (input.capabilities) {
+    await updateServiceCommand(authz, draft.slug, { capabilities: input.capabilities });
+  }
+  return publishServiceChannelCommand(authz, draft.slug, {
+    destination: { kind: "direct_mcp" },
+    acknowledgeAccess: input.acknowledgeAccess,
+  });
+}
+
+/** One collection row in a channel diagnosis, with the reason it is (un)reachable. */
+export type ChannelDiagnosisCollection = {
+  collectionId: string;
+  name: string;
+  reachable: boolean;
+  /** `ok` | `abacNarrowed` (bindings dropped it for this subject) | `clampedEmpty` (explicit empty ceiling). */
+  reason: "ok" | "abacNarrowed" | "clampedEmpty";
+};
+
+export type ChannelDiagnosis = {
+  channel: { label: string; mode: string; credentialMode: string; revoked: boolean };
+  surfaces: string[];
+  /** Effective capability scope (null = every implicit bundle). */
+  capabilities: string[] | null;
+  knowledgeTags: string[] | null;
+  abacActive: boolean;
+  unmappedUserAccess: string;
+  collections: ChannelDiagnosisCollection[];
+  /**
+   * What this channel actually RUNS on: the service's runtime policy resolved
+   * against the current deployment defaults, plus how many axes the service
+   * overrides. A null model here is why a tool is missing from the surface, so
+   * the diagnosis answers "where did my audio tools go?" as well as "what can
+   * this reach?".
+   */
+  runtime: RuntimeToolModels & { overrides: number };
+  /** Set when a probe bearer was supplied. */
+  probe?: {
+    recognised: boolean;
+    thisChannel: boolean;
+    /** The owning service of the probed bearer's channel, when any. */
+    serviceSlug: string | null;
+  };
+};
+
+/**
+ * Read-only diagnosis of a channel's effective access — resolves the ceiling
+ * exactly as the wire does (`resolveApiKeyGrant` → ABAC narrowing), optionally
+ * for a simulated end-user subject, and optionally identifies which channel a
+ * presented bearer belongs to. No mutation, no audit.
+ */
+export async function diagnoseServiceChannelCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: ServiceChannelDiagnose,
+): Promise<ChannelDiagnosis> {
+  authz.require("read", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  const channel = existing.channels.find((entry) => entry.apiKeyId === input.apiKeyId);
+  if (!channel) throw channelNotFound(input.apiKeyId, existing.name);
+
+  const scope = await loadApiKeyWithScope(input.apiKeyId);
+  const grant = await resolveApiKeyGrant(input.apiKeyId);
+  if (!scope || !grant) throw channelNotFound(input.apiKeyId, existing.name);
+
+  const [resolvedRuntime, declaredPolicy] = await Promise.all([
+    resolveServiceRuntimePolicy(existing.id),
+    loadServiceRuntimePolicy(existing.id),
+  ]);
+
+  const subject: CallerIdentity | null = input.subject
+    ? {
+        sub: "diagnosis-simulator",
+        email: null,
+        name: null,
+        preferredUsername: null,
+        issuer: "urn:ladan:diagnosis",
+        scopes: [],
+        roles: input.subject.roles,
+        groups: input.subject.groups,
+        tenant: null,
+        assurance: "verified",
+        source: "oauth",
+        raw: {},
+      }
+    : null;
+  const narrowed = await narrowCollectionCeilingForSubject(grant, grant.ceiling, subject);
+
+  const reachableIds = new Set(
+    narrowed.collectionIds ?? existing.collections.map((c) => c.collectionId),
+  );
+  const clampedEmpty = narrowed.collectionIds !== null && narrowed.collectionIds.length === 0;
+  const collections: ChannelDiagnosisCollection[] = existing.collections.map((c) => {
+    const reachable = reachableIds.has(c.collectionId);
+    return {
+      collectionId: c.collectionId,
+      name: c.name,
+      reachable,
+      reason: reachable ? "ok" : clampedEmpty ? "clampedEmpty" : "abacNarrowed",
+    };
+  });
+
+  let probe: ChannelDiagnosis["probe"];
+  if (input.probeBearer) {
+    const resolved = await resolveApiKey(input.probeBearer);
+    if (!resolved) {
+      probe = { recognised: false, thisChannel: false, serviceSlug: null };
+    } else {
+      const owner = await findServiceForGrant(resolved.apiKeyId);
+      probe = {
+        recognised: true,
+        thisChannel: resolved.apiKeyId === input.apiKeyId,
+        serviceSlug: owner?.slug ?? null,
+      };
+    }
+  }
+
+  return {
+    channel: {
+      label: channel.label,
+      mode: channel.mode,
+      credentialMode: channel.credentialMode,
+      revoked: channel.grantRevoked,
+    },
+    surfaces: scope.surfaces,
+    capabilities: grant.ceiling.capabilities,
+    knowledgeTags: grant.ceiling.knowledgeTags ?? null,
+    abacActive: grant.bindings.length > 0,
+    unmappedUserAccess: grant.unmappedUserAccess,
+    collections,
+    runtime: { ...resolvedRuntime, overrides: countPolicyOverrides(declaredPolicy) },
+    ...(probe ? { probe } : {}),
+  };
+}
+
+/**
+ * Enable, update, or disable (`config: null`) the service's DCAT surface
+ * (`/dcat/{serviceSlug}/…` over the declared knowledge spaces). Enabling
+ * backfills the change log for those collections so the feed is complete from
+ * day one. Anonymous harvesting additionally requires a live public (`none`)
+ * channel — stated here, enforced by the resolver per request.
+ */
+export async function setServiceDcatCommand(
+  authz: AuthzContext,
+  slug: string,
+  config: DcatEndpointConfig | null,
+): Promise<ServiceDetail> {
+  authz.require("update", "Service");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.set_dcat",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug, enabled: config !== null },
+    },
+    async () => {
+      await db.update(service).set({ dcat: config }).where(eq(service.id, existing.id));
+      if (config) {
+        await seedDcatChangelogForCollections(existing.collections.map((c) => c.collectionId));
+      }
+      return (await loadServiceBySlug(slug))!;
+    },
+  );
+}
+
+/** The service's declared runtime policy, plus what it resolves to right now. */
+export async function getServiceRuntimePolicyCommand(
+  authz: AuthzContext,
+  slug: string,
+): Promise<{ declared: ServiceRuntimePolicy; resolved: RuntimeToolModels; overrides: number }> {
+  authz.require("read", "Service");
+  const existing = await requireService(slug);
+  const [declared, resolved] = await Promise.all([
+    loadServiceRuntimePolicy(existing.id),
+    resolveServiceRuntimePolicy(existing.id),
+  ]);
+  return { declared, resolved, overrides: countPolicyOverrides(declared) };
+}
+
+/**
+ * Declare which models and retrieval settings this service's channels run on.
+ *
+ * Gated on `manage ApiKey` as well as `update Service`: the change takes effect
+ * on every live channel the moment it is saved, so it is a change to what the
+ * service SERVES, not just to how it is described.
+ *
+ * The patch is per-axis — an omitted axis keeps its current declaration, so a
+ * caller can pin a reranker without restating the rest.
+ */
+export async function setServiceRuntimePolicyCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: ServiceRuntimePolicyInput,
+): Promise<ServiceRuntimePolicy> {
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.set_runtime_policy",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug, ...input },
+    },
+    async () => {
+      const current = await loadServiceRuntimePolicy(existing.id);
+      const next: ServiceRuntimePolicy = {
+        completion: input.completion
+          ? { mode: input.completion.mode, modelId: input.completion.modelId ?? null }
+          : current.completion,
+        transcription: input.transcription
+          ? { mode: input.transcription.mode, modelId: input.transcription.modelId ?? null }
+          : current.transcription,
+        groundedness: input.groundedness
+          ? { mode: input.groundedness.mode, modelId: input.groundedness.modelId ?? null }
+          : current.groundedness,
+        rerank: input.rerank
+          ? { mode: input.rerank.mode, modelId: input.rerank.modelId ?? null }
+          : current.rerank,
+        authorityFloor:
+          input.authorityFloor !== undefined ? input.authorityFloor : current.authorityFloor,
+        noMix: input.noMix ?? current.noMix,
+        groundednessSamplePercent:
+          input.groundednessSamplePercent !== undefined
+            ? input.groundednessSamplePercent
+            : current.groundednessSamplePercent,
+        resultUi: input.resultUi !== undefined ? input.resultUi : current.resultUi,
+      };
+      await assertFloorNotLowered(authz, next.authorityFloor);
+      await validateServiceRuntimePolicy(existing.id, next);
+      return saveServiceRuntimePolicy(existing.id, next);
+    },
+  );
+}
+
+/** Drop every override — back to deployment defaults on every axis. */
+export async function clearServiceRuntimePolicyCommand(
+  authz: AuthzContext,
+  slug: string,
+): Promise<ServiceRuntimePolicy> {
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.clear_runtime_policy",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug },
+    },
+    async () => {
+      await clearServiceRuntimePolicy(existing.id);
+      return INHERITED_POLICY;
+    },
+  );
+}
+
+/**
+ * Authority-floor attenuation. The floor is a Biba integrity level, so it
+ * attenuates in the OPPOSITE direction from every reach axis: a delegated
+ * caller may RAISE a floor, never lower it. Clearing a floor is the lowest
+ * setting of all, so it counts as lowering.
+ *
+ * The caller's own floor is the one its service declares — the floor is service
+ * policy, so a grant that is not a service channel inherits none and this is a
+ * no-op. Operators (UI) are unrestricted, exactly like the reach ceiling.
+ */
+async function assertFloorNotLowered(
+  authz: AuthzContext,
+  childFloor: AuthorityTier | null,
+): Promise<void> {
+  if (authz.actorKind !== "api-key" || !authz.actorRef) return;
+  const owner = await findServiceForGrant(authz.actorRef);
+  if (!owner) return;
+  const parentFloor = (await loadServiceRuntimePolicy(owner.serviceId)).authorityFloor;
+  if (!parentFloor) return;
+  if (!childFloor || compareTier(childFloor, parentFloor) < 0) {
+    throw new ServiceCommandError(
+      "RUNTIME_POLICY_FLOOR_LOWERED",
+      { floor: parentFloor },
+      `the calling grant's service fixes an authority floor of "${parentFloor}" — a delegated caller may raise a floor, never lower it`,
+    );
+  }
 }
 
 /**
@@ -1212,7 +1814,7 @@ export async function migrateEligibleServicesCommand(
         groupLabel: null,
         state: "active",
         collections: entry.collections.map((c) => ({ ...c, slug: "" })),
-        unrestricted: grant.collectionIds.length === 0,
+        unrestricted: grant.collectionIds === null,
         needsReview: [],
       },
       grant.capabilities,
@@ -1234,7 +1836,7 @@ export async function migrateEligibleServicesCommand(
           apiKeyId: entry.apiKeyId,
           slug,
           mode: verdict.mode,
-          collections: grant.collectionIds,
+          collections: grant.collectionIds ?? [],
         },
       },
       async () => {
@@ -1245,9 +1847,14 @@ export async function migrateEligibleServicesCommand(
           // operator's own words. Swedish: purpose is operator content.
           purpose: `Importerad från åtkomsten "${grant.name}" — granska och beskriv tjänstens syfte.`,
           capabilities: verdict.capabilities,
+          // Adoption declares the service FROM the grant, so it must inherit the
+          // grant's avgränsning too. Without this the service lands with no
+          // slice while the grant still carries one, and the first `syncServiceChannels`
+          // pushes that NULL back down and silently widens the grant's reach.
+          knowledgeTags: grant.knowledgeTags,
           origin: "migrated",
         });
-        for (const collectionId of grant.collectionIds) {
+        for (const collectionId of grant.collectionIds ?? []) {
           await attachServiceCollection(row.id, collectionId);
         }
         await attachServiceChannel(row.id, entry.apiKeyId, grant.name, verdict.mode, {
@@ -1267,6 +1874,18 @@ export async function migrateEligibleServicesCommand(
       },
     );
     migrated.push({ apiKeyId: entry.apiKeyId, slug });
+
+    const adopted = await loadServiceBySlug(slug);
+    if (!adopted) continue;
+    // Managed deliveries re-sync immediately: the provisioner swaps the
+    // installed URL to the channel's runtime endpoint (`/mcp/runtime/{ref}`),
+    // so adoption is a zero-touch cutover for Eneo/OpenWebUI. Best-effort —
+    // a failure lands on the channel row as a retryable operation error.
+    if (verdict.mode === "managed_integration" && binding) {
+      await attemptChannelOperation(adopted.id, entry.apiKeyId, "sync", () =>
+        syncGrantProvisioningCore(entry.apiKeyId),
+      );
+    }
   }
 
   return { migrated };
@@ -1279,6 +1898,34 @@ export async function migrateEligibleServicesCommand(
  * the caller decides whether a failed attempt is returned as state or thrown.
  */
 type ChannelOperationOutcome = { ok: true } | { ok: false; error: string };
+
+/**
+ * Mark the enabled space's reach row acknowledged. Existing-mode targets name
+ * the space; create-mode leaves it to the newest unacknowledged space row the
+ * provisioner just recorded. No-ops for vendors without space enablements.
+ */
+async function stampSpaceAcknowledgment(
+  channelId: string,
+  target: ProvisionGrantTarget,
+  actorRef: string | null,
+): Promise<void> {
+  const rows = await listEnablements(channelId);
+  const spaceRows = rows.filter((row) => row.kind === "space");
+  const targetSpaceRef =
+    target.type === "eneo" && target.space.mode === "existing" ? target.space.spaceId : null;
+  const row = targetSpaceRef
+    ? spaceRows.find((entry) => entry.targetRef === targetSpaceRef)
+    : spaceRows.filter((entry) => !entry.acknowledgedAt).at(-1);
+  if (row && !row.acknowledgedAt) {
+    await upsertEnablement({
+      channelId,
+      kind: "space",
+      targetRef: row.targetRef,
+      acknowledgedAt: new Date(),
+      acknowledgedBy: actorRef,
+    });
+  }
+}
 
 async function attemptChannelOperation(
   serviceId: string,
@@ -1308,17 +1955,13 @@ function assertChannelModeCompatible(
   grant: NonNullable<Awaited<ReturnType<typeof loadApiKeyWithScope>>>,
   relationships: {
     binding: Awaited<ReturnType<typeof findBindingForGrant>>;
-    endpoint: Awaited<ReturnType<typeof findCompletionEndpointByGrantId>>;
   },
 ): void {
   const hasMcp = grant.surfaces.includes("mcp");
-  const isChatOnly = grant.surfaces.length === 1 && grant.surfaces[0] === "chat";
   const compatible =
-    mode === "completion_chat"
-      ? isChatOnly && relationships.endpoint !== null && relationships.binding === null
-      : mode === "managed_integration"
-        ? hasMcp && relationships.binding !== null && relationships.endpoint === null
-        : hasMcp && relationships.binding === null && relationships.endpoint === null;
+    mode === "managed_integration"
+      ? hasMcp && relationships.binding !== null
+      : hasMcp && relationships.binding === null;
   if (compatible) return;
   throw new ServiceCommandError(
     "CHANNEL_MODE_INCOMPATIBLE",
@@ -1357,8 +2000,16 @@ function truncateError(error: unknown): string {
 }
 
 async function uniqueServiceSlug(base: string): Promise<string> {
+  // System-mount slugs (management, grounding) are reserved: services share
+  // the /dcat/{slug} namespace with the mounts and resolve FIRST there, so a
+  // service named after a mount would shadow its data catalog.
+  const { getSystemMount } = await import("@/lib/mcp/system-mounts");
   let candidate = base;
-  for (let n = 2; await loadServiceBySlug(candidate); n += 1) {
+  for (
+    let n = 2;
+    getSystemMount(candidate) !== null || (await loadServiceBySlug(candidate));
+    n += 1
+  ) {
     candidate = `${base}-${n}`;
   }
   return candidate;
@@ -1421,6 +2072,7 @@ async function syncServiceChannels(authz: AuthzContext, serviceId: string): Prom
     await setApiKeyScope(channel.apiKeyId, {
       collectionIds,
       capabilities: detail.capabilityScope,
+      knowledgeTags: detail.knowledgeTags ?? null,
     });
     if (channel.mode === "managed_integration" && channel.publicationTarget) {
       await withAudit(
@@ -1442,4 +2094,78 @@ async function syncServiceChannels(authz: AuthzContext, serviceId: string): Prom
       );
     }
   }
+}
+
+/**
+ * Upstream status for every provisioned channel of a service — "is what we
+ * pushed still at the destination?".
+ *
+ * Separate from the drift axis on purpose (see
+ * `src/lib/integrations/upstream-status.ts`): a detached MCP server changes
+ * nothing about the grant, so only reading the remote finds it. Cached, so this
+ * is safe on a page render; `force` is the operator's explicit re-check.
+ */
+export async function loadServiceChannelUpstreamCommand(
+  authz: AuthzContext,
+  slug: string,
+  opts?: { force?: boolean },
+): Promise<Record<string, ChannelUpstream>> {
+  authz.require("read", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  const bindings = await findBindingsForGrants(existing.channels.map((c) => c.apiKeyId));
+  const statuses = await resolveChannelUpstreams(authz, bindings, opts);
+  return Object.fromEntries(statuses);
+}
+
+/** Re-read ONE channel's destination now, bypassing the cache. */
+export async function checkServiceChannelUpstreamCommand(
+  authz: AuthzContext,
+  slug: string,
+  apiKeyId: string,
+): Promise<ChannelUpstream> {
+  authz.require("read", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  const channel = existing.channels.find((entry) => entry.apiKeyId === apiKeyId);
+  if (!channel) throw channelNotFound(apiKeyId, existing.name);
+  const [binding] = await findBindingsForGrants([apiKeyId]);
+  if (!binding) {
+    // A direct-MCP channel has no destination to read — it serves its own
+    // runtime endpoint. Not an error, just nothing upstream to check.
+    return { state: "unknown", detail: null, checkedAt: null, fresh: false, sweep: null };
+  }
+  return resolveChannelUpstream(authz, binding, { force: true });
+}
+
+/**
+ * Approve reach the upstream sweep found beyond the recorded destinations —
+ * the operator's "yes, that attachment is intended". Adopting promotes the
+ * discovered rows into the channel's recorded reach, so later sweeps stop
+ * flagging them. The other remedy (removing the attachment) happens at the
+ * destination, by the destination's own admins: Ladan never mutates a space
+ * it does not own.
+ */
+export async function acknowledgeServiceChannelReachCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: { apiKeyId: string; refIds: string[] },
+): Promise<ChannelUpstream> {
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  const channel = existing.channels.find((entry) => entry.apiKeyId === input.apiKeyId);
+  if (!channel) throw channelNotFound(input.apiKeyId, existing.name);
+  const [binding] = await findBindingsForGrants([input.apiKeyId]);
+  if (!binding) throw new Error("Channel has no recorded destination — nothing to acknowledge.");
+  return withAudit(
+    {
+      action: "admin.service.acknowledge_channel_reach",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug, apiKeyId: input.apiKeyId, refIds: input.refIds },
+    },
+    async () => adoptDiscoveredReach(binding, channel.id, input.refIds, authz.actorRef),
+  );
 }

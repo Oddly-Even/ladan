@@ -110,11 +110,12 @@ leaves your infrastructure" marker.
 
 ## Worked example: an external reranker on confidential docs
 
-A collection of internal HR documents holds content at `confidential`. The operator
-attaches an OpenAI reranker. Its credential is `external`, which clears only `public`. The
-endpoint config warns that the reranker would receive confidential content it is not
-cleared for. The operator either swaps to a self-hosted reranker or accepts the risk. Mark
-the same collection `restricted` and the gate refuses any non-self-hosted model.
+A collection of internal HR documents holds content at `confidential`. An eval arm's
+`rerankOverride` points at an OpenAI reranker whose credential is `external`, which
+clears only `public`. The confidentiality gate refuses to send the confidential chunks
+to it. Mark the same collection `restricted` and the gate refuses any non-self-hosted
+model. (The live runtime surface currently runs no reranker at all — the per-endpoint
+rerank binding died with the template generation.)
 
 Source: `src/lib/lattice/ordered-label.ts`, `src/lib/confidentiality/levels.ts`,
 `src/lib/confidentiality/gate.ts`, `src/lib/confidentiality/sql.ts`,

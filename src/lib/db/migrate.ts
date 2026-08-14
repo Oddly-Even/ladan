@@ -5,12 +5,15 @@
  * Why not just `drizzle-kit migrate`? Because we also want the
  * `CREATE EXTENSION vector` to run before any migration that uses
  * `vector(N)` — keeping it here means we don't need to special-case
- * the order in drizzle-kit's flow.
+ * the order in drizzle-kit's flow. Same reason the builtin source catalog is
+ * reconciled here afterwards: the repo stays the source of truth for builtin
+ * `catalog_entry` rows, so adding one is an array edit, not a migration.
  */
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
+import { syncBuiltinCatalogEntries } from "@/lib/source-catalog/sync";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -38,7 +41,10 @@ try {
 
   await migrate(db, { migrationsFolder: "./drizzle/migrations" });
 
-  console.log("migrations: ok");
+  const catalog = await syncBuiltinCatalogEntries(db);
+  console.log(
+    `migrations: ok (source catalog: ${catalog.upserted} builtin, ${catalog.removed} retired)`,
+  );
 } catch (err) {
   console.error("migrations: failed", err);
   process.exit(1);

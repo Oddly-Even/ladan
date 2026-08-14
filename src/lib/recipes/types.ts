@@ -44,3 +44,19 @@ export type StoredRecipe = {
   body: string;
   requiresTools: string[];
 };
+
+/**
+ * One `recipe` overlay row as stored. Content columns are null exactly on a
+ * **tombstone** — a coded default the operator removed, kept so the removal
+ * survives a release that still ships the default. `resolveStoredRecipes` merges
+ * these over the coded catalog.
+ */
+export type RecipeRow = {
+  id: string;
+  position: number;
+  command: string | null;
+  title: string | null;
+  body: string | null;
+  requiresTools: string[];
+  deletedAt: Date | null;
+};

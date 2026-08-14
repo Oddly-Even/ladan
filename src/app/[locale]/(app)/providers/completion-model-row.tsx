@@ -32,7 +32,7 @@ import {
   type EditableCompletionModel,
 } from "./edit-completion-model-dialog";
 
-export type CompletionModelUsageView = { toolCount: number };
+export type CompletionModelUsageView = { serviceCount: number };
 
 /**
  * One row in a provider's completion-model table. Whole row opens the edit
@@ -62,9 +62,9 @@ export function CompletionModelRow({
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const inUse = usage.toolCount > 0;
+  const inUse = usage.serviceCount > 0;
   const deleteDisabledTitle = inUse
-    ? t("deleteInUse", { count: usage.toolCount })
+    ? t("deleteInUse", { count: usage.serviceCount })
     : t("deleteTooltip");
 
   function doDelete() {

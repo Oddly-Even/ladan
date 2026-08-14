@@ -15,38 +15,48 @@
  *      land in the inbox with named reasons.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import {
   apiKey,
   auditLog,
-  collection,
   dataSource,
-  mcpServer,
+  grantTargetBinding,
   serviceChannel,
   sourceDocument,
   uploadedFile,
 } from "@/lib/db/schema";
 import { _resetConfigCache } from "@/lib/config";
-import { deleteMcpServerBySlug, updateMcpServer } from "@/lib/mcp/mcp-servers";
+import { listEnablements } from "@/lib/services/channel-enablements";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
-import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import {
+  createApiKey,
+  getApiKeyDataSources,
+  loadApiKeyWithScope,
+  setApiKeyScope,
+} from "@/lib/auth/api-keys";
+import { loadServiceOverview } from "@/lib/services/overview";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { createCollection } from "@/lib/providers/collections";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";
 import { createConnection as createOpenWebUiConnection } from "@/lib/openwebui/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import {
+  attachServiceCollectionCommand,
   confirmServiceMigrationCommand,
+  createDirectServiceCommand,
+  diagnoseServiceChannelCommand,
   createServiceCommand,
   createServiceDraftCommand,
   listServiceMigrationInboxCommand,
   migrateEligibleServicesCommand,
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
+  rotateServiceChannelCommand,
+  setServiceChannelRestIntakeCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unpublishServiceChannelCommand,
@@ -72,7 +82,7 @@ let embeddingModelId: string;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_collection, service_channel, api_key, api_key_collection, grant_target_binding, mcp_server, collection, embedding_model, provider_credential, eneo_connection, openwebui_connection, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_collection, service_channel, api_key, api_key_collection, grant_target_binding, collection, embedding_model, provider_credential, eneo_connection, openwebui_connection, audit_log RESTART IDENTITY CASCADE`,
   );
   const cred = await createProviderCredential({
     kind: "openai",
@@ -85,12 +95,12 @@ beforeEach(async () => {
     modelName: "text-embedding-3-small",
     dim: 3,
   });
-  const c = await createCollectionWithPairedMcp({
+  const c = await createCollection({
     slug: "handbok",
     name: "Handbok",
     embeddingModelId: model.id,
   });
-  collectionId = c.collection.id;
+  collectionId = c.id;
   embeddingModelId = model.id;
   const conn = await createEneoConnection({
     label: "Prod Eneo",
@@ -205,9 +215,11 @@ async function draftWithKnowledge(): Promise<string> {
     name: "Kolada-assistenten",
     purpose: "Svarar på frågor om Kolada",
   });
-  // The draft auto-provisions its dedicated space (the seeded model is the
-  // deployment default) — the gate-passing document lands there.
-  const autoCollectionId = detail.collections[0]!.collectionId;
+  // A draft starts with NO knowledge space — the Inputs step provisions one
+  // when the operator picks durable knowledge. Do that here, then land the
+  // gate-passing document in it.
+  const withSpace = await provisionServiceKnowledgeCommand(admin(), detail.slug, {});
+  const autoCollectionId = withSpace.collections[0]!.collectionId;
   await db.insert(uploadedFile).values({
     collectionId: autoCollectionId,
     name: "test.pdf",
@@ -367,14 +379,15 @@ describe("publishServiceChannelCommand", () => {
     expect(grantRow?.revokedAt).not.toBeNull();
   });
 
-  it("refuses to publish a service without knowledge", async () => {
+  it("refuses to publish a knowledge-reading service with no knowledge attached", async () => {
     stubEneo();
     // Bypass the draft path — a draft auto-provisions its space, so the bare
-    // create is the only way to reach the NO_KNOWLEDGE gate.
+    // create is the only way to reach the input-path gate.
     const detail = await createServiceCommand(admin(), {
       slug: "tom-tjanst",
       name: "Tom tjänst",
       purpose: "Saknar kunskap",
+      capabilities: ["knowledge"],
     });
     await expect(
       publishServiceChannelCommand(
@@ -382,7 +395,95 @@ describe("publishServiceChannelCommand", () => {
         detail.slug,
         eneoInput("44444444-4444-4444-4444-444444444444"),
       ),
-    ).rejects.toThrow(/NO_KNOWLEDGE/);
+    ).rejects.toThrow(/NO_INPUT_PATH/);
+  });
+
+  it("a preset draft opens on Destination with Inputs and Behavior already answered", async () => {
+    // The point of a preset: the two steps that hold no decision are answered
+    // up front, so the operator lands on the one choice that remains.
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Filanalys bygglov",
+      preset: "fileAnalysis",
+    });
+
+    expect(detail.capabilityScope).toEqual(["file_workbench"]);
+    expect(detail.setupState?.step).toBe("destination");
+    expect(detail.setupState?.inputChoices).toEqual(["ephemeralFiles"]);
+    // Still no knowledge space — a preset is collection-less by construction.
+    expect(detail.collections).toEqual([]);
+  });
+
+  it("an explicit capability set wins over the preset's", async () => {
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Egen blandning",
+      preset: "fileAnalysis",
+      capabilities: ["knowledge", "tabular"],
+    });
+    expect(detail.capabilityScope).toEqual(["knowledge", "tabular"]);
+  });
+
+  it("a preset service publishes through the same gates, ending on a runtime URL", async () => {
+    stubEneo();
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Filanalys bygglov",
+      preset: "fileAnalysis",
+    });
+
+    // No shortcut past consent. The typed schema pins `acknowledgeAccess` to
+    // literal `true`, so this cast exercises the command's own runtime gate —
+    // the backstop that catches an untyped MCP/REST caller.
+    await expect(
+      publishServiceChannelCommand(admin(), detail.slug, {
+        destination: { kind: "direct_mcp" },
+        acknowledgeAccess: false,
+      } as unknown as Parameters<typeof publishServiceChannelCommand>[2]),
+    ).rejects.toThrow(/ACCESS_ACK_REQUIRED/);
+
+    const { credential } = await publishServiceChannelCommand(admin(), detail.slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
+
+    // And the grant keeps the explicit EMPTY ceiling, never widening to "all".
+    const grant = await loadApiKeyWithScope(credential!.apiKeyId);
+    expect(grant?.collectionIds).toEqual([]);
+  });
+
+  it("publishes a workbench-only service with ZERO knowledge spaces", async () => {
+    stubEneo();
+    // The exit criterion: an operator publishes a spreadsheet-analysis service
+    // with no corpus. `file_workbench` works on what the caller uploads, so
+    // there is nothing to attach and nothing to index.
+    const detail = await createServiceCommand(admin(), {
+      slug: "filanalys",
+      name: "Filanalys",
+      purpose: "Analyserar bifogade kalkylblad",
+      capabilities: ["file_workbench"],
+    });
+
+    const { detail: published, credential } = await publishServiceChannelCommand(
+      admin(),
+      detail.slug,
+      { destination: { kind: "direct_mcp" }, acknowledgeAccess: true },
+    );
+
+    expect(published.channels).toHaveLength(1);
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
+
+    // The channel grant carries an EXPLICIT EMPTY ceiling — reaching nothing,
+    // never "everything". This is the trap the tri-state exists to close.
+    const grant = await loadApiKeyWithScope(published.channels[0]!.apiKeyId);
+    expect(grant?.collectionIds).toEqual([]);
+
+    // …and the lifecycle reads ready: no corpus is expected, so neither the
+    // "no knowledge" nor the "unrestricted channel" issue applies.
+    const overview = await loadServiceOverview(detail.slug);
+    expect(overview!.lifecycle.state).toBe("ready");
+    const kinds = overview!.lifecycle.issues.map((i) => i.kind);
+    expect(kinds).not.toContain("noKnowledge");
+    expect(kinds).not.toContain("noDocuments");
+    expect(kinds).not.toContain("channelUnrestricted");
   });
 
   it("rejects empty and failed-only knowledge, but accepts queued documents", async () => {
@@ -570,11 +671,11 @@ describe("publishServiceChannelCommand", () => {
 });
 
 /** Same stub, but seeded with a caller-chosen space id (uuid) + assistant. */
-function stubEneoWithSpace(spaceId: string) {
+function stubEneoWithSpace(...spaceIds: string[]) {
   const servers = new Map<string, Record<string, unknown>>();
   const spaces = new Map<string, { id: string; mcp_servers: { id: string }[] }>();
   let seq = 0;
-  spaces.set(spaceId, { id: spaceId, mcp_servers: [] });
+  for (const spaceId of spaceIds) spaces.set(spaceId, { id: spaceId, mcp_servers: [] });
 
   const fn = vi.fn(async (rawUrl: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -635,7 +736,63 @@ function stubEneoWithSpace(spaceId: string) {
     return json({}, 404);
   });
   vi.stubGlobal("fetch", fn);
+  return {
+    servers: () => [...servers.values()],
+    space: (id: string) => spaces.get(id),
+  };
 }
+
+describe("channel reuse per connection", () => {
+  it("a second publish into the same connection extends the one channel instead of minting a sibling", async () => {
+    const spaceA = "11111111-1111-1111-1111-11111111111a";
+    const spaceB = "11111111-1111-1111-1111-11111111111b";
+    const eneo = stubEneoWithSpace(spaceA, spaceB);
+    const slug = await draftWithKnowledge();
+
+    const first = await publishServiceChannelCommand(
+      admin(),
+      slug,
+      eneoInput(spaceA, { spaceName: "Rum A" }),
+    );
+    expect(first.detail.channels).toHaveLength(1);
+    const apiKeyId = first.detail.channels[0]!.apiKeyId;
+
+    const second = await publishServiceChannelCommand(
+      admin(),
+      slug,
+      eneoInput(spaceB, { spaceName: "Rum B" }),
+    );
+    // Same channel, same grant, NO one-time credential minted again.
+    expect(second.credential).toBeNull();
+    expect(second.detail.channels).toHaveLength(1);
+    expect(second.detail.channels[0]!.apiKeyId).toBe(apiKeyId);
+    expect(second.detail.channels[0]!.lastOperationError).toBeNull();
+
+    // ONE registration at the vendor — the "Ladan · X (2)" duplicate is gone —
+    // and it is enabled on BOTH spaces.
+    expect(eneo.servers()).toHaveLength(1);
+    const serverId = (eneo.servers()[0] as { id: string }).id;
+    expect(eneo.space(spaceA)?.mcp_servers).toEqual([{ id: serverId }]);
+    expect(eneo.space(spaceB)?.mcp_servers).toEqual([{ id: serverId }]);
+
+    // The reach list records both spaces, each with its own acknowledgment.
+    const enablements = await listEnablements(second.detail.channels[0]!.id);
+    const spaceRows = enablements.filter((row) => row.kind === "space");
+    expect(spaceRows.map((row) => row.targetRef).sort()).toEqual([spaceA, spaceB]);
+    for (const row of spaceRows) {
+      expect(row.origin).toBe("ladan");
+      expect(row.acknowledgedAt).not.toBeNull();
+      expect(row.acknowledgedBy).toBe("user-admin");
+    }
+
+    // The extension is audited as an enable, not a publish.
+    const audits = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "admin.service.enable_channel_surface"));
+    expect(audits).toHaveLength(1);
+  });
+});
 
 describe("legacy adoption", () => {
   it("classifies candidates and auto-migrates the safe ones, idempotently", async () => {
@@ -692,6 +849,31 @@ describe("legacy adoption", () => {
     expect(reviewed.migrationReviewedBy).toBe("user-admin");
   });
 
+  it("carries the grant's content-tag slice onto the adopted service", async () => {
+    // Adoption declares the service FROM the grant. If it drops the grant's
+    // avgränsning, the service and the grant disagree, and the first save that
+    // syncs channels pushes the service's NULL slice down — silently widening
+    // the grant's reach to the whole corpus.
+    const sliced = await createApiKey({
+      name: "Bygglovsnyckeln",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+      knowledgeTags: ["bygglov"],
+    });
+    await db.update(apiKey).set({ lastUsedAt: new Date() }).where(eq(apiKey.id, sliced.id));
+
+    const { migrated } = await migrateEligibleServicesCommand(admin());
+    expect(migrated).toHaveLength(1);
+
+    const adopted = await loadServiceBySlug(migrated[0]!.slug);
+    expect(adopted?.knowledgeTags).toEqual(["bygglov"]);
+
+    // And the grant keeps its slice after a service save re-stamps the channel.
+    await updateServiceCommand(admin(), migrated[0]!.slug, { audience: "Handläggare" });
+    const grant = await loadApiKeyWithScope(sliced.id);
+    expect(grant?.knowledgeTags).toEqual(["bygglov"]);
+  });
+
   it("confirm refuses services that were not migrated", async () => {
     const detail = await createServiceDraftCommand(admin(), {
       name: "Vanlig tjänst",
@@ -700,6 +882,179 @@ describe("legacy adoption", () => {
     await expect(confirmServiceMigrationCommand(admin(), detail.slug)).rejects.toThrow(
       /not migrated/,
     );
+  });
+
+  it("re-syncs a managed candidate's delivery on adoption — the URL cutover is zero-touch", async () => {
+    stubEneo();
+    const candidate = await createApiKey({
+      name: "Eneo-leveransen",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+    });
+    await db
+      .update(apiKey)
+      .set({ lastUsedAt: new Date(), origin: "eneo" })
+      .where(eq(apiKey.id, candidate.id));
+    await db.insert(grantTargetBinding).values({
+      apiKeyId: candidate.id,
+      targetType: "eneo",
+      connectionId,
+      targetRef: "sp1",
+      toolServerUrls: ["https://old.example.test/mcp/legacy"],
+      modelCreated: false,
+      targetMeta: { spaceId: "sp1", spaceName: "Space 1", eneoServerIds: [] },
+    });
+
+    const { migrated } = await migrateEligibleServicesCommand(admin());
+    expect(migrated).toHaveLength(1);
+    const adopted = await loadServiceBySlug(migrated[0]!.slug);
+    const channel = adopted!.channels[0]!;
+    expect(channel.mode).toBe("managed_integration");
+    // The adoption ran a sync against the recorded destination and it
+    // completed — the provisioner installed the runtime URL downstream.
+    expect(channel.lastOperation).toBe("sync");
+    expect(channel.lastOperationError).toBeNull();
+    const binding = await findBindingForGrant(candidate.id);
+    expect(binding?.toolServerUrls.join(" ")).toContain("/mcp/runtime/");
+  });
+});
+
+describe("the direct-access quick create", () => {
+  it("creates and publishes in one call — full service, show-once credential", async () => {
+    // The publish gates still run: the corpus must hold at least one document.
+    await db.insert(uploadedFile).values({
+      collectionId,
+      name: "underlag.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 100,
+      status: "queued",
+      embeddingModelId,
+      storageKey: "tests/direct/underlag.pdf",
+    });
+    const { detail, credential } = await createDirectServiceCommand(admin(), {
+      name: "Skript-nyckeln",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+      acknowledgeAccess: true,
+    });
+    expect(detail.collections.map((c) => c.collectionId)).toEqual([collectionId]);
+    expect(detail.capabilityScope).toEqual(["knowledge"]);
+    expect(detail.channels).toHaveLength(1);
+    expect(detail.channels[0]!.mode).toBe("direct_mcp");
+    expect(credential!.cleartext!.length).toBeGreaterThan(20);
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
+  });
+
+  it("runs the same gates as the builder — an api-key caller stays inside its ceiling", async () => {
+    const caller = await createApiKey({
+      name: "smal",
+      collectionIds: [],
+      capabilities: ["management"],
+    });
+    const authz = makeAuthzContext({
+      actorKind: "api-key",
+      actorRef: caller.id,
+      ability: abilityForRole("admin"),
+    });
+    await expect(
+      createDirectServiceCommand(authz, {
+        name: "För bred",
+        collectionIds: [collectionId],
+        capabilities: ["knowledge"],
+        acknowledgeAccess: true,
+      }),
+    ).rejects.toThrow(/outside the minting key/);
+  });
+});
+
+describe("channel diagnosis", () => {
+  it("resolves the wire ceiling, simulates ABAC subjects, and identifies probed bearers", async () => {
+    const slug = await draftWithKnowledge();
+    const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    const channel = detail.channels[0]!;
+
+    // Machine-to-machine view: everything declared is reachable.
+    const plain = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+    });
+    expect(plain.collections).toHaveLength(1);
+    expect(plain.collections[0]).toMatchObject({ reachable: true, reason: "ok" });
+    expect(plain.abacActive).toBe(false);
+
+    // ABAC bindings on the channel grant: a subject without the role narrows
+    // to nothing (unmappedUserAccess defaults to none).
+    await setApiKeyScope(channel.apiKeyId, {
+      bindings: [{ claimType: "role", claimValue: "hr", tagKey: "hr-content" }],
+    });
+    const outsider = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      subject: { roles: ["ekonomi"], groups: [] },
+    });
+    expect(outsider.abacActive).toBe(true);
+    expect(outsider.collections[0]).toMatchObject({ reachable: false, reason: "clampedEmpty" });
+
+    // Probe: the channel's own bearer vs a foreign one.
+    const own = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      probeBearer: credential!.cleartext!,
+    });
+    expect(own.probe).toMatchObject({ recognised: true, thisChannel: true, serviceSlug: slug });
+
+    const foreign = await createApiKey({ name: "annan", surfaces: ["mcp"] });
+    const other = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      probeBearer: foreign.cleartext,
+    });
+    expect(other.probe).toMatchObject({ recognised: true, thisChannel: false, serviceSlug: null });
+
+    const garbage = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      probeBearer: "ladan_not-a-real-token",
+    });
+    expect(garbage.probe).toMatchObject({ recognised: false, thisChannel: false });
+  });
+});
+
+describe("caller-ceiling attenuation on service policy", () => {
+  function apiKeyActor(grantId: string): AuthzContext {
+    return makeAuthzContext({
+      actorKind: "api-key",
+      actorRef: grantId,
+      ability: abilityForRole("admin"),
+    });
+  }
+
+  it("an api-key caller cannot declare capabilities beyond its own ceiling", async () => {
+    const slug = await draftWithKnowledge();
+    const caller = await createApiKey({
+      name: "smal admin",
+      capabilities: ["knowledge", "management"],
+    });
+    await expect(
+      updateServiceCommand(apiKeyActor(caller.id), slug, {
+        capabilities: ["knowledge", "deep_research"],
+      }),
+    ).rejects.toThrow(/outside the minting key/);
+    // Within the ceiling passes.
+    const ok = await updateServiceCommand(apiKeyActor(caller.id), slug, {
+      capabilities: ["knowledge"],
+    });
+    expect(ok.capabilityScope).toEqual(["knowledge"]);
+  });
+
+  it("an api-key caller cannot attach a collection outside its own ceiling", async () => {
+    const slug = await draftWithKnowledge();
+    const caller = await createApiKey({
+      name: "smal admin",
+      collectionIds: [],
+      capabilities: ["management"],
+    });
+    await expect(
+      attachServiceCollectionCommand(apiKeyActor(caller.id), slug, { collectionId }),
+    ).rejects.toThrow(/outside the minting key/);
   });
 });
 
@@ -727,7 +1082,7 @@ describe("direct MCP publication", () => {
     // The show-once credential: the grant's cleartext + resolvable endpoints.
     expect(credential).not.toBeNull();
     expect(credential!.apiKeyId).toBe(channel.apiKeyId);
-    expect(credential!.cleartext.length).toBeGreaterThan(20);
+    expect(credential!.cleartext!.length).toBeGreaterThan(20);
     expect(credential!.endpoints.length).toBeGreaterThan(0);
     expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/");
 
@@ -740,6 +1095,183 @@ describe("direct MCP publication", () => {
     expect(after.channels).toHaveLength(0);
     const [grantRow] = await db.select().from(apiKey).where(eq(apiKey.id, channel.apiKeyId));
     expect(grantRow?.revokedAt).not.toBeNull();
+  });
+
+  it("propagates the knowledge-tag slice: minted at publish, re-stamped on save, cleared on null", async () => {
+    const slug = await draftWithKnowledge();
+    await updateServiceCommand(admin(), slug, { knowledgeTags: ["bygglov", "avgifter"] });
+
+    // The channel grant is born with the declared avgränsning — not corpus-wide
+    // until the first sync.
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    const channel = detail.channels[0]!;
+    const born = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(born?.knowledgeTags?.sort()).toEqual(["avgifter", "bygglov"]);
+
+    // A slice edit re-stamps the live channel.
+    await updateServiceCommand(admin(), slug, { knowledgeTags: ["bygglov"] });
+    const restamped = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(restamped?.knowledgeTags).toEqual(["bygglov"]);
+
+    // Clearing the slice clears the grant (null, not an empty array).
+    await updateServiceCommand(admin(), slug, { knowledgeTags: null });
+    const cleared = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(cleared?.knowledgeTags).toBeNull();
+  });
+});
+
+describe("REST intake on a service channel", () => {
+  async function publishedDirectChannel() {
+    const slug = await draftWithKnowledge();
+    await updateServiceCommand(admin(), slug, { capabilities: ["knowledge", "ingest"] });
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    const spaceId = detail.collections[0]!.collectionId;
+    const [push] = await db
+      .insert(dataSource)
+      .values({ collectionId: spaceId, kind: "push", name: "Ärendesystemet", slug: "arenden" })
+      .returning({ id: dataSource.id });
+    return { slug, channel: detail.channels[0]!, pushSourceId: push!.id };
+  }
+
+  it("enable: rest surface + push-source assignment; disable: both cleared", async () => {
+    const { slug, channel, pushSourceId } = await publishedDirectChannel();
+
+    await setServiceChannelRestIntakeCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      enabled: true,
+    });
+    const enabled = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(enabled!.surfaces).toContain("rest");
+    expect(await getApiKeyDataSources(channel.apiKeyId)).toEqual([pushSourceId]);
+
+    await setServiceChannelRestIntakeCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      enabled: false,
+    });
+    const disabled = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(disabled!.surfaces).not.toContain("rest");
+    expect(await getApiKeyDataSources(channel.apiKeyId)).toEqual([]);
+  });
+
+  it("requires the ingest capability — the push API would reject the bearer without it", async () => {
+    const slug = await draftWithKnowledge();
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    await expect(
+      setServiceChannelRestIntakeCommand(admin(), slug, {
+        apiKeyId: detail.channels[0]!.apiKeyId,
+        enabled: true,
+      }),
+    ).rejects.toThrow(/ingest/);
+  });
+
+  it("refuses a push source outside the service's knowledge", async () => {
+    const { slug, channel } = await publishedDirectChannel();
+    await expect(
+      setServiceChannelRestIntakeCommand(admin(), slug, {
+        apiKeyId: channel.apiKeyId,
+        enabled: true,
+        dataSourceIds: ["99999999-9999-9999-9999-999999999999"],
+      }),
+    ).rejects.toThrow(/does not feed/);
+  });
+
+  it("refuses non-api_key channels — their bearers are never distributed", async () => {
+    // Note: a public channel can never carry `ingest` anyway (publish gate);
+    // the credential-mode rejection fires first and is what this pins.
+    const slug = await draftWithKnowledge();
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "public_mcp", acknowledgePublic: true },
+      acknowledgeAccess: true,
+    });
+    await expect(
+      setServiceChannelRestIntakeCommand(admin(), slug, {
+        apiKeyId: detail.channels[0]!.apiKeyId,
+        enabled: true,
+      }),
+    ).rejects.toThrow(/distributable bearer/);
+  });
+});
+
+describe("public MCP publication", () => {
+  const PUBLIC_INPUT = {
+    destination: { kind: "public_mcp", acknowledgePublic: true },
+    acknowledgeAccess: true,
+  } as const;
+
+  it("publishes an anonymous channel: credential_mode none, URL-only reveal, bearer never handed out", async () => {
+    const slug = await draftWithKnowledge();
+    const { detail, credential } = await publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT);
+
+    const channel = detail.channels[0]!;
+    expect(channel.credentialMode).toBe("none");
+    expect(channel.mode).toBe("direct_mcp");
+    expect(channel.publicationTarget).toBeNull();
+
+    expect(credential).not.toBeNull();
+    expect(credential!.cleartext).toBeNull();
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
+  });
+
+  it("refuses session-intake capabilities — an anonymous surface must not take uploads", async () => {
+    const slug = await draftWithKnowledge();
+    await updateServiceCommand(admin(), slug, { capabilities: ["knowledge", "file_workbench"] });
+    await expect(publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT)).rejects.toThrow(
+      /session-intake/,
+    );
+  });
+
+  it("refuses content classified above public — the space's high-water mark decides", async () => {
+    const slug = await draftWithKnowledge();
+    const detail = await loadServiceBySlug(slug);
+    const spaceId = detail!.collections[0]!.collectionId;
+    const [source] = await db
+      .insert(dataSource)
+      .values({
+        collectionId: spaceId,
+        kind: "web",
+        name: "Intranätet",
+        slug: "intranatet",
+        sensitivity: "internal",
+      })
+      .returning({ id: dataSource.id });
+    const now = new Date();
+    await db.insert(sourceDocument).values({
+      collectionId: spaceId,
+      dataSourceId: source!.id,
+      kind: "web_page",
+      externalId: "https://intranet.example.test/",
+      title: "Internt dokument",
+      uri: "https://intranet.example.test/",
+      mimeType: "text/html",
+      rawText: "Endast för anställda.",
+      contentHash: Buffer.from("internt"),
+      status: "ready",
+      embeddingModelId,
+      indexedAt: now,
+      effectiveDate: now,
+      sensitivity: "internal",
+    });
+    await expect(publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT)).rejects.toThrow(
+      /internal content/,
+    );
+  });
+
+  it("never rotates: the enforcement grant's bearer would be a live credential elsewhere", async () => {
+    const slug = await draftWithKnowledge();
+    const { detail } = await publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT);
+    const channel = detail.channels[0]!;
+    await expect(rotateServiceChannelCommand(admin(), slug, channel.apiKeyId)).rejects.toThrow(
+      /nothing to rotate/,
+    );
   });
 });
 
@@ -838,109 +1370,60 @@ describe("OpenWebUI publication", () => {
   });
 });
 
-describe("endpoint auth pre-flight", () => {
+describe("the channel's credential mode", () => {
   afterEach(() => {
     delete process.env.IDJAG_TRUSTED_ISSUER;
     _resetConfigCache();
   });
 
-  /** The paired endpoint slugs of a service's knowledge spaces. */
-  async function serviceEndpointSlugs(slug: string): Promise<string[]> {
-    const detail = await loadServiceBySlug(slug);
-    const ids = detail!.collections.map((c) => c.collectionId);
-    const rows = await db
-      .select({ epSlug: mcpServer.slug })
-      .from(collection)
-      .innerJoin(mcpServer, eq(mcpServer.id, collection.pairedMcpServerId))
-      .where(inArray(collection.id, ids));
-    return rows.map((r) => r.epSlug);
-  }
+  it("publishes without any configured endpoint — the runtime URL exists once the row does", async () => {
+    // A channel's endpoint is derived from the channel itself — no
+    // `mcp_server` row is involved anywhere in the publish path.
+    const slug = await draftWithKnowledge();
 
-  async function flipServiceEndpointsToEnterprise(slug: string): Promise<string[]> {
-    const slugs = await serviceEndpointSlugs(slug);
-    for (const epSlug of slugs) {
-      await updateMcpServer(epSlug, { auth: { mode: "enterprise_oauth" } });
-    }
-    return slugs;
-  }
-
-  it("rejects a bearer-only destination when all endpoints are enterprise — before minting", async () => {
-    const trap = vi.fn(async () => {
-      throw new Error("pre-flight must reject before any external call");
+    const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
     });
-    vi.stubGlobal("fetch", trap);
-    const conn = await createOpenWebUiConnection({
-      label: "OWUI",
-      baseUrl: "https://owui.example.org",
-      adminToken: "owui-admin-token",
-    });
-    const slug = await draftWithKnowledge();
-    await flipServiceEndpointsToEnterprise(slug);
-
-    const grantsBefore = (await db.select().from(apiKey)).length;
-    await expect(
-      publishServiceChannelCommand(admin(), slug, {
-        destination: {
-          kind: "integration",
-          target: {
-            type: "openwebui",
-            connectionId: conn.id,
-            model: { mode: "create", id: `ladan-${slug}`, name: "M", baseModelId: "gpt-4o" },
-          },
-          presentation: { integrationLabel: "OpenWebUI", destinationLabel: "M" },
-        },
-        acknowledgeAccess: true,
-      }),
-    ).rejects.toMatchObject({ code: "ENDPOINT_AUTH_UNSUPPORTED" });
-
-    // Deterministic local rejection: no orphaned grant, no channel, no external call.
-    expect((await db.select().from(apiKey)).length).toBe(grantsBefore);
-    expect((await loadServiceBySlug(slug))!.channels).toHaveLength(0);
-    expect(trap).not.toHaveBeenCalled();
+    expect(detail.channels).toHaveLength(1);
+    const [row] = await db.select().from(serviceChannel);
+    expect(row!.credentialMode).toBe("api_key");
+    // The reveal hands out exactly ONE URL: this channel's runtime endpoint.
+    expect(credential!.endpoints).toHaveLength(1);
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
   });
 
-  it("rejects a direct MCP channel when no endpoint takes the bearer", async () => {
-    const slug = await draftWithKnowledge();
-    await flipServiceEndpointsToEnterprise(slug);
-    await expect(
-      publishServiceChannelCommand(admin(), slug, {
-        destination: { kind: "direct_mcp" },
-        acknowledgeAccess: true,
-      }),
-    ).rejects.toMatchObject({ code: "ENDPOINT_AUTH_UNSUPPORTED" });
-  });
-
-  it("rejects publication when the knowledge reaches no endpoint at all", async () => {
-    const slug = await draftWithKnowledge();
-    for (const epSlug of await serviceEndpointSlugs(slug)) {
-      await deleteMcpServerBySlug(epSlug);
-    }
-    await expect(
-      publishServiceChannelCommand(admin(), slug, {
-        destination: { kind: "direct_mcp" },
-        acknowledgeAccess: true,
-      }),
-    ).rejects.toMatchObject({ code: "NO_REACHABLE_ENDPOINT" });
-  });
-
-  it("publishes to Eneo over SSO when the endpoints are enterprise", async () => {
-    process.env.IDJAG_TRUSTED_ISSUER = "https://idp.example.test";
-    _resetConfigCache();
+  it("a bearer destination yields an api_key channel", async () => {
     stubEneo();
     const slug = await draftWithKnowledge();
-    const [epSlug] = await flipServiceEndpointsToEnterprise(slug);
-
     const { detail } = await publishServiceChannelCommand(
       admin(),
       slug,
       eneoInput("sp1", { assistantId: "as1" }),
     );
-    const channel = detail.channels[0]!;
-    expect(channel.lastOperationError).toBeNull();
+    const [channel] = await db.select().from(serviceChannel);
+    expect(channel!.credentialMode).toBe("api_key");
+    expect(detail.channels[0]!.lastOperationError).toBeNull();
+  });
 
-    // The channel grant became the enterprise endpoint's backing scope.
-    const [ep] = await db.select().from(mcpServer).where(eq(mcpServer.slug, epSlug!));
-    expect(ep?.grantId).toBe(channel.apiKeyId);
+  it("perUserSso on an Eneo destination yields an enterprise_oauth channel", async () => {
+    process.env.IDJAG_TRUSTED_ISSUER = "https://idp.example.test";
+    _resetConfigCache();
+    stubEneo();
+    const slug = await draftWithKnowledge();
+    const input = eneoInput("sp1", { assistantId: "as1" });
+
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      ...input,
+      destination: {
+        ...input.destination,
+        target: { ...(input.destination as { target: object }).target, perUserSso: true },
+      },
+    } as Parameters<typeof publishServiceChannelCommand>[2]);
+
+    const [channel] = await db.select().from(serviceChannel);
+    expect(channel!.credentialMode).toBe("enterprise_oauth");
+    expect(detail.channels[0]!.lastOperationError).toBeNull();
   });
 });
 

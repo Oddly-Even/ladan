@@ -179,3 +179,19 @@ export const ApplyResourceTagsSchema = z
   .object(ApplyResourceTagsShape)
   .openapi("ApplyResourceTags");
 export type ApplyResourceTags = z.infer<typeof ApplyResourceTagsSchema>;
+
+// ---------------------------------------------------------------------------
+// Document tags — set (per-document grain, `source_document_tag`)
+// ---------------------------------------------------------------------------
+
+export const SetDocumentTagsShape = {
+  documentId: z.uuid().describe("Source document id (UUID)."),
+  keys: z
+    .array(TagKey)
+    .max(32)
+    .describe(
+      "The FULL desired set of operator tags for the document — approved vocabulary keys only (unapproved keys are dropped). Replace-semantics for operator (`user`) tags; pipeline (`system`) tags from push payloads or curated frontmatter are untouched.",
+    ),
+};
+export const SetDocumentTagsSchema = z.object(SetDocumentTagsShape).openapi("SetDocumentTags");
+export type SetDocumentTags = z.infer<typeof SetDocumentTagsSchema>;

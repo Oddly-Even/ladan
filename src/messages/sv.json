@@ -526,7 +526,8 @@
         "facet": "Facett",
         "status": "Status",
         "usage": "Använd",
-        "actions": "Åtgärder"
+        "actions": "Åtgärder",
+        "documents": "Dokument"
       }
     },
     "consolidate": {
@@ -614,21 +615,16 @@
   "Sidebar": {
     "badge": {
       "attention": "Behöver åtgärd",
-      "apiKeys": "Ingen aktiv åtkomst än",
       "sources": "Källor behöver åtgärd",
       "services": "Tjänster behöver åtgärd eller granskning"
     },
     "submenuToggle": "Visa undermeny",
     "groups": {
-      "services": "AI-tjänster",
+      "services": "Kunskapstjänster",
       "activity": "Aktivitet och åtgärder",
-      "advanced": "Teknisk konfiguration",
-      "system": "System",
-      "quality": "Kvalitet",
-      "operations": "Drift",
-      "reference": "Referens",
       "knowledge": "Kunskap",
-      "settings": "Inställningar"
+      "system": "System",
+      "reference": "Referens"
     },
     "search": "Sök…",
     "home": "Gå till översikten",
@@ -637,19 +633,16 @@
       "pipeline": "Flöde",
       "accessMatrix": "Åtkomstmatris",
       "sources": "Källor",
-      "services": "AI-tjänster",
+      "services": "Kunskapstjänster",
       "collections": "Kunskapsytor",
       "tags": "Taggar",
       "insights": "Insikter",
       "evaluations": "Utvärdering",
-      "apiKeys": "Åtkomster",
       "prompts": "Prompts",
       "costs": "Kostnader",
       "usage": "Lagring",
       "observability": "Telemetri",
       "systemStatus": "Systemstatus",
-      "mcpServers": "Endpoints",
-      "completionEndpoints": "Chatt-endpoints",
       "audit": "Loggar",
       "sessions": "Sessioner",
       "users": "Användare",
@@ -659,7 +652,8 @@
       "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
-      "apiDocs": "API-dokumentation"
+      "apiDocs": "API-dokumentation",
+      "bundles": "Paket"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -670,47 +664,50 @@
     }
   },
   "Pipeline": {
-    "serviceLens": {
-      "label": "Tjänstelins"
-    },
     "metaTitle": "Flöde",
     "title": "Flöde",
-    "subtitle": "Hela kedjan i en vy: källor blir kunskapsytor som görs sökbara i dina AI-verktyg. Välj ett kort för att se allt som hänger ihop med det.",
-    "lanes": {
-      "sources": "Källor",
-      "topics": "Ämnen",
-      "spaces": "Kunskapsytor",
-      "deliveries": "Åtkomster",
-      "tools": "Verktyg",
-      "hint": {
-        "sources": "Var innehållet kommer ifrån: webb, filer, push och öppna data.",
-        "spaces": "Var innehållet samlas och indexeras för sitt ändamål.",
-        "deliveries": "Vem som får nå vilka ytor — nyckeln som gör dem sökbara.",
-        "tools": "Var frågorna ställs: chattplattformar, MCP-klienter och chatt-endpoints."
-      }
+    "subtitle": "Varje kunskapstjänst från inmatning till destination — och allt som ännu inte hör till någon tjänst.",
+    "services": {
+      "title": "Tjänsternas kedja",
+      "lede": "Så här går innehållet genom varje tjänst: vad den tar emot, vad den får göra, var den är utgiven och var användarna möter den.",
+      "open": "Öppna tjänsten"
     },
-    "topicDocs": "{count, plural, one {# dokument} other {# dokument}}",
-    "kind": {
-      "web": "Webb",
-      "push": "Push-API",
-      "manual_upload": "Uppladdning",
-      "dataset": "Dataset",
-      "curated": "Kurerad"
+    "step": {
+      "inputs": "Inmatning",
+      "behavior": "Beteende",
+      "channels": "Kanal",
+      "destination": "Destination",
+      "noInputs": "Inget inmatningssätt valt än.",
+      "noBehavior": "Ingen förmåga påslagen än.",
+      "noChannels": "Inte utgiven än.",
+      "noDestination": "Ingen destination än.",
+      "missingKnowledge": "Kräver en kunskapsyta — ingen är kopplad."
     },
-    "chatTool": "Quickstart-chatt",
-    "allSpaces": "Når alla kunskapsytor",
-    "spaceCount": "{count, plural, one {Når # kunskapsyta} other {Når # kunskapsytor}}",
-    "more": "+{count} till",
-    "open": "Öppna",
+    "inputPath": {
+      "durable": "Varaktig kunskap",
+      "ephemeral": "Bifogade filer",
+      "external": "Externa källor"
+    },
+    "destination": {
+      "runtime": "Tjänstens egen MCP-endpoint",
+      "pending": "Väntar på utgivning",
+      "pendingIn": "Väntar på {integration}"
+    },
+    "sourceCount": "{count, plural, =0 {inga källor} one {# källa} other {# källor}}",
+    "orphans": {
+      "title": "Utan tjänst",
+      "lede": "Objekt som ingen kunskapstjänst äger. Inte fel i sig — men det är här sådant som glömts bort blir synligt.",
+      "none": "Allt hör till en tjänst.",
+      "spaces": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
+      "spacesHint": "Ingen tjänst hämtar sin kunskap härifrån — innehållet indexeras men når ingen.",
+      "grants": "{count, plural, one {# åtkomst} other {# åtkomster}}",
+      "grantsHint": "Fristående nycklar som inte är någon tjänsts kanal.",
+      "connections": "{count, plural, one {# anslutning} other {# anslutningar}}",
+      "connectionsHint": "Konfigurerade integrationer som ingen tjänst är utgiven till."
+    },
     "empty": {
-      "sources": "Inga källor än.",
-      "sourcesCta": "Lägg till en källa",
-      "spaces": "Inga kunskapsytor än.",
-      "spacesCta": "Skapa en kunskapsyta",
-      "deliveries": "Inga åtkomster än.",
-      "deliveriesCta": "Skapa en åtkomst",
-      "tools": "Inga verktyg anslutna än.",
-      "toolsCta": "Koppla ett verktyg"
+      "title": "Inget att visa än",
+      "body": "Bygg din första kunskapstjänst så ritas kedjan upp här."
     },
     "matrixLink": "Matrisvy"
   },
@@ -731,7 +728,7 @@
     "placeholder": "Hoppa till…",
     "noMatches": "Inga träffar",
     "actionsHeading": "Åtgärder",
-    "newService": "Skapa AI-tjänst",
+    "newService": "Skapa kunskapstjänst",
     "hints": {
       "navigate": "navigera",
       "select": "välj",
@@ -743,7 +740,7 @@
     "searchPlaceholder": "Sök…",
     "sections": {
       "dashboard": "Översikt",
-      "services": "AI-tjänster",
+      "services": "Kunskapstjänster",
       "new": "Ny",
       "setup": "Uppsättning",
       "pipeline": "Flöde",
@@ -751,15 +748,12 @@
       "collections": "Kunskapsytor",
       "crawls": "Webbkällor",
       "health": "Hälsa",
-      "mcpServers": "Endpoints",
       "users": "Användare",
-      "apiKeys": "Åtkomster",
       "providers": "Modeller",
       "sources": "Källor",
       "evaluations": "Utvärdering",
       "runs": "Körningar",
       "prompts": "Prompts",
-      "completionEndpoints": "Chatt-endpoints",
       "costs": "Kostnader",
       "usage": "Lagring & drift",
       "observability": "Telemetri",
@@ -839,113 +833,6 @@
       "backLabel": "Sessioner",
       "title": "Session",
       "callCount": "{count, plural, one {# anrop} other {# anrop}}"
-    }
-  },
-  "CompletionEndpoints": {
-    "metaTitle": "Chatt-endpoints",
-    "title": "Chatt-endpoints",
-    "subtitle": "Publicera en chatt-endpoint — en chattmodell över den kunskap en åtkomst medger (skrivskyddat) — att bädda in på en extern webbplats. Ladan levererar den källhänvisade strömmen; webbplatsen renderar chatten. Öppen åtkomst via slug med hastighetsgränser och valfri Turnstile.",
-    "emptyTitle": "Inga chatt-endpoints än",
-    "emptyDescription": "Skapa en för att exponera en källhänvisad chatt mot en kunskapsbas.",
-    "newButton": "Ny endpoint",
-    "enabled": "Aktiv",
-    "disabled": "Inaktiv",
-    "modelLabel": "Modell",
-    "edit": "Redigera",
-    "delete": "Ta bort",
-    "form": {
-      "newTitle": "Ny chatt-endpoint",
-      "editTitle": "Redigera chatt-endpoint",
-      "name": "Namn",
-      "slug": "Slug",
-      "slugHelp": "Publik URL-identifierare. Gemener, siffror och bindestreck.",
-      "model": "Chattmodell",
-      "toolModel": "Verktygsmodell",
-      "toolModelSameAsChat": "Samma som chattmodellen",
-      "transcriptionModel": "Transkriberingsmodell",
-      "transcriptionModelDefault": "Installationens standard",
-      "enabled": "Aktiv",
-      "advanced": "Åtkomst & gränser",
-      "sessionTtl": "Sessionstid (sekunder)",
-      "rateLimitPerIp": "Sessioner per IP",
-      "rateWindow": "Tidsfönster (sekunder)",
-      "chatMax": "Chattsvar per session",
-      "turnstileEnabled": "Kräv Turnstile",
-      "turnstileHelp": "Besökare måste klara en Cloudflare Turnstile-kontroll innan en chattsession skapas.",
-      "turnstileUnavailable": "Inte tillgängligt — installationen saknar TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY.",
-      "add": "Skapa",
-      "save": "Spara",
-      "saving": "Sparar…",
-      "noModels": "Registrera en chattmodell först (Leverantörer & modeller).",
-      "collections": "Kunskapsytor",
-      "collectionsHelp": "Chatten söker i exakt de här kunskapsytorna. Lämna tomt för alla.",
-      "searchCollections": "Sök kunskapsytor…",
-      "noCollections": "Inga kunskapsytor ännu.",
-      "collectionsSelected": "{count, plural, one {# vald} other {# valda}}",
-      "capabilities": "Funktioner",
-      "capabilitiesHelp": "Verktygspaketen chattens modell får använda. Lämna tomt för alla sökfunktioner.",
-      "capability": {
-        "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
-        "deep_retrieve": "Fördjupad sökning",
-        "overview": "Översikt",
-        "deep_research": "Djupresearch",
-        "file_workbench": "Filer i chatten (tillfälligt)",
-        "audio": "Ljud (uppladdning, transkribering, ljudmetadata, frågor/sammanfattning över transkriptet)",
-        "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
-        "feeds": "Flöden",
-        "eservices": "E-tjänster",
-        "dataportal": "Sveriges dataportal (direktsökning)",
-        "introspection": "Insyn (ursprung, kostnadsuppskattning)",
-        "tabular": "Dataset (SQL mot tabellfiler)"
-      }
-    },
-    "deleteConfirm": {
-      "title": "Ta bort endpoint?",
-      "description": "Dess publika chatt-slug slutar fungera direkt. Detta kan inte ångras.",
-      "confirm": "Ta bort"
-    },
-    "toast": {
-      "created": "Endpoint skapad",
-      "updated": "Endpoint uppdaterad",
-      "deleted": "Endpoint borttagen",
-      "failed": "Något gick fel"
-    },
-    "knowledgeLabel": "Kunskap",
-    "allCollections": "Alla kunskapsytor",
-    "wizard": {
-      "sidebarDescription": "Publicera en chattmodell över utvald kunskap, att bädda in på en extern webbplats. Gå igenom stegen och granska innan du publicerar.",
-      "summaryLabel": "Sammanfattning",
-      "summaryUnnamed": "Namnlös endpoint",
-      "stepIndicator": "Steg {current} av {total}",
-      "back": "Bakåt",
-      "next": "Nästa",
-      "allCollections": "Alla kunskapsytor",
-      "allCapabilities": "Alla funktioner",
-      "steps": {
-        "basics": "Grundläggande",
-        "basicsDescription": "Namn och slug.",
-        "models": "Modeller",
-        "modelsDescription": "Vilka modeller driver chatten.",
-        "knowledge": "Kunskap",
-        "knowledgeDescription": "Kunskapsytor och funktioner.",
-        "review": "Granska",
-        "reviewDescription": "Granska och publicera."
-      },
-      "step1Title": "Namn och slug",
-      "step1Description": "Ge endpointen ett namn och en publik slug som besökare når den på.",
-      "step2Title": "Modeller",
-      "step2Description": "Välj vilka modeller som kör chatten, verktygen och eventuell ljudtranskribering.",
-      "step3Title": "Kunskap och funktioner",
-      "step3Description": "Begränsa vilken kunskap chatten når och vilka verktyg modellen får använda.",
-      "step4Title": "Granska och publicera",
-      "step4Description": "Bekräfta inställningarna och justera åtkomst och gränser om du behöver.",
-      "intro": "En chatt-endpoint publicerar en källhänvisad chatt på en öppen URL (din slug). Besökare chattar utan inloggning; Ladan levererar strömmen med källor och webbplatsen renderar den.",
-      "chatModelHelp": "Modellen som för samtalet med besökaren och skriver de källhänvisade svaren.",
-      "toolModelHelp": "Modellen som kör de tyngre verktygen bakom svaren (sökning, sammanfattning, djupresearch). Lämna som standard för att använda chattmodellen.",
-      "transcriptionModelHelp": "Modellen som omvandlar uppladdat ljud till text, om besökaren skickar ljud. Standard använder installationens förvalda transkriberingsmodell.",
-      "modelsAdvanced": "Verktygs- och transkriberingsmodell (valfritt)",
-      "knowledgeCeiling": "Dina val här blir chattens åtkomst — en skrivskyddad åtkomst som Ladan skapar och visar på Åtkomst-sidan. Chatten når aldrig mer kunskap eller fler funktioner än du väljer. Lämna tomt för allt.",
-      "serviceOwnedImpact": "Driftinställningar (modell, gränser, namn, aktivering) kan ändras här och påverkar tjänsten {service} direkt. Kunskap och förmågor hanteras från tjänsten."
     }
   },
   "Costs": {
@@ -1074,12 +961,12 @@
   "Overview": {
     "metaTitle": "Översikt",
     "title": "Översikt",
-    "subtitle": "Dina AI-tjänster: läget just nu och vad som hänt sedan sist.",
+    "subtitle": "Dina kunskapstjänster: läget just nu och vad som hänt sedan sist.",
     "summary": {
       "attention": "{count} av {total, plural, one {# tjänst} other {# tjänster}} behöver din uppmärksamhet.",
       "mixed": "{ready, plural, one {# tjänst} other {# tjänster}} i drift, {ongoing} under arbete.",
       "buildingOnly": "{count, plural, one {# tjänst är under uppbyggnad} other {# tjänster är under uppbyggnad}} — ingen är i drift ännu.",
-      "allReady": "{count, plural, one {Din AI-tjänst är i drift} other {Alla # tjänster är i drift}} utan kända problem."
+      "allReady": "{count, plural, one {Din kunskapstjänst är i drift} other {Alla # tjänster är i drift}} utan kända problem."
     },
     "sections": {
       "attention": "Behöver din uppmärksamhet",
@@ -1089,8 +976,8 @@
     },
     "viewAll": "Visa alla tjänster ({count, plural, one {# till} other {# till}})",
     "empty": {
-      "title": "Bygg din första AI-tjänst",
-      "body": "En AI-tjänst samlar allt: du beskriver vad den ska göra, laddar upp kunskapen den ska kunna och publicerar den där användarna finns. Testa, följ upp och uppdatera från tjänstens egen sida."
+      "title": "Bygg din första kunskapstjänst",
+      "body": "En kunskapstjänst samlar allt: du beskriver vad den ska göra, laddar upp kunskapen den ska kunna och publicerar den där användarna finns. Testa, följ upp och uppdatera från tjänstens egen sida."
     },
     "row": {
       "open": "Öppna tjänsten",
@@ -1119,10 +1006,10 @@
       "sourceFailures": "{count, plural, one {# källa felar} other {# källor felar}}"
     },
     "empty": {
-      "headline": "Välkommen. Ladan är tom — bygg din första AI-tjänst.",
-      "p1": "En [strong]AI-tjänst[/strong] är stället där allt hänger ihop: du beskriver vad tjänsten ska göra, laddar upp dokumenten den ska kunna, väljer hur den får bete sig och publicerar den till en befintlig Eneo-assistent. Testa, följ upp och uppdatera — allt från tjänstens egen sida.",
+      "headline": "Välkommen. Ladan är tom — bygg din första kunskapstjänst.",
+      "p1": "En [strong]kunskapstjänst[/strong] är stället där allt hänger ihop: du beskriver vad tjänsten ska göra, laddar upp dokumenten den ska kunna, väljer hur den får bete sig och publicerar den till en befintlig Eneo-assistent. Testa, följ upp och uppdatera — allt från tjänstens egen sida.",
       "p2": "Det brukar ta [strong]under tio minuter[/strong] från beskrivning till första besvarade fråga.",
-      "actionBuild": "Bygg din första AI-tjänst"
+      "actionBuild": "Bygg din första kunskapstjänst"
     },
     "chain": {
       "introHeading": "Så hänger det ihop",
@@ -1294,173 +1181,6 @@
     "adminEmpty": "Be assistenten slå upp något eller konfigurera plattformen – den använder hanteringsverktygen med dina operatörsbehörigheter."
   },
   "McpServers": {
-    "columns": {
-      "name": "Namn",
-      "auth": "Autentisering",
-      "collections": "Kunskapsytor",
-      "tools": "Verktyg"
-    },
-    "list": {
-      "metaTitle": "MCP-endpoints",
-      "header": {
-        "title": "MCP-endpoints",
-        "subtitle": "En endpoint är en kanal som exponerar kunskap via MCP. Du behöver bara ett fåtal — en per autentiseringsläge eller inbäddningsmodell. För att ge en enskild integration avgränsad åtkomst skapar du en åtkomst i stället."
-      },
-      "empty": {
-        "title": "Inga endpoints än",
-        "description": "Skapa en för ett nytt autentiseringsläge eller en ny inbäddningsmodell. För att ge en integration avgränsad åtkomst använder du Åtkomst i stället."
-      },
-      "unknownModel": "(okänd)",
-      "externallyManaged": {
-        "header": "{count, plural, one {# externt hanterad MCP-server} other {# externt hanterade MCP-servrar}}",
-        "ariaLabel": "Visa {count, plural, one {# externt hanterad MCP-server} other {# externt hanterade MCP-servrar}}"
-      },
-      "filters": {
-        "searchLabel": "Sök",
-        "searchPlaceholder": "Namn, slug, verktyg eller kunskapsyta",
-        "reset": "Rensa",
-        "results": "{count, plural, one {# endpoint} other {# endpoints}} visas av {total}",
-        "collectionLabel": "Kunskapsyta",
-        "allCollections": "Alla kunskapsytor",
-        "authLabel": "Autentisering",
-        "allAuth": "Alla lägen",
-        "apiKey": "API-nyckel",
-        "oauth": "OAuth",
-        "enterpriseOauth": "Enterprise-OAuth",
-        "none": "Ingen auth",
-        "templateLabel": "Mall",
-        "allTemplates": "Alla mallar",
-        "ownerLabel": "Ägare",
-        "allOwners": "Alla ägare",
-        "operatorOwned": "Operatörsägd",
-        "externallyManaged": "Externt hanterad",
-        "tagLabel": "Tagg",
-        "allTags": "Alla taggar",
-        "emptyTitle": "Inga endpoints matchar",
-        "emptyDescription": "Justera filtren eller rensa dem för att se alla endpoints igen."
-      },
-      "pagination": {
-        "previous": "Föregående",
-        "next": "Nästa",
-        "page": "Gå till sida {page}"
-      },
-      "tabs": {
-        "all": "Alla",
-        "servers": "Servrar",
-        "management": "Management"
-      }
-    },
-    "card": {
-      "tokenLabel": "token …{token}",
-      "noTools": "Inga verktyg kopplade",
-      "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
-      "manage": "Hantera",
-      "managementBadge": "Management"
-    },
-    "actions": {
-      "ariaLabel": "MCP-serveråtgärder",
-      "toastUpdated": "MCP-server uppdaterad",
-      "toastUpdateFailed": "Kunde inte uppdatera",
-      "toastAlreadyGone": "MCP-servern var redan borttagen.",
-      "toastDeleted": "MCP-server borttagen.",
-      "toastDeleteFailed": "Kunde inte ta bort",
-      "edit": {
-        "scopesMenuItem": "Redigera scopes",
-        "scopesTitle": "OAuth-scopes",
-        "scopesDescription": "OAuth-scopekrav per endpoint för <code>/mcp/{slug}</code>. Ärv standardvärdena för installationen eller ange en egen lista."
-      },
-      "delete": {
-        "title": "Ta bort denna MCP-server?",
-        "body": "MCP-servern <code>{slug}</code> kommer att tas bort, tillsammans med dess <strong>{toolCount}</strong> kopplade verktyg (FK-kaskad). Bearer-token slutar fungera omedelbart — alla externa klienter som fortfarande pekar på URL:en kommer att få 401 vid nästa anrop.",
-        "note": "Kunskapsytor som refereras av de borttagna verktygen påverkas <em>inte</em>.",
-        "deleting": "Tar bort…"
-      }
-    },
-    "detail": {
-      "metaTitle": "MCP-endpoint",
-      "backLabel": "MCP-endpoints",
-      "templateLabel": "mall: {templateId}",
-      "managementBadge": "Management",
-      "toolSurfaceTitle": "Verktygsyta",
-      "configAffectsServices": "Ändringar i endpointens konfiguration ändrar verktygsytan som de listade tjänsterna når.",
-      "toolSurfaceReadonlyHint": "Hela verktygsytan som den här endpointen exponerar. En åtkomst avgränsar den per integration (funktioner + kunskapsytor) och är där du testar den.",
-      "noTools": "Inga verktyg — kontrollera att konfigurationen är giltig.",
-      "revealMoreTools": "Visa {count} till verktyg",
-      "collapseTools": "Visa färre",
-      "editNameAria": "Byt namn på endpoint",
-      "saveNameButton": "Spara namn",
-      "nameRenamed": "Endpoint har bytt namn",
-      "renameFailed": "Kunde inte byta namn på endpoint",
-      "tabs": {
-        "connect": "Anslut",
-        "configuration": "Konfiguration",
-        "tools": "Verktyg",
-        "usage": "Användning"
-      }
-    },
-    "settings": {
-      "title": "Inställningar",
-      "subtitle": "Konfiguration för den här endpointens mall. Sparade värden börjar gälla vid nästa anrop.",
-      "save": "Spara inställningar",
-      "saving": "Sparar…",
-      "saved": "Inställningarna sparades",
-      "saveFailed": "Kunde inte spara inställningarna"
-    },
-    "config": {
-      "title": "Konfiguration",
-      "subtitle": "Vilka verktyg den här endpointen exponerar och vilka modeller de använder. Sparade värden börjar gälla vid nästa anrop.",
-      "save": "Spara konfiguration",
-      "saving": "Sparar…",
-      "saved": "Konfigurationen sparades",
-      "saveFailed": "Kunde inte spara konfigurationen",
-      "modelPlaceholder": "Välj en modell",
-      "modelClear": "Ingen",
-      "noCollections": "Inga kunskapsytor ännu",
-      "new": "Ny endpoint",
-      "createTitle": "Ny endpoint",
-      "createSubtitle": "Skapa en kunskaps- eller verktygsendpoint från en mall.",
-      "template": "Mall",
-      "pickTemplate": "Välj en mall",
-      "name": "Namn",
-      "slug": "Slug",
-      "authMode": "Autentisering",
-      "create": "Skapa endpoint",
-      "creating": "Skapar…",
-      "createFailed": "Kunde inte skapa endpointen",
-      "next": "Nästa",
-      "back": "Tillbaka",
-      "stepIndicator": "Steg {current} av {total}",
-      "step1Title": "Grunder",
-      "step1Short": "Namn, auth, kunskapsytor",
-      "step1Description": "Namnge endpointen, välj hur den autentiserar och vilka kunskapsytor den söker i.",
-      "step2Title": "Verktyg",
-      "step2Short": "Verktyg & modeller",
-      "step2Description": "Välj vilka verktyg endpointen exponerar och vilken modell var och en använder.",
-      "step3Title": "Granska",
-      "step3Short": "Bekräfta & skapa",
-      "step3Description": "Granska endpointen innan du skapar den.",
-      "templateStepTitle": "Typ",
-      "templateStepShort": "Välj en mall",
-      "templateStepDescription": "Välj vilken sorts endpoint du vill skapa. Det avgör vilka verktyg och vilken konfiguration som följer.",
-      "reviewCollections": "Kunskapsytor",
-      "reviewTools": "Aktiverade verktyg",
-      "toolsHeading": "Verktyg",
-      "advancedHeading": "Avancerat",
-      "addRerank": "Lägg till rerank",
-      "samplingOff": "Av",
-      "alwaysOn": "Alltid på",
-      "toolsEnabledCount": "{enabled} av {total} på",
-      "collectionsSelectedCount": "{count} valda",
-      "toolGroups": {
-        "search": "Sökning & hämtning",
-        "documents": "Dokument",
-        "files": "Filer",
-        "data": "Data",
-        "audio": "Ljud",
-        "interaction": "Interaktion",
-        "other": "Övrigt"
-      }
-    },
     "chat": {
       "modelPlaceholder": "Välj en modell",
       "exposureLabel": "Verktygsexponering",
@@ -1511,25 +1231,6 @@
       "elicitAnswered": "Du svarade:",
       "elicitDeclined": "Du avböjde att svara.",
       "elicitFailed": "Kunde inte skicka svaret."
-    },
-    "toolSpec": {
-      "displayName": "Visningsnamn",
-      "description": "Beskrivning (LLM-riktad)",
-      "inputParams": "Indataparametrar",
-      "annotations": "Annoteringar",
-      "paramName": "Namn",
-      "paramType": "Typ",
-      "paramRequired": "Obligatorisk",
-      "paramDescription": "Beskrivning",
-      "yes": "ja",
-      "no": "nej",
-      "readOnly": "skrivskyddad",
-      "destructive": "destruktiv",
-      "idempotent": "idempotent",
-      "openWorld": "öppen",
-      "noParams": "Inga indataparametrar",
-      "showSpec": "Visa verktygsspecifikation",
-      "hideSpec": "Dölj verktygsspecifikation"
     },
     "toolFlow": {
       "learnMore": "Läs mer om verktygsanropen",
@@ -1636,238 +1337,6 @@
         }
       }
     },
-    "toolDescriptions": {
-      "regenerate": "Generera om beskrivning",
-      "edit": "Redigera beskrivning",
-      "editTitle": "Redigera verktygsbeskrivning",
-      "editDescription": "Uppdatera den LLM-riktade beskrivningen för {toolName}.",
-      "reviewGeneratedTitle": "Granska genererad beskrivning",
-      "reviewGeneratedDescription": "Granska och redigera den genererade LLM-riktade beskrivningen för {toolName} innan du sparar.",
-      "descriptionLabel": "Beskrivning",
-      "descriptionCount": "{count}/1000 tecken",
-      "generating": "Genererar…",
-      "unsavedDraft": "Endast genererat utkast. Klicka på Spara för att uppdatera tools/list.",
-      "diffTitle": "Ändringar jämfört med sparad beskrivning",
-      "diffAdded": "Tillagt",
-      "diffRemoved": "Borttaget",
-      "revert": "Återställ original",
-      "reverting": "Återställer…",
-      "toastGenerated": "Beskrivning genererad",
-      "toastGenerateFailed": "Kunde inte generera beskrivning",
-      "toastSaved": "Beskrivning sparad",
-      "toastSaveFailed": "Kunde inte spara beskrivning",
-      "toastReverted": "Beskrivningen återställd",
-      "toastRevertFailed": "Kunde inte återställa beskrivningen"
-    },
-    "serverDescription": {
-      "empty": "Ingen beskrivning ännu. Skriv en eller låt assistenten ta fram ett utkast.",
-      "generate": "Generera",
-      "generating": "Genererar…",
-      "edit": "Redigera beskrivning",
-      "editTitle": "Redigera serverbeskrivning",
-      "editDescription": "En beskrivning för operatörer som visas i serverlistan och används för filtrering. Den skickas aldrig över MCP-anslutningen.",
-      "reviewGeneratedTitle": "Granska genererad beskrivning",
-      "descriptionLabel": "Beskrivning",
-      "placeholder": "Vad används den här servern till? Vad kan en ansluten AI-klient göra med den?",
-      "count": "{count}/2000 tecken",
-      "unsavedDraft": "Endast genererat utkast. Klicka på Spara för att behålla det.",
-      "diffTitle": "Ändringar mot sparad beskrivning",
-      "diffAdded": "Tillagt",
-      "diffRemoved": "Borttaget",
-      "toastGenerated": "Beskrivning genererad",
-      "toastGenerateFailed": "Kunde inte generera beskrivning",
-      "toastSaved": "Beskrivning sparad",
-      "toastSaveFailed": "Kunde inte spara beskrivning"
-    },
-    "authMode": {
-      "label": "Autentisering",
-      "apiKey": "API-nyckel (hanteras under /api-keys)",
-      "oauth": "OAuth 2.1 (JWT per användare)",
-      "enterpriseOauth": "Enterprise-OAuth (ID-JAG via IdP)",
-      "none": "Ingen autentisering (öppet anropbar)",
-      "apiKeyHelp": "Anroparen presenterar en api_key som bearer. Hantera nycklar och deras behörighet under API-nycklar. Maskin-till-maskin; ingen användaridentitet når verktygen.",
-      "oauthHelp": "Inkommande anrop måste presentera en JWT signerad av distributionens IdP (OAUTH_ISSUER). Den anropandes namn och e-post når verktyg som grounding.",
-      "enterpriseOauthHelp": "Inkommande anrop måste presentera en access-token utfärdad av Ladans inbyggda auktoriseringsserver. Klientappen byter en ID-JAG-assertion från organisationens IdP (t.ex. Okta) mot token på /api/oauth/token. Identitet, scopes och åtkomstavgränsning fungerar precis som i OAuth-läget.",
-      "noneHelp": "Ingen bearer krävs — varje anrop accepteras. Använd för lokal utveckling eller verktygsytor som avsiktligt är öppna. Granskningsrader skrivs som `anonymous`.",
-      "immutableHelp": "Autentiseringsläget sätts vid skapandet och kan inte ändras. Ta bort och återskapa servern för att byta läge.",
-      "inheritDefaults": "Använd standardomfattningar",
-      "inheritDefaultsHelp": "Ärver OAUTH_DEFAULT_SCOPES — ändra centralt en gång och alla ärvande servrar plockar upp det.",
-      "overrideLabel": "Krävda omfattningar (åsidosätt)",
-      "overrideHelp": "Ersätter standardvärdet. JWT:n måste bära varje omfattning som anges här, separerade med blanksteg.",
-      "overrideEmptyHelp": "Tom åsidosättning — varje autentiserad användare får åtkomst (ingen kontroll av omfattning).",
-      "grantLabel": "Bakomliggande åtkomst (slutanvändarens omfattning)",
-      "grantNone": "Oavgränsad (hela korpusen)",
-      "grantHelp": "Valfritt. Den valda åtkomstens kunskapsyte-tak och roll/grupp-bindningar avgränsar vad varje verifierad JWT-identitet når. Lämna oavgränsad för att exponera hela korpusen."
-    },
-    "templatePicker": {
-      "step1Title": "Ny MCP-server",
-      "wizardDescription": "Skapa en server från en mall och bekräfta datastödet innan den aktiveras.",
-      "stepIndicator": "Steg {current} / {total}",
-      "chooseTemplateTitle": "Välj vad MCP:n ska göra",
-      "step1Description": "Mallar är förbyggda servertyper som definierar vilka verktyg MCP exponerar (semantisk sökning, dokumenthämtning, anpassade integrationer). Välj en — nästa steg frågar efter dess parametrar.",
-      "availableTemplates": "Tillgängliga mallar ({count})",
-      "noTemplates": "Inga mallar matchar denna kontext.",
-      "toolsLabel": "Verktyg",
-      "selectedTemplate": "Vald mall",
-      "next": "Nästa",
-      "review": "Granska",
-      "backToStep1AriaLabel": "Tillbaka till mallval",
-      "configureTitle": "Konfigurera {templateName}",
-      "templateBadge": "mall: {templateId}",
-      "slugLabel": "Slug",
-      "slugPlaceholder": "min-webbplats",
-      "slugHelp": "Del av MCP-URL:en ({pattern}); oföränderlig efter skapande.",
-      "nameLabel": "Namn",
-      "namePlaceholder": "Min publika MCP",
-      "back": "Tillbaka",
-      "creating": "Skapar…",
-      "create": "Skapa",
-      "toastCreateFailed": "Kunde inte skapa MCP-server",
-      "setupReview": "Den här mallen skapar eller kopplar en {crawlType}-källa, skapar MCP-servern och köar första crawlningen direkt.",
-      "reviewTitle": "Granska och skapa",
-      "reviewDescription": "Kontrollera serverns endpoint, datastöd och parametrar innan MCP-servern skapas.",
-      "reviewServerTitle": "MCP-server",
-      "reviewTemplate": "Mall",
-      "reviewAuth": "Autentisering",
-      "reviewDataTitle": "Datastöd",
-      "reviewCollection": "Kunskapsyta",
-      "reviewParameterOnly": "Den här mallen behöver bara de konfigurerade parametrarna. Ingen kunskapsyta eller crawl-källa skapas.",
-      "reviewParametersTitle": "Mallparametrar",
-      "toolsExposed": {
-        "title": "Verktyg som servern exponerar"
-      },
-      "reviewInheritsScopes": "Använder standardomfattningar",
-      "reviewNoScopes": "Ingen kontroll av omfattning",
-      "toolDescriptionGenerateFailed": "Kunde inte generera en beskrivning.",
-      "toolDescription": {
-        "title": "Verktygsbeskrivning",
-        "label": "Beskrivning för {toolName}",
-        "help": "Den här engelska texten visas för LLM:en i tools/list. Redigera fritt före sparning.",
-        "placeholder": "Beskriv när en LLM ska använda verktyget.",
-        "regenerate": "Generera om",
-        "generating": "Genererar…",
-        "revertToTemplate": "Återställ mall",
-        "diffTitle": "Ändringar jämfört med mallbeskrivning",
-        "diffAdded": "Tillagt",
-        "diffRemoved": "Borttaget",
-        "count": "{count}/1000 tecken"
-      },
-      "steps": {
-        "template": "Mall",
-        "templateDescription": "Välj uppgift och verktygsyta.",
-        "configure": "Konfigurera",
-        "configureDescription": "Fyll i autentisering, parametrar och datastöd.",
-        "review": "Granska",
-        "reviewDescription": "Bekräfta vad som ska skapas."
-      },
-      "templates": {
-        "knowledge": {
-          "name": "Kunskapssökning",
-          "description": "Exponera semantisk sökning över en eller flera kunskapsytor. Använd när en MCP-klient ska svara utifrån redan indexerade webbplatser, filer eller andra kunskapskällor."
-        },
-        "file-workbench": {
-          "name": "Fil- och dokumentverktyg",
-          "description": "Ladda upp filer eller URL:er i en chatt, ställ frågor, sammanfatta dokument och inspektera tabeller."
-        },
-        "audio-transcription": {
-          "name": "Ljudtranskribering",
-          "description": "Ladda upp en ljudfil (mp3, m4a, wav, …) i en chatt och få den transkriberad med tidsstämplar, ställ sedan frågor eller sammanfatta. Använder deploymentens standard­transkriberingsmodell."
-        },
-        "grounding": {
-          "name": "Chattkontext",
-          "description": "Ger chattmodellen dagens datum, tidszon, språk, organisationsnamn och fast kontext. Använd som ett lätt kontextverktyg för assistenter."
-        },
-        "open-eplatform": {
-          "name": "Kommunala e-tjänster",
-          "description": "Skapa en sökbar MCP-endpoint för en kommuns e-tjänstekatalog i Open ePlatform. Guiden kan förbereda kunskapsyta, källa och första crawlning."
-        },
-        "apps-demo": {
-          "name": "MCP Apps-demo",
-          "description": "Utvecklingsmall för att testa MCP Apps och UI-resurser med ett enkelt hälsningsverktyg. Den behöver inga kunskapsytor eller indexerad data."
-        },
-        "management": {
-          "name": "Management",
-          "description": "Operatörens kontrollpanel via MCP: hantera kunskapsytor, källor, MCP-servrar, API-nycklar, leverantörer och modeller, användare, utvärderingar och filer — allt som admingränssnittet kan göra. Endast för administratörer, bakom verktygsupptäckt. Koppla bara till en server med API-nyckel."
-        },
-        "feeds": {
-          "name": "RSS/Atom feeds",
-          "description": "Följ RSS/Atom-flöden (t.ex. Riksdagens dokument, SKR) och exponera dem som search_feeds — ämnessökning plus en lista sorterad på senaste, med filter för publiceringsdatum och kategori, som returnerar strukturerade poster per inlägg."
-        }
-      },
-      "setup": {
-        "title": "Koppla servern till indexerad data",
-        "description": "Den här mallen behöver en dedikerad {crawlType}-källa innan MCP-verktygen är användbara.",
-        "sourceUrlLabel": "Käll-URL",
-        "sourceUrlPlaceholder": "https://example.com",
-        "sourceUrlReuseHint": "Valfritt — lämna tomt för att använda kunskapsytans befintliga källor, eller ange en URL för att lägga till en till.",
-        "collectionModeLabel": "Kunskapsyta",
-        "createCollection": "Skapa ny kunskapsyta",
-        "createCollectionHelp": "Bäst för en ny MCP-server.",
-        "reuseCollection": "Återanvänd kunskapsyta",
-        "reuseCollectionHelp": "Endast dedikerade kunskapsytor visas.",
-        "collectionNameLabel": "Kunskapsytans namn",
-        "collectionNamePlaceholder": "Kommunala e-tjänster",
-        "collectionSlugLabel": "Kunskapsytans slug",
-        "collectionSlugPlaceholder": "kommunala-e-tjanster",
-        "collectionSlugTaken": "Det finns redan en kunskapsyta med den här sluggen. Välj en annan slug eller återanvänd den befintliga kunskapsytan.",
-        "embeddingModelLabel": "Embedding-modell",
-        "embeddingModelPlaceholder": "Välj en embedding-modell…",
-        "existingCollectionLabel": "Befintlig kunskapsyta",
-        "existingCollectionPlaceholder": "Välj en dedikerad kunskapsyta…",
-        "dedicatedHelp": "Återanvända kunskapsytor måste vara tomma eller bara innehålla {crawlType}-källor."
-      }
-    },
-    "toolsPanel": {
-      "confirmRemove": "Ta bort detta verktyg? MCP-servern slutar exponera det.",
-      "toastRemoveFailed": "Kunde inte ta bort verktyg",
-      "empty": "Inga verktyg än. Lägg till ett ovan för att exponera kunskapsytor via MCP.",
-      "noCustomDescription": "(ingen anpassad beskrivning — standardbeskrivning för typen används)",
-      "rowActionsAriaLabel": "Verktygsåtgärder",
-      "remove": "Ta bort",
-      "searchesLabel": "Söker i",
-      "noCollectionsInScope": "Inga kunskapsytor i omfång."
-    },
-    "bearerBanner": {
-      "title": "Server skapad — kopiera bearer-token nu",
-      "subtitle": "Detta är enda gången klartextstoken visas. Förlorat det? Ta bort servern och skapa den på nytt.",
-      "copied": "Kopierad",
-      "copy": "Kopiera",
-      "saved": "Jag har sparat det",
-      "dismissAriaLabel": "Stäng",
-      "endpoint": "Endpoint:",
-      "toastCopied": "Bearer-token kopierad",
-      "toastCopyFailed": "Kopiering misslyckades"
-    },
-    "protocols": {
-      "connect": {
-        "title": "Anslut",
-        "subtitle": "Den här servern nås via två protokoll. Kopiera en endpoint till din klient.",
-        "mcpUrlLabel": "MCP-endpoint",
-        "mcpHint": "För MCP-native klienter (Claude Desktop, OpenWebUI:s inbyggda MCP, IDE-agenter). Fungerar i alla autentiseringslägen.",
-        "exposureTitle": "Exponeringslägen för verktyg",
-        "exposureHintFlat": "URL:en avgör hur verktygen exponeras. Den vanliga URL:en listar alla verktyg (platt). Lägg till ?tools= för att välja ett annat läge — till exempel kodläge, där modellen orkestrerar verktygen genom att skriva JavaScript i en sandlåda.",
-        "exposureHintDiscovery": "URL:en avgör hur verktygen exponeras. Den vanliga URL:en använder discovery (search_tools + load_tools). Lägg till ?tools= för att välja ett annat läge — till exempel kodläge, där modellen orkestrerar verktygen genom att skriva JavaScript i en sandlåda.",
-        "exposureCode": "Kodläge (search_docs + run_code)",
-        "exposureFlatCode": "Platt + kodläge (alla verktyg och run_code)",
-        "exposureDiscoveryCode": "Discovery + kodläge",
-        "exposureDiscovery": "Discovery (search_tools + load_tools)",
-        "exposureFlat": "Platt (alla verktyg listas)",
-        "openapiUrlLabel": "URL för OpenAPI-verktygsserver",
-        "openapiHint": "För OpenWebUI och andra OpenAPI-värdar. För api_key-servrar klistrar du in en API-nyckel med åtkomst till den här servern som bearer-token.",
-        "oauthNoOpenapi": "OAuth-servrar exponeras endast via MCP – de projiceras inte som OpenAPI-verktygsserver.",
-        "copyAriaLabel": "Kopiera {label}",
-        "toastCopied": "{label} kopierad",
-        "guideTitle": "Läs mer om OpenWebUI",
-        "step1": "Skapa en API-nyckel med åtkomst till den här servern under API-nycklar (endast api_key-servrar).",
-        "step2": "I OpenWebUI öppnar du Inställningar → Verktyg och lägger till en OpenAPI-verktygsserver.",
-        "step3": "Klistra in URL:en för OpenAPI-verktygsservern ovan och klistra in API-nyckeln som bearer-token.",
-        "step4": "Ställ en fråga i chatten – modellen anropar de projicerade verktygen och grundade resultat kommer tillbaka.",
-        "projectionNote": "Ett kurerat urval av verktyg projiceras: tillståndslösa verktyg (sök, grundning, bläddra, senaste ändringar, e-tjänster, flöden). Interaktiva verktyg (ask_user, deep_retrieve, overview) och hanteringsverktyg projiceras inte.",
-        "bridgeNote": "File-workbench-verktyg (ingest, sammanfattning, frågor och svar) kräver en api_key-server plus OpenWebUI-filbryggan.",
-        "docsLink": "Installationsguide för OpenWebUI",
-        "bridgeLink": "Hämta filbryggan"
-      }
-    },
     "playground": {
       "sessionBar": {
         "label": "Playground · Mcp-Session-Id",
@@ -1929,364 +1398,6 @@
         "pickFileOrUrl": "Välj minst en fil eller klistra in minst en URL."
       },
       "testButton": "Testa"
-    },
-    "searchTool": {
-      "addButton": "+ Lägg till verktyg",
-      "titleEdit": "Redigera verktyg",
-      "titleAdd": "Lägg till sökverktyg",
-      "description": "Välj de kunskapsytor verktyget ska söka över. Alla kunskapsytor i ett verktyg måste dela embedding-modell — inkompatibla alternativ är inaktiverade nedan.",
-      "collectionsLabel": "Kunskapsytor",
-      "pinnedTo": "Fastlåst till:",
-      "noCollectionsHint": "Inga kunskapsytor finns än. Skapa en först under <slash></slash> (Kunskapsytor).",
-      "incompatibleTitle": "Annan embedding-modell — skapa ett separat verktyg för att söka denna kunskapsyta",
-      "selectedCount": "{count} valda",
-      "toolNameLabel": "Verktygsnamn",
-      "optional": "(valfri)",
-      "toolNamePlaceholder": "search_knowledge (auto)",
-      "toolNameHelp": "Lämna tomt för att autogenerera. Namn är unika per server — dubbletter får automatiskt suffixet <code>_2</code>, <code>_3</code>, …",
-      "renameNote": "Wire-format-namnet är oföränderligt (MCP-klienter cachar per namn). För att byta namn, ta bort och lägg till på nytt.",
-      "descriptionLabel": "Beskrivning för LLM",
-      "descriptionPlaceholder": "t.ex. Sök i det publikt indexerade innehållet på example.com efter evenemang, öppettider och besöksinformation.",
-      "creating": "Skapar…",
-      "createButton": "Skapa verktyg",
-      "toastUpdated": "Verktyg uppdaterat",
-      "toastCreated": "Verktyg skapat",
-      "toastSelectAtLeastOne": "Välj minst en kunskapsyta",
-      "toastSaveFailed": "Kunde inte spara verktyg"
-    },
-    "paramFields": {
-      "noCollections": "Inga kunskapsytor finns än.",
-      "incompatibleCollectionTitle": "Annan embedding-modell — skapa en separat server",
-      "pinnedTo": "Fastlåst till:",
-      "selectedCount": "{count} valda",
-      "selectedCountMin": "{count} valda (minst {minItems})",
-      "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer först.",
-      "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer först.",
-      "noRerankModels": "Inga rerank-modeller registrerade. Lägg till en under Leverantörer först.",
-      "noTranscriptionModels": "Inga transkriberingsmodeller registrerade. Lägg till en under Leverantörer först.",
-      "selectEmbeddingModel": "Välj en embedding-modell…",
-      "selectCompletionModel": "Välj en chattmodell…",
-      "selectRerankModel": "Välj en rerank-modell…",
-      "selectTranscriptionModel": "Välj en transkriberingsmodell…",
-      "loadingModels": "Laddar modeller…",
-      "rerankNone": "Ingen (tät rankning)",
-      "unsupportedType": "Parametertyp stöds inte: {type}",
-      "alwaysOn": "Alltid på för den här mallen.",
-      "warnings": {
-        "skipSessionCheck": "Stänger av per-session-isolering av filer. Alla anropare som har bearer-token kan se, läsa och radera alla filer på den här servern. Använd bara om din MCP-klient inte kan skicka en stabil Mcp-Session-Id, och para gärna med en betrodd bearer (auth_mode=api_key)."
-      }
-    },
-    "templateConfig": {
-      "title": "Konfiguration",
-      "notSet": "(ej satt)",
-      "on": "På",
-      "off": "Av",
-      "none": "(ingen)",
-      "unknownId": "okänt id: {id}",
-      "dialogTitle": "Redigera konfiguration",
-      "dialogDescription": "Uppdatera parametervärdena för denna mallbaserade server. Verktygsytan härleds på nytt vid nästa anrop.",
-      "dialogSectionsAriaLabel": "Konfigurationssektioner",
-      "collectionsNavTitle": "Kunskapsytor",
-      "collectionsNavDescription": "{count} valda",
-      "settingsNavTitle": "Inställningar",
-      "settingsNavDescription": "Modeller, livslängder och sessionsbeteende.",
-      "toastUpdated": "Konfiguration uppdaterad",
-      "toastUpdateFailed": "Kunde inte uppdatera konfiguration",
-      "rerankSet": "Rerank aktiverad"
-    },
-    "templateParameters": {
-      "templates": {
-        "knowledge": {
-          "parameters": {
-            "collections": {
-              "label": "Kunskapsytor",
-              "description": "Kunskapsytor som servern söker i. De måste dela embedding-modell."
-            },
-            "result_ui": {
-              "label": "Interaktiva resultatkort",
-              "description": "Koppla på en MCP App som visar resultat som klickbara kort i värdar som stöder MCP Apps. Andra värdar påverkas inte."
-            },
-            "rerank_model_id": {
-              "label": "Rerank-modell",
-              "description": "Valfri rerank-modell för search_knowledges precisa läge. När den är satt ordnas resultaten i precist läge om efter relevans. Lämna tomt för vanlig tät rankning."
-            },
-            "authority_floor": {
-              "label": "Auktoritetsgolv",
-              "description": "Lägsta källtillit den här åtkomsten får läsa. Ett av: unverified, draft, reviewed, approved, contractual_or_legal. Lämna tomt för inget golv. Anropande klient kan höja golvet per fråga men aldrig sänka det."
-            },
-            "no_mix": {
-              "label": "Inga blandade tillitsnivåer",
-              "description": "När på fälls en resultatmängd som spänner över flera nivåer ihop till sin högsta nivå (lägre träffar tas bort). Av som standard: behåll alla träffar över golvet och rapportera den effektiva tilliten i stället."
-            },
-            "enable_deep_retrieve": {
-              "label": "Exponera deep_retrieve",
-              "description": "Lägg till ett flerstegsverktyg deep_retrieve (hämta → bedöm → förfina) vid sidan av search_knowledge, för svåra eller breda frågor. Kräver en bedömningsmodell nedan."
-            },
-            "judge_model_id": {
-              "label": "Bedömningsmodell",
-              "description": "Chattmodell som planerar sökningar och bedömer passagers relevans i deep_retrieve-loopen. Krävs när deep_retrieve är aktiverat."
-            },
-            "deep_retrieve_rerank_model_id": {
-              "label": "Rerank-modell",
-              "description": "Valfri rerank-modell för deep_retrieves kandidatpool. När den är satt ordnas de slutliga kandidaterna om efter relevans. Lämna tomt för vanlig tät rankning."
-            },
-            "enable_overview": {
-              "label": "Exponera overview",
-              "description": "Lägg till ett overview-verktyg som syntetiserar en koncis, citerad lägesbild över många källor för frågor av typen \"ge mig helhetsbilden av X\" — ett färdigt prosasvar, inte passager. Läser och summerar flera källor per anrop (långsammare / dyrare), så det är frivilligt. Kräver en syntesmodell nedan."
-            },
-            "overview_model_id": {
-              "label": "Syntesmodell",
-              "description": "Chattmodell som summerar varje källa och skriver den slutliga citerade lägesbilden. Krävs när overview är aktiverat."
-            },
-            "overview_rerank_model_id": {
-              "label": "Rerank-modell",
-              "description": "Valfri rerank-modell för den källpool som overview hämtar. När den är satt väljs de mest relevanta källorna ut före syntesen. Lämna tomt för vanlig tät rankning."
-            },
-            "overview_groundedness_model_id": {
-              "label": "Källförankringsmodell",
-              "description": "Valfri chattmodell som poängsätter varje overview-svar 0..1 efter hur väl dess påståenden stöds av de citerade källorna, och flaggar ogrundade påståenden och motsägelser. Lägger till ett LLM-anrop per svar. Lämna tomt för att hoppa över kontrollen."
-            },
-            "enable_deep_research": {
-              "label": "Exponera research",
-              "description": "Lägg till ett research-verktyg som skriver en strukturerad, källhänvisad rapport: det planerar delfrågor, kör en deep_retrieve-loop för varje och syntetiserar underlaget till sektionsindelad text med [n]-citat. Den djupaste och dyraste strategin (flera flerstegssökningar plus syntes), så den är frivillig. Kräver en modell nedan."
-            },
-            "research_model_id": {
-              "label": "Research-modell",
-              "description": "Completion-modell som planerar delfrågor, bedömer relevans i varje deep_retrieve-loop och skriver den slutliga källhänvisade rapporten. Krävs när research är aktiverat."
-            },
-            "research_groundedness_model_id": {
-              "label": "Källförankringsmodell",
-              "description": "Valfri chattmodell som poängsätter varje research-rapport 0..1 efter hur väl dess påståenden stöds av de citerade källorna, och flaggar ogrundade påståenden och motsägelser. Lägger till ett LLM-anrop per rapport. Lämna tomt för att hoppa över kontrollen."
-            },
-            "enable_recent_changes": {
-              "label": "Exponera list_recent_changes",
-              "description": "Lägg till ett list_recent_changes-verktyg — omvärldsbevakningens \"vad är nytt\"-flöde. Listar dokument som nyligen lagts till eller ändrats i serverns kunskapsytor, ordnade efter ändringstid (ingen fråga, ingen modell). Användbart för att bevaka crawlade källor efter nytt eller uppdaterat innehåll."
-            },
-            "enable_file_upload": {
-              "label": "Filuppladdning i chatten",
-              "description": "Låt anropare ladda upp tillfälliga filer i en chattsession (ingest_urls) och ställa frågor om dem med qa/summarize, sammanvävt med serverns kunskapsytor. Uppladdade filer använder kunskapsytornas embedding-modell; välj en chattmodell nedan."
-            },
-            "file_embedding_model_id": {
-              "label": "Embedding-modell för uppladdade filer",
-              "description": "Härleds från serverns kunskapsytor."
-            },
-            "file_completion_model_id": {
-              "label": "Chattmodell för uppladdade filer",
-              "description": "Chattmodell som används för qa och summarize över uppladdade filer."
-            },
-            "file_groundedness_model_id": {
-              "label": "Källförankringsmodell",
-              "description": "Valfri chattmodell som poängsätter qa-svar om uppladdade filer 0..1 efter hur väl deras påståenden stöds av de citerade styckena. Lägger till ett LLM-anrop per svar. Lämna tomt för att hoppa över kontrollen."
-            },
-            "enable_feed_search": {
-              "label": "Exponera search_feeds",
-              "description": "Lägg till ett search_feeds-verktyg för poster i RSS/Atom-flöden: ämnessökning plus en lista sorterad efter aktualitet (senaste först), med filter för publiceringsdatum och kategori samt strukturerade poster per inlägg. Använd när kunskapsytan innehåller flödeskällor."
-            },
-            "enable_browse_documents": {
-              "label": "Exponera browse_documents",
-              "description": "Lägg till ett browse_documents-verktyg som räknar upp, räknar och bläddrar genom dokument utifrån metadata (fulltextterm, titeldel, datumintervall, typ) — och besvarar \"lista alla dokument om X\" och \"hur många dokument nämner Y\", vilket rankad sökning inte klarar. SQL över dokumentmängden, ingen modell krävs."
-            },
-            "enable_get_document": {
-              "label": "Exponera get_document",
-              "description": "Lägg till ett get_document-verktyg som returnerar ett dokuments fulltext via exakt id eller URL. Kompletterar browse_documents (och search_knowledge) så att modellen kan läsa ett helt dokument efter att ha hittat det. Ingen modell krävs."
-            },
-            "enable_get_lineage": {
-              "label": "Exponera get_lineage",
-              "description": "Lägg till ett get_lineage-verktyg som spårar en sökträff eller ett dokument tillbaka till sitt ursprung — dokumentet (med innehållshash och indexeringstidpunkter), kunskapsytan, källan, crawl-konfigurationen, den crawl-körning som senast såg det samt den senaste hämtningshistoriken per URL. Söktjänstens proveniens- och förtroendekomplement: 'varifrån kommer informationen och hur färsk är den?'. Exakt uppslagning, ingen modell krävs."
-            },
-            "enable_expand_context": {
-              "label": "Exponera expand_context",
-              "description": "Lägg till ett expand_context-verktyg som returnerar textstyckena intill en sökträff (via chunk-id eller citat-URI), i dokumentordning — så att modellen kan verifiera ett citat och läsa det omgivande sammanhanget utan att söka igen. Kompletterar search_knowledges precisa läge. Ingen modell krävs."
-            },
-            "enable_tabular": {
-              "label": "Datasetverktyg",
-              "description": "Lägg till datasetverktygen (list_datasets, inspect_dataset, query_dataset, assert_dataset) för tabellfiler (csv/xlsx) i serverns kunskapsytor — modellen hittar tabeller, inspekterar deras schema och kör sandlådekörd DuckDB-SQL mot dem. Tabellfiler dyker aldrig upp i textsökningen; de här verktygen är vägen till strukturerad data. Ingen modell krävs."
-            },
-            "enable_estimate_cost": {
-              "label": "Exponera estimate_cost",
-              "description": "Lägg till ett estimate_cost-verktyg som prissätter ett anrop till ett sök- eller syntesverktyg (search_knowledge, deep_retrieve, overview, research, qa) utifrån driftsättningens egen användningshistorik — så att modellen kan välja den billigaste strategin som besvarar frågan i stället för att blint ta den dyraste. Endast läsning, ingen modell krävs."
-            },
-            "enable_file_ingest": {
-              "label": "Exponera ingest_documents",
-              "description": "Lägg till ett ingest_documents-verktyg som varaktigt lägger till filer i serverns kunskapsyta från (signerade) HTTPS-URL:er — hämtas på serversidan, lagras och indexeras så att de blir sökbara via search_knowledge. Till skillnad från de tillfälliga filuppladdningarna ovan (ingest_urls, sessionsbunden qa) läggs dessa filer till i kunskapsbasen permanent. Ingen modell krävs."
-            },
-            "groundedness_sample_percent": {
-              "label": "Urval för källförankring (%)",
-              "description": "När en källförankringsmodell är konfigurerad (overview, research eller qa för uppladdade filer) poängsätts bara denna andel av svaren, för att begränsa den extra LLM-kostnaden. 100 poängsätter varje svar; 20 poängsätter ett av fem. Ingen effekt om ingen källförankringsmodell är satt."
-            }
-          }
-        },
-        "file-workbench": {
-          "parameters": {
-            "pinned_collections": {
-              "label": "Extra kunskapsytor",
-              "description": "Valfria stående kunskapsytor som endpointen även söker i, utöver uppladdade filer. Deras embedding-modell används även för uppladdade filer. En API-nyckel kan ytterligare begränsa vilka av dem en viss integration når."
-            },
-            "enable_file_upload": {
-              "label": "Ta emot filuppladdningar",
-              "description": "Anropare laddar upp filer i en chattsession och ställer frågor om dem med qa/summarize. Alltid på för den här mallen."
-            },
-            "embedding_model_id": {
-              "label": "Embedding-modell",
-              "description": "Registrerad embedding-modell som används för uppladdade filer. När du fäster kunskapsytor tas den från dem automatiskt."
-            },
-            "completion_model_id": {
-              "label": "Chattmodell",
-              "description": "Registrerad chattmodell som används för frågor och sammanfattningar."
-            },
-            "file_ttl_hours": {
-              "label": "Fillivslängd (timmar)",
-              "description": "Hur länge uppladdade filer sparas innan automatisk rensning."
-            },
-            "max_files_per_session": {
-              "label": "Max antal samtidiga filer per chattsession",
-              "description": "Mjuk gräns; REST-endpointen returnerar HTTP 429 när den nås."
-            },
-            "skip_session_check": {
-              "label": "Hoppa över sessionskontroll (osäkert)",
-              "description": "För MCP-klienter som inte kan skicka en stabil sessionsheader. Filer blir värdomfattande och permanenta; livslängd och gräns per session ignoreras."
-            }
-          }
-        },
-        "audio-transcription": {
-          "parameters": {
-            "pinned_collections": {
-              "label": "Extra kunskapsytor",
-              "description": "Valfria stående kunskapsytor som endpointen även söker i, utöver transkriptet. Deras embedding-modell används även för transkript. En API-nyckel kan ytterligare begränsa vilka av dem en viss integration når."
-            },
-            "enable_file_upload": {
-              "label": "Ta emot filuppladdningar",
-              "description": "Anropare laddar upp ljud i en chattsession; det transkriberas och indexeras för transcribe/qa/summarize. Alltid på för den här mallen."
-            },
-            "embedding_model_id": {
-              "label": "Embedding-modell",
-              "description": "Registrerad embedding-modell som används för att indexera transkript (så att frågor och svar fungerar). När du fäster kunskapsytor tas den från dem automatiskt."
-            },
-            "completion_model_id": {
-              "label": "Chattmodell",
-              "description": "Registrerad chattmodell som används för frågor och sammanfattningar över transkriptet."
-            },
-            "transcription_model_id": {
-              "label": "Transkriberingsmodell",
-              "description": "Registrerad transkriberingsmodell som omvandlar uppladdat ljud till text vid indexering (registrera en under Leverantörer — t.ex. KB-Whisper för svenskt ljud)."
-            },
-            "file_ttl_hours": {
-              "label": "Fillivslängd (timmar)",
-              "description": "Hur länge uppladdat ljud och transkript sparas innan automatisk rensning."
-            },
-            "max_files_per_session": {
-              "label": "Max antal samtidiga filer per chattsession",
-              "description": "Mjuk gräns; uppladdnings-endpointen returnerar HTTP 429 när den nås."
-            },
-            "skip_session_check": {
-              "label": "Hoppa över sessionskontroll (osäkert)",
-              "description": "För MCP-klienter som inte kan skicka en stabil sessionsheader. Filer blir värdomfattande och permanenta; livslängd och gräns per session ignoreras."
-            }
-          }
-        },
-        "grounding": {
-          "parameters": {
-            "organization_name": {
-              "label": "Organisationsnamn",
-              "description": "Visas för LLM:en som installationens organisation. T.ex. 'Acme Corp'."
-            },
-            "language": {
-              "label": "Språk (BCP-47)",
-              "description": "Locale-tagg som används för datumformat och etikettsspråk (sv → svenska, annars engelska). T.ex. 'sv-SE'."
-            },
-            "timezone": {
-              "label": "Tidszon (IANA)",
-              "description": "IANA-tidszon för dygnsgränsen. T.ex. 'Europe/Stockholm'."
-            },
-            "extra_context": {
-              "label": "Extra kontext (Markdown)",
-              "description": "Fri Markdown som läggs till i svaret. Använd för installationsspecifik terminologi, budgetår, primär webbplats eller annat som LLM:en alltid bör känna till."
-            }
-          }
-        },
-        "open-eplatform": {
-          "parameters": {
-            "municipalityName": {
-              "label": "Kommun",
-              "description": "Kommunen som den här Open ePlatform MCP-servern representerar."
-            },
-            "collection": {
-              "label": "Kunskapsyta",
-              "description": "Kunskapsyta som innehåller Open ePlatform-crawlningen för den här kommunen. Kunskapsytans källor måste alla använda crawlType=open_eplatform."
-            }
-          }
-        }
-      },
-      "deepRetrieveNeedsModel": "Lägg till en chattmodell under Leverantörer först för att använda deep_retrieve.",
-      "deepRetrieveNeedsRerank": "Lägg till en rerank-modell under Leverantörer först för att använda deep_retrieve."
-    },
-    "setupReadiness": {
-      "title": "Datastatus",
-      "readyHint": "Indexerad data är klar. MCP-verktyget kan returnera riktiga resultat.",
-      "pendingHint": "MCP-servern finns, men första crawlningen behöver bli klar innan resultat visas.",
-      "collectionLabel": "Kunskapsyta",
-      "sourceLabel": "Källa",
-      "indexedLabel": "Indexerade",
-      "indexedCount": "{count} poster",
-      "latestRunLabel": "Senaste körning",
-      "noRun": "Ingen körning än",
-      "missing": "Saknas",
-      "state": {
-        "misconfigured": "behöver åtgärd",
-        "not_started": "inte startad",
-        "queued": "köad",
-        "running": "kör",
-        "failed": "misslyckad",
-        "ready": "klar"
-      }
-    },
-    "keysWithAccess": {
-      "title": "Åtkomster som använder den här endpointen",
-      "subtitle": "Aktiva åtkomstbevis med MCP-ytan vars funktionsomfattning når minst ett verktyg på den här endpointen. Vad varje bevis ser här begränsas av dess egen samlings- och funktionsomfattning.",
-      "emptyTitle": "Ingen åtkomst når den här endpointen än",
-      "emptyDescription": "Skapa en åtkomst under Åtkomst; välj den här endpointen i dess behörighet (eller använd en global åtkomst).",
-      "manageLink": "Hantera under Åtkomst →",
-      "colName": "Namn",
-      "colToken": "Token",
-      "colScope": "Behörighet",
-      "notGovernedTitle": "Styrs inte av åtkomster",
-      "notGovernedPublic": "Den här endpointen är öppen (ingen autentisering) — vilken klient som helst kan nå den, så det finns inga åtkomster att hantera.",
-      "notGovernedOauth": "Den här endpointen skyddas av OAuth — anropare autentiserar med en OAuth-token, inte med en åtkomst.",
-      "scopedBadge": "Avgränsat",
-      "unscopedBadge": "Oavgränsat"
-    },
-    "dcat": {
-      "title": "DCAT-publicering",
-      "description": "Publicera endpointens filer som en DCAT-AP-SE-katalog och ett DCAT-AP Feeds-ändringsflöde. Katalog-URL:en är den du registrerar som skördningskälla på admin.dataportal.se.",
-      "enableButton": "Aktivera DCAT",
-      "publishButton": "Publicera",
-      "saveButton": "Spara",
-      "disableButton": "Inaktivera",
-      "cancelButton": "Avbryt",
-      "authWarning": "Den här endpointen kräver autentisering. dataportal.se:s skördare skickar inga uppgifter och kan därför bara skörda endpoints med autentiseringsläget ”ingen”. Autentiserade konsumenter (t.ex. en annan Ladan) fungerar fortfarande med en åtkomstnyckel.",
-      "catalogUrlLabel": "Katalog (RDF/XML)",
-      "catalogUrlHint": "Registrera den här URL:en på admin.dataportal.se. Validera den först i DIGG:s sandlåda.",
-      "feedUrlLabel": "Ändringsflöde (DCAT-AP Feeds)",
-      "feedUrlHint": "Inkrementellt LDES-flöde med skapade, uppdaterade och borttagna datamängder. Utkaststandard.",
-      "copyAria": "Kopiera URL",
-      "catalogTitleLabel": "Katalogtitel",
-      "catalogTitlePlaceholder": "Kommunens kunskapskatalog",
-      "catalogDescriptionLabel": "Katalogbeskrivning",
-      "catalogDescriptionPlaceholder": "Dokument och datafiler som kommunen publicerar.",
-      "publisherNameLabel": "Utgivare",
-      "publisherNamePlaceholder": "Exempel kommun",
-      "publisherTypeLabel": "Utgivartyp",
-      "publisherType": {
-        "LocalAuthority": "Kommun",
-        "RegionalAuthority": "Region",
-        "NationalAuthority": "Statlig myndighet",
-        "Company": "Företag",
-        "NonProfitOrganisation": "Ideell organisation",
-        "Academia-ScientificOrganisation": "Akademisk eller vetenskaplig organisation"
-      },
-      "toastSaved": "DCAT-publiceringen sparades.",
-      "toastDisabled": "DCAT-publiceringen inaktiverades.",
-      "toastError": "DCAT-publiceringen kunde inte uppdateras."
     }
   },
   "Collections": {
@@ -2834,7 +1945,6 @@
       "grantsEmptyTitle": "Inga åtkomster än",
       "grantsEmpty": "Ingen åtkomst når den här kunskapsytan än. Skapa en för att göra den sökbar från ett AI-verktyg.",
       "emptyDescription": "Den här kunskapsytan nås via sin parkopplade kunskapsendpoint.",
-      "destinationChat": "Chatt-endpoint",
       "destinationNone": "Utan destination",
       "allSpaces": "Alla ytor",
       "manageLink": "Hantera",
@@ -3080,8 +2190,8 @@
       "editButton": "Redigera",
       "newTitle": "Lägg till Eneo-anslutning",
       "editTitle": "Redigera Eneo-anslutning",
-      "newDescription": "Spara en Eneo-instans bas-URL och en service-API-nyckel. Nyckeln krypteras i vila.",
-      "editDescription": "Uppdatera etikett eller bas-URL. Lämna nyckeln tom för att behålla den sparade.",
+      "newDescription": "Spara en Eneo-instans bas-URL och en admin-API-nyckel. Ladan testar nyckeln mot instansen innan den sparas. Nyckeln krypteras i vila.",
+      "editDescription": "Uppdatera etikett eller bas-URL. Lämna nyckeln tom för att behålla den sparade. Ändrar du nyckel eller adress testas de mot instansen innan de sparas.",
       "saving": "Sparar…",
       "saveButton": "Spara",
       "labelLabel": "Etikett",
@@ -3100,19 +2210,16 @@
       "deleteConfirm": "Ta bort Eneo-anslutningen ”{label}”? Avprovisionera åtkomster som är kopplade till dess ytor först.",
       "deleteConfirmButton": "Ta bort",
       "toastDeleted": "Anslutning borttagen",
-      "toastDeleteFailed": "Kunde inte ta bort anslutningen"
+      "toastDeleteFailed": "Kunde inte ta bort anslutningen",
+      "validationFailedTitle": "Anslutningen sparades inte"
     },
     "compat": {
       "title": "Kända förbehåll",
-      "subtitle": "Delar av integrationen kräver Eneo-stöd som ännu inte släppts. Allt annat fungerar mot ett släppt Eneo.",
+      "subtitle": "Ett förbehåll beror på hur Eneo är driftsatt. Allt annat fungerar mot ett släppt Eneo.",
       "rows": {
-        "fileWorkbench": {
-          "name": "Fråga en bifogad fil (tillfälligt)",
-          "note": "ställ frågor till, sammanfatta eller köra SQL mot en fil som bifogas i chatten, utan att spara den. Kräver att Eneo mellanlagrar bilagor och skickar fil-URL:er till verktygen."
-        },
-        "ingestFromChat": {
-          "name": "Indexera en bifogad fil (varaktigt)",
-          "note": "spara en fil som bifogas i chatten till kunskapsytan. Kräver att Eneo skickar signerade fil-URL:er till modellen."
+        "fileReferenceStorage": {
+          "name": "Bifogade filer i verktygen",
+          "note": "att fråga, sammanfatta eller indexera en fil som bifogas i chatten kräver att Eneo har objektlagring på plats. Utan sparat original skickar Eneo bara den uttolkade texten, ingen nedladdnings-URL att lämna vidare till verktygen."
         }
       }
     }
@@ -3189,7 +2296,9 @@
       "subtitle": "Grundläggande uppgifter och språk för den här instansen.",
       "instanceCard": "Instans",
       "instanceName": "Instansnamn",
-      "instanceNameHint": "Visas i fönstertiteln och i delade chatt-endpoints.",
+      "instanceNameHint": "Visas i fönstertiteln och i ytor som hämtar instansens profil.",
+      "groundingContext": "Kontext till assistenter",
+      "groundingContextHint": "Fri text (markdown) som verktyget get_chat_grounding alltid bifogar — terminologi, brutet budgetår, huvudwebbplats.",
       "address": "Adress",
       "copyAddress": "Kopiera adress",
       "timezone": "Tidszon",
@@ -3223,7 +2332,7 @@
     },
     "branding": {
       "title": "Märke",
-      "subtitle": "Hur instansen ser ut för användare och medarbetare i chatt-endpoints.",
+      "subtitle": "Hur instansen ser ut för användare och medarbetare i anslutna verktyg.",
       "appearanceCard": "Utseende",
       "logo": "Logotyp",
       "logoHint": "SVG eller PNG, minst 128×128 px. Visas i chattens sidhuvud.",
@@ -3243,7 +2352,7 @@
       "accentOchre": "Ockra",
       "displayName": "Visningsnamn i chatt",
       "welcome": "Välkomsthälsning",
-      "noConsumerHint": "Branding exponeras via API:t till chatt-endpoints. Inga invånarvända ytor i den här instansen visar det ännu."
+      "noConsumerHint": "Branding exponeras via API:t till anslutna verktyg. Inga invånarvända ytor i den här instansen visar det ännu."
     }
   },
   "Provisioned": {
@@ -3276,11 +2385,18 @@
       "grantLabel": "Åtkomst",
       "serversSectionTitle": "Endpoint",
       "noServers": "Ingen endpoint är ännu skapad för den här anslutningen.",
+      "adminSurfaceSectionTitle": "Administrationsyta",
       "editContent": "Redigera innehåll",
       "setupButton": "Sätt upp",
       "setupRunning": "Sätter upp…",
       "setupToastDone": "Anslutningen är uppsatt.",
       "setupToastFailed": "Det gick inte att sätta upp anslutningen."
+    },
+    "adminSurface": {
+      "mcpLabel": "MCP-adress",
+      "openapiLabel": "OpenAPI-verktygsserver",
+      "copy": "Kopiera",
+      "hint": "Ytan svarar för varje nyckel med förmågan OpenWebUI-administration. Klistra in OpenAPI-adressen som verktygsserver i OpenWebUI."
     },
     "content": {
       "metaTitle": "OpenWebUI-innehåll",
@@ -3395,6 +2511,7 @@
       "testUnreachable": "Det gick inte att nå OpenWebUI på den URL:en.",
       "testError": "OpenWebUI returnerade ett fel. Kontrollera URL och token.",
       "autoSetupNote": "Ladan sätter automatiskt upp anslutningen: en återanropsnyckel, filbryggan och färdiga kunskapskommandon. Sedan provisionerar du kunskapsytor till specifika modeller från Åtkomst.",
+      "modelAdminAlwaysOn": "Modelladministrationen finns alltid på anslutningens administrationsyta — ingen endpoint behöver skapas. Adressen visas på anslutningskortet.",
       "modelAdminAdvanced": "Modelladministration",
       "modelAdminOn": "På",
       "modelAdminLabel": "Låt även Ladan hantera den här instansens modeller",
@@ -3450,10 +2567,10 @@
     }
   },
   "Services": {
-    "metaTitle": "AI-tjänster",
-    "title": "AI-tjänster",
+    "metaTitle": "Kunskapstjänster",
+    "title": "Kunskapstjänster",
     "subtitle": "Hela erbjudandet till användarna: vad tjänsten kan, vad den vet och var den går att använda.",
-    "buildService": "Bygg en AI-tjänst",
+    "buildService": "Bygg en kunskapstjänst",
     "explainer": {
       "trigger": "Så hänger tjänsten ihop",
       "title": "Tjänsten är operatörens ansvarsenhet",
@@ -3500,11 +2617,9 @@
     "mode": {
       "direct_mcp": "Direkt MCP",
       "managed_integration": "Hanterad integration",
-      "completion_chat": "Kompletteringschatt",
       "short": {
         "direct_mcp": "Direkt MCP",
-        "managed_integration": "Integration",
-        "completion_chat": "Chatt"
+        "managed_integration": "Integration"
       }
     },
     "openService": "Öppna tjänsten",
@@ -3516,9 +2631,7 @@
     "channel": {
       "integration": "Tillgänglig i {vendor} via {connection}",
       "integrationBare": "Tillgänglig i {vendor}",
-      "chat": "Serveras via chatt-endpointen {name}",
       "managedPending": "Hanterad publicering är inte ansluten än",
-      "chatPending": "Chattkanalen är inte ansluten än",
       "mcp": "Direkt MCP-åtkomst"
     },
     "openGrant": "Öppna åtkomsten",
@@ -3540,7 +2653,8 @@
         "attention": "Behöver åtgärd",
         "draft": "Utkast",
         "building": "Byggs",
-        "updating": "Uppdateras"
+        "updating": "Uppdateras",
+        "archived": "Arkiverad"
       },
       "archivedBadge": "Arkiverad",
       "meta": {
@@ -3548,7 +2662,8 @@
         "setPurpose": "Ange syfte",
         "noAudience": "Ingen målgrupp",
         "setAudience": "Ange målgrupp",
-        "updated": "Uppdaterad {time}"
+        "updated": "Uppdaterad {time}",
+        "noTags": "Inga taggar"
       },
       "testService": "Testa tjänsten",
       "openSpace": "Öppna {integration}-ytan",
@@ -3557,21 +2672,23 @@
           "ready": "Redo att användas",
           "attention": "Behöver åtgärd",
           "draft": "Utkast",
-          "building": "Byggs — innehåll indexeras",
-          "updating": "Uppdateras — nytt innehåll indexeras"
+          "building": "Byggs, innehåll indexeras",
+          "updating": "Uppdateras, nytt innehåll indexeras"
         },
         "metCount": "{met} av {total} krav",
         "knowledgeTitle": "Kunskap kopplad",
+        "knowledgeNotNeededTitle": "Ingen kunskapsyta behövs",
+        "knowledgeNotNeededSub": "{path, select, ephemeral {Tjänsten arbetar på det anroparen bifogar i samtalet.} external {Tjänsten söker i öppna dataportaler utanför Ladan.} both {Tjänsten arbetar på det anroparen bifogar och söker i öppna dataportaler utanför Ladan.} other {Inga förmågor som läser en kunskapsyta är aktiverade.}}",
         "synced": "synkad {time}",
         "noSourceProblems": "inga källproblem",
         "behaviorTitle": "Beteende satt",
-        "behaviorSub": "{groups} aktiverade — gäller alla kanaler",
+        "behaviorSub": "{groups} aktiverade. Gäller alla kanaler.",
         "channelsTitle": "{count, plural, =0 {Inte publicerad i någon kanal} =1 {Publicerad i 1 kanal} other {Publicerad i # kanaler}}",
         "purposeTitle": "Syfte saknas",
-        "purposeSub": "Rekommenderas — visas för alla som förvaltar tjänsten och beskriver vad den är till för.",
+        "purposeSub": "Rekommenderas. Visas för alla som förvaltar tjänsten och beskriver vad den är till för.",
         "purposeAction": "Ange",
         "audienceTitle": "Målgrupp saknas",
-        "audienceSub": "Rekommenderas — styr insikter och utvärderingar mot rätt användare.",
+        "audienceSub": "Rekommenderas. Styr insikter och utvärderingar mot rätt användare.",
         "audienceAction": "Ange",
         "stateMet": "uppfyllt",
         "stateUnmet": "behöver åtgärd"
@@ -3598,28 +2715,28 @@
         "readyTitle": "Tjänsten är redo",
         "readyBody": "Allt ser bra ut. Den här kanalen har ingen användaryta som Ladan kan öppna.",
         "publishFailedTitle": "Publiceringen misslyckades",
-        "publishFailedBody": "Kanalen {label} kunde inte publiceras. Felet finns kvar på kanalen — försök igen därifrån.",
+        "publishFailedBody": "Kanalen {label} kunde inte publiceras. Felet finns kvar på kanalen, försök igen därifrån.",
         "publishFailedCta": "Gå till kanalerna"
       },
       "followsPolicy": "följer tjänstens policy",
       "issue": {
-        "noKnowledge": "Tjänsten har ingen kunskap än — koppla minst en kunskapsyta.",
+        "noKnowledge": "Tjänsten har ingen kunskap än. Koppla minst en kunskapsyta.",
         "noChannel": "Kunskapen är indexerad men inte publicerad i någon kanal.",
-        "channelOutOfSync": "Kanalen {label} är ur synk — verktyget serverar en äldre konfiguration.",
+        "channelOutOfSync": "Kanalen {label} är ur synk. Verktyget serverar en äldre konfiguration.",
         "channelWaiting": "Kanalen {label} serveras inte av något verktyg just nu.",
         "channelRevoked": "Kanalen {label} pekar på en återkallad åtkomst.",
         "channelScopeExceeded": "Kanalen {label} når {count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}} utanför tjänstens kunskap.",
         "channelScopeMissing": "Kanalen {label} saknar {count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}} som tjänsten anger.",
         "channelUnrestricted": "Kanalen {label} är obegränsad. En tjänstekanal ska följa tjänstens policy exakt.",
         "channelCapabilityMismatch": "Kanalen {label} har förmågor som avviker från tjänstens beteendepolicy.",
-        "channelModeMismatch": "Kanalen {label} är kopplad till ett verktyg som dess kanaltyp inte anger — tjänsten styr inte längre var dess kunskap levereras.",
+        "channelModeMismatch": "Kanalen {label} är kopplad till ett verktyg som dess kanaltyp inte anger. Tjänsten styr inte längre var dess kunskap levereras.",
         "grantLink": "Öppna åtkomsten",
         "sourceAttention": "{collection} har {count, plural, =1 {1 källa} other {# källor}} som behöver uppmärksamhet.",
         "collectionLink": "Öppna kunskapsytan",
-        "noDocuments": "Inga dokument än — ladda upp innehåll så tjänsten har något att svara utifrån",
+        "noDocuments": "Inga dokument än. Ladda upp innehåll så tjänsten har något att svara utifrån",
         "publishFailed": "Publiceringen av {label} misslyckades: {error}",
         "documentsFailed": "{count, plural, one {# dokument} other {# dokument}} kunde inte indexeras",
-        "migrationUnreviewed": "Tjänsten skapades från en befintlig åtkomst — granska syfte, målgrupp och destination"
+        "migrationUnreviewed": "Tjänsten skapades från en befintlig åtkomst. Granska syfte, målgrupp och destination"
       },
       "knowledgeTitle": "Kunskap",
       "knowledgeLede": "Kunskapsytorna tjänsten svarar utifrån.",
@@ -3650,26 +2767,34 @@
       "uploadCollapsedCount": "{count, plural, =1 {1 dokument} other {# dokument}}",
       "collectionMenuAria": "Åtgärder för {name}",
       "detachCollection": "Koppla bort",
-      "detachCollectionHint": "Ytan tas bara bort ur tjänsten — inget innehåll raderas.",
+      "detachCollectionHint": "Ytan tas bara bort ur tjänsten. Inget innehåll raderas.",
       "behaviorTitle": "Beteende",
-      "behaviorLede": "Vad tjänsten får göra. Policyn gäller varje kanal — du ändrar den på ett ställe.",
+      "behaviorLede": "Vad tjänsten får göra. Policyn gäller varje kanal och ändras på ett ställe.",
       "behavior": {
         "group": {
-          "knowledge": "Kunskap",
-          "dataset": "Dataset",
-          "tools": "Verktyg"
+          "answerFromKnowledge": "Svara utifrån kunskap",
+          "analyzeFiles": "Analysera bifogade filer",
+          "transcribeAudio": "Transkribera ljud",
+          "queryDatasets": "Fråga datamängder",
+          "maintainKnowledge": "Ta emot och underhålla kunskap",
+          "monitoredSources": "Bevakade källor och e-tjänster",
+          "searchOpenData": "Söka öppna data"
         },
         "groupDescription": {
-          "knowledge": "Svarar med hämtning ur kopplade kunskapsytor, med källhänvisning.",
-          "dataset": "Direktfrågor mot strukturerad data i kopplade dataset.",
-          "tools": "Låter tjänsten agera via anslutna verktyg — filarbetsyta, ljud, flöden och e-tjänster."
+          "answerFromKnowledge": "Svarar med hämtning ur kopplade kunskapsytor, med källhänvisning.",
+          "analyzeFiles": "Läser filer som anroparen bifogar i samtalet. Inget sparas.",
+          "transcribeAudio": "Gör tal till text i bifogade ljudfiler och svarar på innehållet.",
+          "queryDatasets": "Direktfrågor mot strukturerad data i kopplade dataset.",
+          "maintainKnowledge": "Låter tjänsten ta emot nya dokument och lägga dem i kunskapen varaktigt.",
+          "monitoredSources": "Söker i bevakade flöden och kommunens e-tjänster.",
+          "searchOpenData": "Söker i öppna dataportaler utanför Ladan."
         },
         "lastGroupLocked": "Minst ett beteende måste vara aktivt.",
         "toastUpdated": "Beteendet uppdaterades.",
         "toastErrorFallback": "Beteendet kunde inte uppdateras.",
         "datasetHint": {
-          "text": "{count, plural, one {# dataset eller tabellfil är kopplad} other {# dataset eller tabellfiler är kopplade}} till tjänstens kunskap, men Dataset är avstängt. Utan förmågan kan tjänsten inte ställa direktfrågor mot strukturerad data.",
-          "cta": "Slå på Dataset"
+          "text": "{count, plural, one {# dataset eller tabellfil är kopplad} other {# dataset eller tabellfiler är kopplade}} till tjänstens kunskap, men beteendet \"Fråga datamängder\" är avstängt. Utan det kan tjänsten inte ställa direktfrågor mot strukturerad data.",
+          "cta": "Slå på Fråga datamängder"
         }
       },
       "behaviorSyncNote": "Policyändringar uppdaterar kanalernas åtkomster automatiskt.",
@@ -3679,23 +2804,51 @@
       "noChannelsBody": "Tjänsten är ett utkast och är inte tillgänglig för användare än. Skapa en direkt MCP-kanal eller publicera via en integration.",
       "noChannelsCta": "Publicera i ett chattverktyg via integrationer",
       "revokedBadge": "Återkallad",
-      "channelFunctions": "funktioner: {functions}",
       "moreModes": "Fler lägen",
       "channelMenuAria": "Åtgärder för kanalen {label}",
       "rotateChannel": "Rotera nyckel",
+      "diagnoseChannel": "Felsök åtkomst",
+      "diagnoseChannelHint": "Visa exakt vad kanalen når, simulera en användares behörighet och identifiera en nyckel.",
+      "diagnosis": {
+        "title": "Felsök åtkomst",
+        "lede": "Taket löses upp precis som på tråden. Simulera en användares roller och grupper, eller identifiera vilken kanal en nyckel hör till.",
+        "revoked": "Återkallad",
+        "abacActive": "ABAC aktiv",
+        "slice": "Avgränsning: {tags}",
+        "collections": "Kunskapsytor (maskin-till-maskin)",
+        "collectionsSimulated": "Kunskapsytor (simulerad användare)",
+        "noCollections": "Tjänsten deklarerar inga kunskapsytor.",
+        "reason": {
+          "ok": "Nås",
+          "abacNarrowed": "ABAC-avgränsad för denna användare",
+          "clampedEmpty": "Tomt tak — inga anspråk matchade"
+        },
+        "simulatorLabel": "Simulera användare (roller och grupper, kommaseparerade)",
+        "rolesPlaceholder": "Roller, t.ex. hr,ekonomi",
+        "groupsPlaceholder": "Grupper",
+        "simulate": "Simulera",
+        "resetSimulation": "Visa utan användare",
+        "probeLabel": "Identifiera en nyckel (valideras aldrig mot kanalen)",
+        "probeButton": "Identifiera",
+        "probeUnknown": "Nyckeln känns inte igen — felskriven eller återkallad.",
+        "probeThisChannel": "Nyckeln är den här kanalens egen.",
+        "probeOtherService": "Nyckeln hör till en annan tjänst: {slug}.",
+        "probeStandalone": "Nyckeln är giltig men hör inte till någon tjänstekanal.",
+        "loading": "Löser upp taket …"
+      },
       "rotateChannelHint": "Skapar en ny nyckel och visar den en gång. Den tidigare slutar fungera direkt.",
       "rotateChannelConfirmTitle": "Rotera nyckeln för {label}?",
-      "rotateChannelConfirmBody": "Den tidigare nyckeln slutar fungera direkt. Den nya visas en gång — spara den på ett säkert ställe.",
+      "rotateChannelConfirmBody": "Den tidigare nyckeln slutar fungera direkt. Den nya visas en gång, spara den på ett säkert ställe.",
       "rotateChannelConfirm": "Rotera",
       "detachChannel": "Koppla bort",
       "detachChannelBlocked": "Öppna åtkomsten och återkalla eller avpublicera den först.",
-      "detachChannelHint": "Kanalen tas bort ur tjänsten — åtkomsten och kunskapen finns kvar.",
+      "detachChannelHint": "Kanalen tas bort ur tjänsten. Åtkomsten och kunskapen finns kvar.",
       "detachChannelConfirmTitle": "Koppla bort kanalen {label}?",
       "detachChannelConfirmBody": "En kanal kan bara tas bort efter att åtkomsten har återkallats eller avpublicerats, så att ingen aktiv leverans lämnas kvar.",
       "detachChannelConfirm": "Koppla bort",
       "toastChannelDetached": "Kanalen kopplades bort.",
       "qualityTitle": "Kvalitet",
-      "qualityLede": "Är tjänsten användbar, grundad och frisk — inte bara igång.",
+      "qualityLede": "Är tjänsten användbar, grundad och frisk, inte bara igång.",
       "quality": {
         "queriesLabel": "Frågor · 7 d",
         "groundedLabel": "Grundade svar",
@@ -3706,30 +2859,38 @@
         "noQueriesValue": "Inga frågor än",
         "vsPriorWeek": "mot föregående vecka",
         "firstWeek": "första mätveckan",
-        "zeroHitShare": "{pct} % utan källträff —",
         "seeEvaluations": "se utvärdering",
         "healthOk": "Inga problem",
         "healthIssues": "{count, plural, =1 {1 källa behöver åtgärd} other {# källor behöver åtgärd}}",
-        "noKnowledge": "ingen kunskap kopplad ännu"
+        "noKnowledge": "ingen kunskap kopplad ännu",
+        "zeroHitShareNoLink": "{pct} % utan källträff",
+        "gapsLabel": "Öppna luckor",
+        "gapsReview": "Granska luckorna",
+        "gapsNone": "inga öppna luckor just nu",
+        "gapsNeedInsightsRole": "kräver behörighet till Insikter",
+        "evalLastLabel": "Senaste utvärdering:",
+        "evalNever": "Aldrig utvärderad",
+        "evalCreate": "Skapa utvärdering",
+        "evalMetricRetrieval": "träffsäkerhet {value}",
+        "evalMetricMrr": "MRR {value}",
+        "evalMetricAnswer": "svarskvalitet {value}",
+        "evalMetricToolflow": "verktygsanrop {pct} %"
       },
       "technicalTitle": "Tekniska detaljer",
       "technicalHint": "Åtkomster & endpoints · för felsökning",
       "technicalAccessLabel": "åtkomst",
       "technicalEndpointLabel": "endpoint",
-      "technicalChatEndpointLabel": "chatt-endpoint",
       "technicalGeneratedByService": "genererad av tjänsten",
       "technicalFootnote": "Genererade åtkomster följer tjänstepolicyn och kan inte redigeras separat.",
       "copyEndpointAria": "Kopiera endpoint-URL för {name}",
       "technicalGrants": "Åtkomster",
       "technicalEndpoints": "Endpoints",
-      "technicalChat": "Chatt-endpoints",
       "technicalIntegrations": "Integrationer",
       "technicalInsights": "Öppna insikter",
-      "technicalEvaluations": "Öppna utvärderingar",
       "economySummary": "Serveringskostnad för tjänstens kanaler, senaste 30 dagarna:",
       "economyLink": "Öppna kostnader",
       "edit": "Redigera tjänst",
-      "editTitle": "Redigera AI-tjänst",
+      "editTitle": "Redigera kunskapstjänst",
       "editBody": "Syfte, målgrupp och beteende hör till tjänsten. Beteendeändringar tillämpas på varje aktiv kanal.",
       "editName": "Namn",
       "editPurpose": "Syfte (valfritt)",
@@ -3743,7 +2904,7 @@
       "unarchive": "Återställ",
       "unarchiveHint": "Tjänsten visas i listan igen.",
       "delete": "Ta bort",
-      "deleteHint": "Endast utkast utan kanaler kan tas bort — inga kanaler lämnas live, och kunskap och åtkomster raderas aldrig.",
+      "deleteHint": "Endast utkast utan kanaler kan tas bort. Inga kanaler lämnas live, och kunskap och åtkomster raderas aldrig.",
       "deleteBlocked": "Ta bort alla kanaler innan utkastet kan raderas.",
       "deleteConfirmTitle": "Ta bort tjänsten?",
       "deleteConfirmBody": "Endast ett utkast utan kanaler kan tas bort. Kunskapsytorna behålls.",
@@ -3757,12 +2918,17 @@
       "indexingChip": "Indexerar {ready}/{total}",
       "testInEneo": "Testa i Eneo",
       "openDestination": "Öppna destinationen",
-      "channelDestination": "Publicerad till {space}",
+      "destinationRole": {
+        "space": "Yta",
+        "assistant": "Assistent",
+        "model": "Modell",
+        "generic": "Destination"
+      },
       "accessAcknowledged": "åtkomst bekräftad {time} av {actor}",
       "publishErrorLine": "Senaste kanalåtgärden misslyckades: {error}",
       "unpublishChannel": "Avpublicera",
       "unpublishChannelHint": "Tar bort tjänsten från destinationen, återkallar åtkomsten och tar bort kanalen.",
-      "unpublishChannelBlocked": "Kanalen är redan återkallad — ta bort den i stället.",
+      "unpublishChannelBlocked": "Kanalen är redan återkallad. Ta bort den i stället.",
       "unpublishChannelConfirmTitle": "Avpublicera {label}?",
       "unpublishChannelConfirmBody": "Tjänstens verktyg tas bort från destinationen, den dedikerade åtkomsten återkallas och kanalen försvinner. Du kan publicera igen när som helst.",
       "unpublishChannelConfirm": "Avpublicera",
@@ -3773,14 +2939,14 @@
         "retrySucceeded": "Kanalen är synkroniserad",
         "publishCta": "Publicera tjänsten",
         "publishTitle": "Publicera tjänsten",
-        "publishLede": "Välj destination — direkt MCP-åtkomst eller en ansluten integration. En ny dedikerad åtkomst myntas, låst till exakt tjänstens kunskap och förmågor.",
+        "publishLede": "Välj destination: direkt MCP-åtkomst eller en ansluten integration. En ny dedikerad åtkomst myntas, låst till exakt tjänstens kunskap och förmågor.",
         "publishConfirm": "Publicera",
         "publishing": "Publicerar …",
-        "publishFailed": "Publiceringen misslyckades — kanalen är kvar och kan försökas igen",
+        "publishFailed": "Publiceringen misslyckades. Kanalen är kvar och kan försökas igen",
         "publishSucceeded": "Tjänsten är publicerad"
       },
       "migration": {
-        "title": "Importerad tjänst — granska innan den räknas som redo",
+        "title": "Importerad tjänst. Granska innan den räknas som redo",
         "body": "Tjänsten skapades automatiskt från en befintlig åtkomst. Kontrollera syfte, målgrupp, kunskap och destination, och bekräfta sedan granskningen.",
         "confirmCta": "Markera som granskad",
         "confirmed": "Tjänsten är granskad",
@@ -3792,15 +2958,82 @@
           "access": "Åtkomstgränsen är bekräftad"
         }
       },
-      "editBehaviorNote": "Beteende — vad tjänsten får göra — ändras med reglagen under Beteende på tjänstesidan."
+      "editBehaviorNote": "Beteende, alltså vad tjänsten får göra, ändras med reglagen under Beteende på tjänstesidan.",
+      "syncChannel": "Synkronisera nu",
+      "syncChannelHint": "Skickar tjänstens kunskap och förmågor till destinationen igen. Använd när kanalen är ur synk.",
+      "policyTab": "Modeller",
+      "upstream": {
+        "checkNow": "Kontrollera",
+        "checkDone": "Kontrollerat.",
+        "checkedAt": "kontrollerat {time}",
+        "neverChecked": "aldrig kontrollerat",
+        "failed": "Åtgärden misslyckades.",
+        "resync": "Synkronisera om",
+        "synced": "Kanalen synkroniserad.",
+        "unpublish": "Avpublicera",
+        "unpublishConfirm": "Ta bort Ladans koppling?",
+        "unpublished": "Kanalen avpublicerad.",
+        "cancel": "Avbryt",
+        "state": {
+          "ok": "Finns hos mottagaren",
+          "target_missing": "Målet saknas",
+          "tools_detached": "Verktygen bortkopplade",
+          "surface_missing": "Assistenten saknas",
+          "extra_attachments": "Även aktiverad på annat håll",
+          "unauthorized": "Nyckeln nekas",
+          "unreachable": "Går inte att nå",
+          "unknown": "Okänt"
+        },
+        "fault": {
+          "target_missing": {
+            "title": "Målet finns inte längre",
+            "body": "Kunskapsytan eller modellen som tjänsten publicerades till är borttagen hos mottagaren. Synkronisera om för att skapa den på nytt, eller avpublicera för att ta bort Ladans koppling."
+          },
+          "tools_detached": {
+            "title": "Ladans verktyg är bortkopplade",
+            "body": "Målet finns kvar, men MCP-servern Ladan registrerade är borttagen där. Tjänsten svarar inte längre med sin kunskap. Är det ett misstag återansluter en omsynkronisering den; var det avsiktligt tar avpublicering bort Ladans koppling utan att röra mottagaren."
+          },
+          "surface_missing": {
+            "title": "Assistenten saknas",
+            "body": "Kunskapsytan finns kvar, men assistenten tjänsten kopplades till är borttagen. Ingen når tjänsten förrän en ny finns. Synkronisera om för att skapa en, eller avpublicera."
+          },
+          "extra_attachments": {
+            "title": "Kanalen når längre än det som publicerades",
+            "body": "Tjänstens MCP-server är aktiverad på fler ställen än den registrerade destinationen — någon hos mottagaren har lagt till den själv. Åtkomsten styrs fortfarande av kanalens nyckel, men fler användare kan nå tjänsten än det som bekräftades vid publiceringen. Godkänn räckvidden om den är avsedd, eller ta bort kopplingen hos mottagaren."
+          },
+          "unauthorized": {
+            "body": "Anslutningens nyckel nekades, så vi kan inte läsa av mottagaren. Det säger inget om publiceringen — kontrollera nyckeln på integrationssidan."
+          },
+          "unreachable": {
+            "body": "Mottagaren svarade inte, så statusen är oviss. Det säger inget om publiceringen."
+          }
+        },
+        "extraKind": {
+          "space": "Yta",
+          "server_duplicate": "Kopierad serverpost",
+          "assistant": "Assistent"
+        },
+        "extraOpen": "Öppna hos mottagaren",
+        "extraAcknowledge": "Godkänn räckvidden",
+        "extraAcknowledgeConfirm": "Godkänn att kanalen även når platserna ovan?",
+        "extraAcknowledged": "Räckvidden godkänd.",
+        "extraScope": "genomsökte {count, plural, one {# annan yta} other {# andra ytor}}",
+        "extraTruncated": "alla ytor kunde inte kontrolleras",
+        "enabledOn": "Aktiverad på",
+        "enablement": {
+          "active": "Aktiv",
+          "detached": "Bortkopplad",
+          "discovered": "Aktiverad hos mottagaren — inte via Ladan"
+        }
+      }
     },
     "builder": {
       "eyebrow": "Tjänstebyggaren",
-      "newMetaTitle": "Ny AI-tjänst",
+      "newMetaTitle": "Ny kunskapstjänst",
       "setupMetaTitle": "Tjänstebyggaren",
-      "newTitle": "Ny AI-tjänst",
+      "newTitle": "Ny kunskapstjänst",
       "newLede": "Beskriv vad tjänsten ska göra. Utkastet sparas direkt — du kan fortsätta när som helst.",
-      "backToServices": "AI-tjänster",
+      "backToServices": "Kunskapstjänster",
       "draftPersists": "Allt du gör här sparas löpande. Du kan lämna sidan och fortsätta senare.",
       "back": "Tillbaka",
       "purpose": {
@@ -3814,16 +3047,16 @@
         "audiencePlaceholder": "Medarbetare i kommunen",
         "owner": "Ansvarig: {name}",
         "explainerEyebrow": "Så hänger tjänsten ihop",
-        "explainerKnowledge": "Kunskap — dokumenten och källorna tjänsten svarar utifrån.",
+        "explainerKnowledge": "Innehåll — hur innehållet når tjänsten: bifogade filer, en kunskapsyta, datamängder eller externa källor.",
         "explainerBehavior": "Beteende — vilka förmågor tjänsten har, minsta möjliga som standard.",
         "explainerPublication": "Publicering — var användarna möter tjänsten, t.ex. en Eneo-assistent.",
         "createCta": "Skapa utkast och fortsätt",
         "creating": "Skapar …"
       },
       "steps": {
-        "knowledge": {
-          "title": "Kunskap",
-          "description": "Kunskapsyta och dokument"
+        "inputs": {
+          "title": "Innehåll",
+          "description": "Hur innehållet når tjänsten"
         },
         "behavior": {
           "title": "Beteende",
@@ -3908,25 +3141,32 @@
       },
       "behavior": {
         "title": "Beteende",
-        "lede": "Tjänsten börjar med minsta möjliga förmågor: att söka och svara utifrån sin kunskap. Slå på mer bara när tjänsten behöver det.",
-        "attachmentsNote": "Tillfälliga bilagor i chatten är en separat förmåga (Verktyg) och är avstängd som standard.",
+        "lede": "Förmågorna följer det du valde i steget Innehåll. Slå på mer bara när tjänsten behöver det — varje förmåga gäller alla kanaler.",
+        "attachmentsNote": "Tillfälliga bilagor i chatten är förmågan \"Analysera bifogade filer\" och kräver ingen kunskapsyta.",
         "continue": "Fortsätt till destination"
       },
       "destination": {
         "title": "Destination",
-        "lede": "Välj var användarna möter tjänsten. Direkt MCP-åtkomst fungerar alltid; anslutna integrationer är valfria destinationer.",
+        "lede": "Välj var användarna möter tjänsten. Direkt MCP-åtkomst är förvalt och fungerar alltid; anslutna integrationer är valfria destinationer.",
         "notConfigured": "Ingen anslutning är konfigurerad än — en valfri destination.",
         "configureCta": "Anslut {vendor}",
         "kindLabel": "Destination",
         "noPermission": "Publicering kräver administratörsbehörighet. Be en administratör publicera tjänsten, eller spara utkastet så länge.",
         "draftSurvives": "Utkastet sparas — du kan återvända hit när anslutningen finns.",
         "continue": "Fortsätt till granskning",
-        "unreachable": "Integrationen på {baseUrl} kan inte nås just nu. Kontrollera anslutningen och försök igen.",
         "directMcp": {
           "title": "Direkt MCP-åtkomst",
           "body": "Publicerar tjänsten som en MCP-kanal: en dedikerad nyckel och en endpoint-URL som valfri AI-klient kan anslutas till. Inget provisioneras nedströms.",
           "membershipNote": "Alla som har nyckeln når tjänstens kunskap. Nyckeln visas en gång vid publicering och kan roteras från tjänstesidan.",
           "acknowledgeLabel": "Jag förstår att alla som har nyckeln når tjänsten."
+        },
+        "publicMcp": {
+          "title": "Publik MCP (utan inloggning)",
+          "body": "Publicerar en anonym endpoint-URL som svarar utan nyckel. Kräver att allt innehåll är klassat som publikt och att tjänsten saknar uppladdningsförmågor.",
+          "warning": "Vem som helst på internet kan anropa kanalen — ingen nyckel, ingen inloggning.",
+          "acknowledge": "Jag förstår att kanalen blir öppen för vem som helst på internet.",
+          "membershipNote": "Ingen åtkomstkontroll sker vid anrop. Att avpublicera kanalen är enda sättet att stänga den.",
+          "acknowledgeLabel": "Jag förstår var användarnas åtkomst styrs."
         },
         "eneo": {
           "body": "Publicera till en Eneo-yta och assistent.",
@@ -3942,8 +3182,8 @@
           "spaceOnlyDisable": "Kräv en assistent",
           "spaceOnlyWarning": "Publicering på ytnivå saknar ett direkt testgränssnitt för användaren. Tjänsten kan bara öppna destinationen, inte starta ett test.",
           "loadingAssistants": "Hämtar assistenter …",
-          "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-ytan — Ladan kan inte se eller styra det.",
-          "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av ytans medlemskap i Eneo.",
+          "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-ytan — Ladan kan inte se eller styra det. Den faktiska gränsen är Eneo-instansens administratörer: de kan aktivera tjänstens verktyg även på andra ytor. Kanalens kontroll upptäcker det, men i efterhand.",
+          "acknowledgeLabel": "Jag förstår att användaråtkomsten styrs på Eneo-sidan — av ytans medlemskap och av vad Eneos administratörer aktiverar.",
           "spaceOnlyHint": "Utan assistent når ingen människa tjänsten via Eneo — bara systemet som frågar ytan."
         },
         "openwebui": {
@@ -3962,6 +3202,18 @@
           "membershipNote": "Vilka användare som når tjänsten styrs av modellens åtkomst i OpenWebUI — Ladan kan inte se eller styra det.",
           "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av modellens åtkomst i OpenWebUI.",
           "modelModeLabel": "Modellval"
+        },
+        "checklist": {
+          "ready": "Allt klart — du kan fortsätta.",
+          "progress": "{done} av {total} steg klara",
+          "steps": {
+            "destination": "Destination vald",
+            "connection": "Anslutning vald",
+            "space": "Yta vald",
+            "assistant": "Assistent vald",
+            "model": "Modell vald",
+            "acknowledged": "Åtkomsten bekräftad"
+          }
         }
       },
       "review": {
@@ -3981,6 +3233,7 @@
         "noDocumentsWarning": "Lägg till användbar kunskap innan tjänsten publiceras — ladda upp ett dokument eller låt en ansluten källa slutföra sin första inläsning.",
         "publishNote": "Publiceringen startar direkt; indexering av dokument fortsätter i bakgrunden och syns på tjänstesidan.",
         "rowDestinationDirectMcp": "Direkt MCP-åtkomst",
+        "rowDestinationPublicMcp": "Publik MCP (utan inloggning)",
         "publishCta": "Publicera tjänsten",
         "publishing": "Publicerar …",
         "published": "Tjänsten är publicerad",
@@ -3997,7 +3250,71 @@
         "credentialAcknowledge": "Jag har sparat nyckeln på ett säkert ställe.",
         "noDocumentsFix": "Gå till kunskapssteget",
         "rowIndexingCost": "Indexeringskostnad",
-        "rowIndexingCostNone": "Inget registrerat än"
+        "rowIndexingCostNone": "Inget registrerat än",
+        "rowInputs": "Inmatning",
+        "rowInputsDurable": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
+        "rowInputsCallerSupplied": "Det anroparen skickar in",
+        "rowPolicy": "Körtidspolicy",
+        "rowPolicyDeploymentDefaults": "Driftsättningens standardmodeller och gränser",
+        "publishNoteNoCorpus": "Publiceringen startar direkt. Tjänsten är användbar så snart kanalen är uppe.",
+        "rowPolicyOverrides": "{count, plural, one {# avvikelse från standard} other {# avvikelser från standard}}"
+      },
+      "inputs": {
+        "title": "Hur når innehållet tjänsten?",
+        "lede": "Välj en eller flera vägar. Vissa tjänster arbetar bara på det anroparen skickar in och behöver ingen kunskapsyta alls.",
+        "pickOne": "Välj minst en väg för att gå vidare.",
+        "card": {
+          "ephemeralFiles": {
+            "title": "Bifogade filer",
+            "body": "Anroparen laddar upp filer i samtalet. Tjänsten läser dem och behåller ingenting."
+          },
+          "durableKnowledge": {
+            "title": "Varaktig kunskap",
+            "body": "En kunskapsyta som Ladan äger och indexerar. Svar hämtas ur den, med källhänvisning."
+          },
+          "datasets": {
+            "title": "Datamängder",
+            "body": "Dataset och tabellfiler som frågas direkt med SQL, i stället för att sökas som text."
+          },
+          "externalSources": {
+            "title": "Externa källor",
+            "body": "Öppna dataportaler och bevakade källor utanför Ladan."
+          }
+        }
+      },
+      "presets": {
+        "choiceLabel": "Förlaga",
+        "scratch": {
+          "title": "Bygg från grunden",
+          "body": "Koppla kunskapsytor, välj förmågor och publicera i valfri kanal — steg för steg."
+        },
+        "nameHint": "Namnet följer med i revisionsloggen, kostnadsuppföljningen och hos destinationen. Ge varje mottagare en egen tjänst — då kan åtkomsten återkallas var för sig.",
+        "createCta": "Skapa och välj destination",
+        "creating": "Skapar…",
+        "missingModels": "Kräver en standardmodell som inte är registrerad: {models}.",
+        "missingModelsCta": "Registrera under Modeller",
+        "model": {
+          "completion": "svarsmodell",
+          "transcription": "transkriberingsmodell",
+          "embedding": "inbäddningsmodell"
+        },
+        "card": {
+          "fileAnalysis": {
+            "title": "Filanalys",
+            "body": "Anroparen bifogar kalkylblad eller dokument i samtalet, tjänsten läser dem och behåller ingenting.",
+            "namePlaceholder": "Filanalys bygglov"
+          },
+          "audioTranscription": {
+            "title": "Ljudtranskribering",
+            "body": "Gör tal till text i bifogade ljudfiler och svarar på innehållet. Inget sparas.",
+            "namePlaceholder": "Mötesanteckningar"
+          },
+          "openData": {
+            "title": "Öppna data",
+            "body": "Söker i öppna dataportaler utanför Ladan. Ingen egen kunskapsyta behövs.",
+            "namePlaceholder": "Öppna data kommun"
+          }
+        }
       }
     },
     "knowledgeSources": {
@@ -4026,44 +3343,73 @@
       },
       "detectedDeliveries": "Upptäckta leveranser: {deliveries}",
       "directMcp": "Direkt MCP"
-    }
-  },
-  "ApiKeys": {
-    "pushScope": {
-      "title": "Åtkomst till push-källor",
-      "description": "Välj vilka push-källor den här begränsade nyckeln får skicka dokument till. Lämna tomt för att neka alla. Nycklar med full åtkomst når alla push-källor och ignorerar listan.",
-      "empty": "Det finns inga push-källor ännu.",
-      "save": "Spara åtkomst",
-      "saved": "Åtkomst till push-källor uppdaterad",
-      "error": "Kunde inte uppdatera åtkomst till push-källor"
     },
-    "page": {
-      "metaTitle": "Åtkomster",
-      "title": "Åtkomster",
-      "newButton": "+ Ny åtkomst"
-    },
-    "panel": {
-      "newButton": "Ny åtkomst",
-      "allCollections": "Alla kunskapsytor",
-      "allCapabilities": "Alla funktioner",
-      "loadMore": "Visa fler ({count} kvar)",
-      "placeholderTitle": "Välj en åtkomst",
-      "placeholderBody": "Välj en åtkomst i listan till vänster för att se dess detaljer.",
-      "destination": {
-        "label": "Destination",
-        "chat": "Chatt-endpoint",
-        "none": "Utan destination"
+    "zones": {
+      "attention": {
+        "title": "Kräver dig ({count})",
+        "lede": "Tjänster där något har gått fel eller väntar på ett beslut."
       },
-      "service": {
-        "label": "Tjänst",
-        "none": "Fristående",
-        "archived": "(arkiverad)"
+      "registry": {
+        "title": "Alla tjänster ({count})",
+        "lede": "Hela registret — sök, filtrera och gruppera för att hitta rätt tjänst.",
+        "allHealthy": "Inget kräver din åtgärd just nu."
       }
+    },
+    "filters": {
+      "searchLabel": "Sök bland tjänster",
+      "searchPlaceholder": "Sök på namn, syfte, målgrupp eller kunskapsyta…",
+      "reset": "Rensa",
+      "resultSummary": "{count, plural, =1 {1 tjänst} other {# tjänster}}",
+      "status": "Status",
+      "allStatuses": "Alla statusar",
+      "knowledge": "Kunskapsyta",
+      "channel": "Kanal",
+      "tag": "Tagg"
+    },
+    "sort": {
+      "nameAsc": "Namn (A–Ö)",
+      "updatedDesc": "Senast ändrad",
+      "queriesDesc": "Flest frågor (7 d)"
+    },
+    "groupBy": {
+      "label": "Gruppera",
+      "none": "Ingen gruppering",
+      "status": "Status",
+      "tag": "Tagg"
+    },
+    "table": {
+      "columns": {
+        "name": "Namn",
+        "knowledge": "Kunskap",
+        "channels": "Kanaler",
+        "audience": "Målgrupp",
+        "tags": "Taggar",
+        "queries7d": "Frågor 7 d"
+      },
+      "knowledgeCount": "{count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}}",
+      "noKnowledge": "Ingen kunskap",
+      "noChannels": "Ingen kanal",
+      "noAudience": "Ingen angiven",
+      "untagged": "Utan tagg"
+    },
+    "emptyFiltered": {
+      "title": "Ingen tjänst matchar filtret",
+      "body": "Prova en bredare sökning, eller rensa filtren för att se hela registret igen."
+    },
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Gå till sida {page}"
+    },
+    "knowledgeSlice": {
+      "title": "Avgränsa innehåll",
+      "lede": "Tjänsten når endast innehåll märkt med någon av taggarna. Ändringar slår igenom direkt på alla publicerade kanaler.",
+      "inactive": "Hela innehållet nås"
     },
     "matrix": {
       "metaTitle": "Åtkomstmatris",
       "title": "Åtkomstmatris",
-      "subtitle": "Vem når vad: varje åtkomst mot varje kunskapsyta. En markerad cell betyder att ytan ingår i åtkomstens räckvidd; klicka för att redigera under Räckvidd.",
+      "subtitle": "Vem når vad, genom vilken kanal och under vilka begränsningar. En bock betyder att kunskapsytan ligger i kanalens tak — raden till vänster säger vad som smalnar av den.",
       "openLink": "Öppna åtkomstmatrisen",
       "deliveryColumn": "Åtkomst",
       "emptyTitle": "Inget att visa än",
@@ -4073,81 +3419,108 @@
       "clearanceBlocked": "Ytans embedding-modell klarar inte känslighetskravet — se ytans sida.",
       "legendExplicit": "Ingår i räckvidden",
       "legendUnrestricted": "Utan begränsning (åtkomsten når alla ytor)",
-      "legendClearance": "Känslighetsvarning på ytan"
-    },
-    "reach": {
-      "title": "Räckvidd",
-      "subtitle": "vad den här nyckeln når",
-      "editLink": "Ändra under Räckvidd",
-      "surfacesLabel": "Kunskapsytor",
-      "surfacesCount": "{selected} av {total}",
-      "moreSelected": "+{count} till",
-      "outside": "+ {count} utanför",
-      "capabilitiesLabel": "Funktioner",
-      "endpointsLabel": "Endpoints",
-      "mcpChip": "MCP · {count} verktyg",
-      "restChip": "REST",
-      "linkedChip": "{label} · kopplad",
-      "emptyWarning": "Ingen yta nås — nyckeln når ingenting"
-    },
-    "knowledge": {
-      "title": "Kunskap",
-      "subtitle": "kunskapsytorna den här åtkomsten når",
-      "unrestrictedBadge": "Obegränsad · alla {total} ytor",
-      "sources": "{count, plural, one {# källa} other {# källor}}",
-      "files": "{count, plural, one {# fil} other {# filer}}",
-      "lastCrawl": "Senast hämtad {time}",
-      "neverCrawled": "Aldrig hämtad",
-      "noSources": "Inga källor än",
-      "addSource": "Lägg till källa",
-      "addSourceTo": "Lägg till källa i {name}",
-      "showAll": "Visa alla {count} ytor",
-      "emptyTitle": "Inga kunskapsytor än.",
-      "emptyLink": "Skapa en under Kunskapsytor"
-    },
-    "createMenu": {
-      "label": "Skapa åtkomst",
-      "blankTitle": "Tom åtkomst",
-      "blankDescription": "Börja från ett blankt formulär"
-    },
-    "emptyView": {
-      "title": "En åtkomst gör en kunskapsyta sökbar i ett verktyg",
-      "body": "Ytan i sig är bara ett index. Åtkomsten publicerar den på en endpoint och kopplar den till chatten eller MCP-klienten där ditt team ställer frågorna.",
-      "diagramLabel": "Kedjan källa → kunskapsyta → åtkomst → verktyg",
-      "diagramSourceDetail": "Webb · filer · öppna data",
-      "diagramSpaceFallback": "Din kunskapsyta",
-      "diagramDeliveryDetail": "endpoint + nyckel",
-      "diagramToolDetail": "Eneo · OpenWebUI · MCP",
-      "ctaDeliver": "Gör en yta sökbar",
-      "ctaCreateService": "Skapa en tjänst",
-      "ctaStandalone": "Skapa fristående åtkomst",
-      "ctaConnectTool": "Koppla ett verktyg först",
-      "pendingLine": "{count, plural, one {# yta väntar på åtkomst:} other {# ytor väntar på åtkomst:}}",
-      "pendingMore": "+{count} till"
-    },
-    "list": {
-      "preview": "…{token}",
-      "lastUsed": "Senast använd {date}",
-      "lastUsedNever": "Aldrig använd",
-      "revoked": "Spärrad",
-      "statusActive": "Aktiv",
-      "searchLabel": "Sök",
-      "searchPlaceholder": "Sök på namn eller token…",
-      "statusLabel": "Status",
-      "filterAll": "Alla åtkomster",
-      "filterActive": "Aktiva",
-      "filterRevoked": "Spärrade",
-      "noMatches": "Inga åtkomster matchar din sökning.",
-      "originLabel": "Källa",
-      "tagLabel": "Taggar",
-      "totalCount": "{count, plural, one {# åtkomst} other {# åtkomster}}",
-      "surface": {
-        "mcp": "MCP",
-        "rest": "REST",
-        "chat": "Chatt"
+      "legendClearance": "Känslighetsvarning på ytan",
+      "standalone": "Fristående",
+      "standaloneHint": "Åtkomsten tillhör ingen tjänst. Undantag — ordinarie åtkomst administreras på tjänsten.",
+      "externallyManaged": "Kunskapsytan förvaltas av en integration.",
+      "stateRevoked": "Spärrad",
+      "stateOutOfSync": "Osynkad",
+      "stateWaiting": "Väntar på verktyg",
+      "credentialMode": {
+        "api_key": "Nyckel: integrationen installerar kanalens bärartoken.",
+        "enterprise_oauth": "SSO: destinationen växlar in per användare mot Ladans auktorisationsserver.",
+        "none": "Publik: kanalen serverar utan inloggning."
       },
-      "cost30dNone": "Ingen kostnad (30 d)",
-      "per30d": "/ 30 d"
+      "capabilitiesAll": "Alla förmågor",
+      "capabilitiesCount": "{count, plural, one {# förmåga} other {# förmågor}}",
+      "sliceHint": "Avgränsning: sökningen når bara innehåll som bär någon av taggarna, inom kunskapsytorna ovan.",
+      "abacCount": "{count, plural, one {# användarmappning} other {# användarmappningar}}",
+      "unmappedNone": "omappade får inget",
+      "cellReachesPartly": "{delivery} når delar av {space}",
+      "legendNarrowed": "Avsmalnad av avgränsning eller användarmappning",
+      "driftUnknown": "Osynk-kontrollen hoppades över (för många kopplingar)."
+    },
+    "runtimePolicy": {
+      "title": "Modeller och sökpolicy",
+      "summaryDefaults": "Installationens standardvärden",
+      "summaryOverrides": "{count, plural, one {# avvikelse} other {# avvikelser}}",
+      "lede": "Vilka modeller och sökinställningar den här tjänstens kanaler kör på. Tjänsten ärver installationens standardvärden om du inte säger något annat — och en ändring här slår igenom på varje publicerad kanal direkt.",
+      "modeInheritNamed": "Ärv standard ({model})",
+      "modeInheritNone": "Ärv standard (ingen registrerad)",
+      "modeDisabled": "Av för den här tjänsten",
+      "modeUnknown": "Okänd modell",
+      "badgePinned": "Låst",
+      "badgeOff": "Av",
+      "floorNone": "Inget golv",
+      "floor": {
+        "unverified": "Overifierat och uppåt",
+        "draft": "Utkast och uppåt",
+        "reviewed": "Granskat och uppåt",
+        "approved": "Godkänt och uppåt",
+        "contractual_or_legal": "Endast avtal och författning"
+      },
+      "axis": {
+        "completion": {
+          "label": "Syntesmodell",
+          "hint": "Driver fördjupad sökning, lägesbild, research och frågor om uppladdade filer."
+        },
+        "groundedness": {
+          "label": "Faktakollsmodell",
+          "hint": "Poängsätter ett skrivet svar mot sina källor. Av betyder att svaren körs opoängsatta."
+        },
+        "rerank": {
+          "label": "Omrangordning",
+          "hint": "Ordnar om träffarna efter relevans innan de returneras."
+        },
+        "transcription": {
+          "label": "Transkribering",
+          "hint": "Tal till text. Av tar bort ljudverktygen från tjänstens yta."
+        },
+        "authorityFloor": {
+          "label": "Behörighetsgolv",
+          "hint": "Sökningen returnerar bara innehåll på den här nivån eller högre. Den som frågar kan höja golvet, aldrig sänka det."
+        },
+        "noMix": {
+          "label": "Blanda inte nivåer",
+          "hint": "Fäll ihop ett träffresultat som spänner över flera nivåer till den högsta som finns med."
+        }
+      },
+      "liveWarning": "Tjänsten har publicerade kanaler. Det du ändrar här börjar gälla vid nästa anrop.",
+      "reset": "Återgå till standardvärden"
+    },
+    "channelTest": {
+      "trigger": "Testa",
+      "title": "Testa {channel}",
+      "lede": "Verktygen den här kanalen faktiskt serverar — tjänstens modellpolicy över kanalens eget tak. Saknas ett verktyg här ser integrationen det inte heller.",
+      "empty": "Kanalen serverar inga verktyg. Kontrollera tjänstens beteende och kunskap.",
+      "footnote": "{count, plural, one {# verktyg} other {# verktyg}} på den här ytan. Anropen körs som operatör mot kanalens omfattning."
+    },
+    "accessPolicy": {
+      "sectionLabel": "Åtkomstpolicy",
+      "title": "Åtkomstpolicy · {channel}",
+      "lede": "Vad en inloggad användare på den här kanalen ser. En regel kopplar en roll eller grupp till en kunskapsytetagg; användaren når snittet av taggarna och kanalens tak. Regler kan bara smalna av, aldrig vidga.",
+      "emptyTitle": "Inga regler",
+      "emptyDescription": "Utan regler ser varje verifierad användare hela kanalens tak.",
+      "claimType": {
+        "role": "Roll",
+        "group": "Grupp"
+      },
+      "claimValuePlaceholder": "t.ex. bygglovshandlaggare",
+      "claimValueLabel": "Värde i användarens token",
+      "pickTag": "Välj tagg",
+      "add": "Lägg till regel",
+      "remove": "Ta bort regeln",
+      "unmappedLabel": "Utan träff:",
+      "unmapped": {
+        "none": "får ingen kunskap",
+        "ceiling": "får hela taket"
+      },
+      "noTags": "Inga kunskapsytetaggar finns. Tagga kunskapsytorna först — det är dem reglerna pekar på."
+    }
+  },
+  "ApiKeys": {
+    "page": {
+      "newButton": "+ Ny åtkomst"
     },
     "scope": {
       "fullAccess": "Full åtkomst",
@@ -4233,72 +3606,16 @@
       "surfaceHelp": {
         "mcp": "MCP-endpointerna (/mcp/…) och deras OpenAPI-projektion — bevisets verktygsyta.",
         "rest": "REST-dataplanet: filuppladdning och push-datakällor."
-      }
-    },
-    "tabs": {
-      "connect": "Översikt",
-      "access": "Räckvidd",
-      "quality": "Kvalitet",
-      "economy": "Ekonomi",
-      "tools": "Verktyg",
-      "sessions": "Sessioner",
-      "settings": "Inställningar"
-    },
-    "quality": {
-      "gapsTitle": "Kunskapsluckor",
-      "gapsSubtitle": "Öppna luckor i de kunskapsytor åtkomsten når — frågor som fått svaga svar.",
-      "gapsSubtitleUnrestricted": "Åtkomsten har ingen kunskapsytebegränsning, så alla öppna luckor i instansen räknas.",
-      "gapsEmpty": "Inga öppna kunskapsluckor i åtkomstens räckvidd.",
-      "gapsLink": "Öppna Insikter",
-      "queryCount": "{count, plural, one {# fråga} other {# frågor}}",
-      "lastSeen": "senast {when}",
-      "evalsTitle": "Utvärderingar",
-      "evalsSubtitle": "Körningar där den här åtkomsten var en arm.",
-      "evalsEmpty": "Inga utvärderingskörningar har använt den här åtkomsten än.",
-      "evalsLink": "Öppna Utvärdering",
-      "status": {
-        "queued": "Köad",
-        "running": "Kör",
-        "completed": "Klar",
-        "failed": "Misslyckad",
-        "cancelled": "Avbruten"
-      }
-    },
-    "economy": {
-      "title": "Kostnad senaste 30 dagarna",
-      "subtitle": "Serveringskostnad attribuerad till den här åtkomsten, per funktion.",
-      "empty": "Ingen kostnad attribuerad till den här åtkomsten de senaste 30 dagarna.",
-      "total": "Totalt",
-      "noPricedCost": "—",
-      "colFeature": "Funktion",
-      "colCalls": "Anrop",
-      "colCost": "Kostnad",
-      "other": "Övrigt",
-      "capsLink": "Kostnadstak och hela instansens förbrukning finns under Kostnader"
-    },
-    "access": {
-      "title": "Slutanvändarens identitet och åtkomst",
-      "subtitle": "Ge de verifierade slutanvändarna bakom den här åtkomsten olika kunskapsytor utifrån roll eller grupp. Gäller på OAuth-baserade endpoints som använder den här åtkomsten som sin bakomliggande räckvidd; användaren behöver inte ha ett Ladan-konto.",
-      "lead": "Som standard är den här åtkomsten en enda gemensam räckvidd — alla som anropar ser de kunskapsytor du valt under Behörighet. Kopplingarna nedan gäller på en OAuth-baserad endpoint som backas av den här åtkomsten: varje verifierad användares roll- och grupp-anspråk avgränsar vilka av ytorna de ser.",
-      "notAttachedTitle": "Backar ingen OAuth-endpoint ännu",
-      "notAttachedBody": "De här kopplingarna har ingen effekt förrän den här åtkomsten backar en OAuth-baserad endpoint. Välj den som endpointens bakomliggande räckvidd i endpointens autentiseringssektion.",
-      "attachedTo": "Aktiv på OAuth-endpoint(er): {endpoints}.",
-      "bindingsLabel": "Åtkomst per roll eller grupp",
-      "bindingsHelp": "Ge personerna bakom den här gemensamma åtkomsten olika kunskapsytor utifrån deras roll eller grupp. Tagga dina kunskapsytor och koppla sedan en roll eller grupp till en tagg: matchande användare får alla ytor med den taggen (unionen om flera matchar).",
-      "narrowOnlyNote": "Kopplingar kan bara begränsa de kunskapsytor du valt under Behörighet ovan — aldrig utöka dem.",
-      "bindingArrow": "→",
-      "claimType": {
-        "role": "Roll",
-        "group": "Grupp"
       },
-      "claimValuePlaceholder": "t.ex. hr-admin",
-      "addBinding": "Lägg till koppling",
-      "removeBinding": "Ta bort koppling",
-      "noTags": "Inga taggar på kunskapsytor ännu. Tagga dina kunskapsytor först, koppla sedan roller och grupper till taggarna här.",
-      "unmappedLabel": "Användare utan koppling",
-      "unmapped": {
-        "none": "Får inga kunskapsytor",
-        "ceiling": "Får åtkomstens kunskapsytor"
+      "knowledgeSlice": {
+        "label": "Avgränsa innehåll",
+        "hint": "Åtkomsten når endast innehåll märkt med någon av taggarna — på dokumentet eller dess källa. Utan val nås hela innehållet.",
+        "everything": "Hela innehållet",
+        "counting": "Räknar matchande dokument …",
+        "matchCount": "≈ {matched} av {total} dokument matchar",
+        "zeroMatch": "Inga dokument bär de här taggarna ännu — tjänsten kommer att svara tomt.",
+        "noVocabulary": "Inga godkända taggar finns ännu.",
+        "noVocabularyLink": "Bygg ordlistan under Taggar"
       }
     },
     "wizard": {
@@ -4328,7 +3645,7 @@
       "step3Title": "Granska",
       "step3Description": "Token visas en gång efter skapandet — du får den, tillsammans med en färdig klientkonfiguration att klistra in, på nästa skärm.",
       "reviewNextHint": "När du har skapat åtkomsten visar nästa skärm en färdig MCP-klientkonfiguration att klistra in och engångstoken att lämna till klienten.",
-      "unrestrictedWarning": "Ingen kunskapsyta vald — åtkomsten blir obegränsad och når ALLA kunskapsytor, även framtida. En obegränsad åtkomst kan inte kopplas till en AI-tjänst.",
+      "unrestrictedWarning": "Ingen kunskapsyta vald — åtkomsten blir obegränsad och når ALLA kunskapsytor, även framtida. En obegränsad åtkomst kan inte kopplas till en kunskapstjänst.",
       "unrestrictedConfirm": "Jag förstår att åtkomsten når alla kunskapsytor och skapar den ändå."
     },
     "provision": {
@@ -4417,7 +3734,7 @@
         "loading": "Tar fram vad som ändrats…",
         "none": "Inga ändringar.",
         "snapshotMissing": "Den här åtkomsten kopplades innan ändringsdetaljer sparades. Synka en gång så börjar Ladan spåra exakt vad som ändras.",
-        "sectionEndpoints": "Endpoints",
+        "sectionCollections": "Kunskapsytor",
         "sectionTools": "Verktyg",
         "sectionChips": "Startfrågor",
         "sectionSteering": "Styrprompt",
@@ -4488,142 +3805,15 @@
       "create": "Skapa åtkomst",
       "creating": "Skapar…"
     },
-    "connect": {
-      "title": "Anslut",
-      "subtitle": "Lämna en av dessa endpoint-URL:er till integrationen, eller klistra in den färdiga MCP-klientkonfigurationen nedan.",
-      "reachesAll": "Den här åtkomsten når alla endpoints i api_key-läge.",
-      "reachesCount": "Når {count, plural, one {# endpoint} other {# endpoints}}",
-      "mcpUrlLabel": "MCP-endpoint",
-      "openapiUrlLabel": "OpenAPI-verktygsserver-URL",
-      "tokenLabel": "Bearer-token",
-      "tokenHintReveal": "Visas en gång, precis nu — kopiera den innan du lämnar sidan.",
-      "copyAriaLabel": "Kopiera {label}",
-      "toastCopied": "{label} kopierad",
-      "noEndpoints": "Den här åtkomsten når inga endpoints än. Lägg till en under Räckvidd nedan.",
-      "viewEndpoint": "Öppna endpoint",
-      "showEndpoints": "Visa endpoints ({count})",
-      "hideEndpoints": "Dölj endpoints",
-      "configLabel": "MCP-klientkonfiguration",
-      "configHintReveal": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent). Token är ifylld — kopiera den innan du lämnar sidan.",
-      "configHintGone": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent) och ersätt sedan platshållaren för token. Rotera åtkomsten för att skapa en ny token."
-    },
-    "steeringPrompt": {
-      "title": "Styrprompt för assistenten",
-      "subtitle": "Klistra in i assistentens systemprompt för att styra modellen att använda den här åtkomstens verktyg. Byggd från åtkomstens behörigheter; samma text skickas automatiskt som serverns MCP-instructions.",
-      "copy": "Kopiera",
-      "copied": "Kopierad",
-      "show": "Visa prompt",
-      "toastCopied": "Styrprompt kopierad"
-    },
-    "launchKit": {
-      "title": "Lanseringskit",
-      "subtitle": "Färdiga texter att skicka ut när assistenten lanseras — en sida för intranätet eller mejlet samt en kort banner, byggda från åtkomstens kunskapsytor på organisationens språk.",
-      "copyOnePager": "Kopiera ensidare",
-      "copyBanner": "Kopiera banner",
-      "copied": "Kopierad",
-      "show": "Visa innehåll",
-      "toastCopied": "Texten kopierad",
-      "bannerTitle": "Banner",
-      "bannerSubtitle": "Kort annonstext för chattplattformens banner eller startmeddelande."
-    },
-    "effectiveTools": {
-      "title": "Tillgängliga verktyg",
-      "subtitle": "Vad den här åtkomsten faktiskt exponerar — dess funktioner över dess kunskapsytor, per endpoint den når. Testa ett verktyg för att se dess faktiska, avgränsade resultat.",
-      "noEndpoints": "Den här åtkomsten når inga endpoints än.",
-      "endpointEmpty": "Inga verktyg — dess funktionsbehörighet utesluter allt den här endpointen erbjuder.",
-      "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
-      "capability": {
-        "knowledge": "Kunskap",
-        "deep_retrieve": "Fördjupad sökning",
-        "overview": "Översikt",
-        "deep_research": "Djupresearch",
-        "file_workbench": "Filer i chatten",
-        "audio": "Ljud",
-        "ingest": "Lägg till dokument",
-        "feeds": "Flöden",
-        "eservices": "E-tjänster",
-        "dataportal": "Sveriges dataportal",
-        "introspection": "Insyn",
-        "tabular": "Dataset",
-        "management": "Administration",
-        "openwebui_admin": "OpenWebUI-administration",
-        "general": "Allmänt"
-      }
-    },
-    "playground": {
-      "title": "Sandlåda",
-      "subtitle": "Chatta mot en endpoint som den här åtkomsten — modellen ser bara åtkomstens verktyg och kunskapsytor, precis som integrationen gör på riktigt.",
-      "endpointPlaceholder": "Välj en endpoint"
-    },
-    "detail": {
-      "sessions": {
-        "emptyTitle": "Inga sessioner än",
-        "emptyDescription": "Sessioner visas här när en klient använder den här åtkomsten för att fråga ett kunskapsverktyg."
-      },
-      "scopeSectionTitle": "Behörighet",
-      "scopeSectionSubtitle": "Välj vilka endpoints den här åtkomsten får nå.",
-      "renameSectionTitle": "Namn",
-      "renameSubtitle": "Vad den här åtkomsten heter i gränssnittet.",
-      "editNameAria": "Byt namn på åtkomst",
-      "saveNameButton": "Spara namn",
-      "savingName": "Sparar…",
-      "saveScopeButton": "Spara behörighet",
-      "savingScope": "Sparar…",
-      "duplicateSectionTitle": "Duplicera åtkomst",
-      "duplicateSubtitle": "Skapa en kopia av den här åtkomstens konfiguration med en egen ny token — för att ge en annan destination eller kollega samma räckvidd utan att rotera (och slå sönder) den här åtkomstens befintliga token.",
-      "duplicateButton": "Duplicera",
-      "duplicating": "Duplicerar…",
-      "duplicateDialogTitle": "Duplicera åtkomst",
-      "duplicateDialogBody": "Kopian får samma kunskapsytor, behörigheter och endpoints, plus en egen ny token. Den startar utan koppling.",
-      "duplicateNameLabel": "Namn",
-      "duplicateNameDefault": "{name} (kopia)",
-      "relationTitle": "Relaterade åtkomster",
-      "relationSubtitle": "Åtkomster som hör ihop med den här genom duplicering.",
-      "relationCopiedFrom": "Kopierad från",
-      "relationCopies": "{count, plural, one {# kopia gjord från den här åtkomsten} other {# kopior gjorda från den här åtkomsten}}",
-      "rotateSectionTitle": "Rotera token",
-      "rotateSubtitle": "Skapa en ny klartext-token. Den tidigare slutar fungera direkt.",
-      "rotateReactivateSubtitle": "Skapa en ny klartext-token. Det återaktiverar den spärrade åtkomsten och behåller behörigheterna.",
-      "rotateButton": "Rotera",
-      "reactivateButton": "Regenerera token",
-      "rotating": "Roterar…",
-      "rotateConfirm": "Rotera den här åtkomsten? Den tidigare token slutar fungera direkt.",
-      "serviceOwned": {
-        "duplicateSubtitle": "Kopian blir en fristående åtkomst utanför tjänsten, med en egen token.",
-        "rotateManagedSubtitle": "Nyckeln är installerad i destinationen. Rotering provisionerar om destinationen så att den nya nyckeln installeras automatiskt.",
-        "rotateManagedConfirm": "Rotera och ominstallera kanalens nyckel? Destinationen provisioneras om med den nya nyckeln i ett steg.",
-        "lifecycleTitle": "Livscykeln ägs av tjänsten",
-        "lifecycleBody": "Denna åtkomst är en kanal för tjänsten {service}. Återkalla eller ta bort den genom att avpublicera kanalen från tjänstesidan.",
-        "openService": "Öppna tjänsten"
-      },
-      "revokeSectionTitle": "Spärra",
-      "revokeSubtitle": "Markera åtkomsten som spärrad. Pågående anrop misslyckas; raden ligger kvar för audit-historik.",
-      "revokeButton": "Spärra åtkomst",
-      "revoking": "Spärrar…",
-      "revokeConfirm": "Spärra den här åtkomsten? Integrationer som använder den slutar fungera.",
-      "revokedAlready": "Den här åtkomsten är spärrad.",
-      "deleteSectionTitle": "Ta bort",
-      "deleteSubtitle": "Ta bort åtkomsten helt. Audit-rader som pekar på den finns kvar; själva raden försvinner.",
-      "deleteButton": "Ta bort åtkomst",
-      "deleting": "Tar bort…",
-      "deleteConfirm": "Ta bort den här åtkomsten? Det går inte att ångra.",
-      "dangerZoneTitle": "Farozon",
-      "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig.",
-      "groupingSectionTitle": "Gruppering och taggar",
-      "groupingSectionSubtitle": "Organisera den här åtkomsten i listan — dess grupp och taggar. Källan sätts av den som skapade den.",
-      "originLabel": "Källa",
-      "groupLabel": "Grupp",
-      "groupPlaceholder": "t.ex. Försäljning 2024-assistent",
-      "groupHelp": "Föräldraobjektet den här åtkomsten hör till. Lämna tomt för Ogrupperade.",
-      "tagsLabel": "Taggar",
-      "tagsPlaceholder": "Lägg till en tagg och tryck Enter",
-      "savingGrouping": "Sparar…",
-      "saveGroupingButton": "Spara gruppering",
-      "groupEmpty": "Inga matchande grupper. Skriv för att skapa en.",
-      "tagsCreate": "Skapa \"{query}\"",
-      "tagsEmpty": "Inga matchande taggar. Skriv för att skapa en.",
-      "buildSpaceHint": "Bygg en ny kunskapsyta från ett ändamål och lägg till den här åtkomsten.",
-      "buildSpaceButton": "Bygg ny kunskapsyta"
+    "reveal": {
+      "title": "Spara nyckeln nu",
+      "lede": "Nyckeln visas en enda gång. Kopiera den och lägg in den där den ska användas innan du stänger.",
+      "keyLabel": "Nyckel",
+      "copyAria": "Kopiera nyckeln",
+      "shownOnce": "Nyckeln kan inte visas igen. Har du tappat bort den roterar du fram en ny.",
+      "manageHint": "Åtkomsten har ingen egen sida — du hittar den och dess räckvidd i <link>åtkomstmatrisen</link>.",
+      "acknowledge": "Jag har sparat nyckeln på ett säkert ställe.",
+      "done": "Klar"
     },
     "errors": {
       "nameRequired": "Namn krävs.",
@@ -4646,17 +3836,6 @@
       "scopeSaved": "Behörighet sparad",
       "renamed": "Namn sparat",
       "groupingSaved": "Gruppering sparad."
-    },
-    "groups": {
-      "ungrouped": "Ogrupperade",
-      "manual": "Manuell",
-      "eneo": "Eneo",
-      "openwebui": "OpenWebUI"
-    },
-    "chatGrant": {
-      "title": "Ägs av en chatt-endpoint",
-      "body": "Den här åtkomsten avgränsar en publicerad chatt-endpoint. Nyckeln går inte att använda mot något API, och kunskaps-/funktionsomfånget redigeras från endpointen själv.",
-      "link": "Hantera chatt-endpoints"
     }
   },
   "Providers": {
@@ -4911,7 +4090,7 @@
         "toastSetHelperDefault": "Standard hjälpmodell: {name}",
         "toastSetHelperDefaultFailed": "Kunde inte sätta standard för hjälpmodell",
         "deleteTooltip": "Ta bort chattmodell",
-        "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
+        "deleteInUse": "Används av {count, plural, one {# tjänst} other {# tjänster}} — ändra deras modellpolicy innan du tar bort den.",
         "deleteConfirm": "Ta bort chattmodellen \"{name}\"? Detta kan inte ångras.",
         "toastDeleted": "Chattmodell borttagen",
         "toastDeleteFailed": "Kunde inte ta bort",
@@ -4951,7 +4130,7 @@
         "toastSetDefault": "Standard rerank-modell: {name}",
         "toastSetDefaultFailed": "Kunde inte ange standard",
         "deleteTooltip": "Ta bort rerank-modell",
-        "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
+        "deleteInUse": "Används av {count, plural, one {# tjänst} other {# tjänster}} — ändra deras modellpolicy innan du tar bort den.",
         "deleteConfirm": "Ta bort rerank-modellen ”{name}”? Detta kan inte ångras.",
         "toastDeleted": "Rerank-modell borttagen",
         "toastDeleteFailed": "Kunde inte ta bort",
@@ -4991,7 +4170,8 @@
         "deleteConfirm": "Ta bort transkriberingsmodellen \"{name}\"? Detta kan inte ångras.",
         "toastDeleted": "Transkriberingsmodell borttagen",
         "toastDeleteFailed": "Kunde inte ta bort",
-        "actions": "Åtgärder"
+        "actions": "Åtgärder",
+        "deleteInUse": "Används av {count, plural, one {# tjänst} other {# tjänster}} — ändra deras modellpolicy innan du tar bort den."
       }
     }
   },
@@ -6127,7 +5307,6 @@
       "grantRevoked": "Åtkomsten ”{grant}” är återkallad.",
       "grantAlreadyAttached": "Åtkomsten ”{grant}” är redan en kanal för tjänsten ”{service}”.",
       "grantAdminCapabilities": "Åtkomsten ”{grant}” innehåller administrativa förmågor och kan inte bli en tjänstekanal.",
-      "serviceKnowledgeRequired": "Lägg till kunskap i tjänsten innan en kanal kopplas.",
       "grantUnrestricted": "Åtkomsten ”{grant}” är obegränsad. Begränsa den till tjänstens kunskap först.",
       "channelScopeMismatch": "Åtkomsten ”{grant}” matchar inte tjänstens kunskap ({outside} utanför och {missing} saknas).",
       "channelCapabilityMismatch": "Åtkomsten ”{grant}” matchar inte tjänstens beteendepolicy.",
@@ -6135,12 +5314,16 @@
       "channelActive": "Kanalen ”{channel}” är fortfarande aktiv. Avpublicera den innan den kopplas bort.",
       "channelRevoked": "Kanalen ”{channel}” är återkallad. Publicera en ny kanal i stället.",
       "channelTargetMissing": "Kanalen ”{channel}” saknar en sparad destination att synkronisera mot.",
-      "integrationKnowledgeConflict": "Kunskapen ({collections}) är redan publicerad till denna integration av en annan åtkomst. Avpublicera eller ta över den leveransen först, eller använd en separat kunskapsyta.",
       "migrationNotApplicable": "Tjänsten ”{service}” är inte importerad och behöver inte migreringsbekräftas.",
-      "noKnowledge": "Lägg till en kunskapsyta innan tjänsten publiceras.",
+      "noInputPath": "Tjänstens beteende läser en kunskapsbas. Koppla minst en kunskapsyta, eller byt till ett beteende som arbetar med det anroparen skickar in.",
+      "runtimePrereqMissing": "Tjänstens beteende kräver en standardmodell som inte är registrerad på driftsättningen ({models}). Registrera den under Modeller först.",
       "noDocuments": "Ladda upp minst ett dokument innan tjänsten publiceras.",
       "noUsableDocuments": "Alla uppladdade dokument har misslyckats. Försök igen med minst ett dokument innan publicering.",
       "accessAckRequired": "Bekräfta var användarnas åtkomst styrs innan tjänsten publiceras.",
+      "publicChannelCapability": "En publik kanal kan inte ha uppladdningsförmågor ({capabilities}) — vem som helst på internet skulle kunna ladda upp.",
+      "publicChannelSensitivity": "Kunskapsytan \"{collection}\" innehåller material klassat som {level}. En publik kanal kan bara servera innehåll klassat som publikt.",
+      "restIntakeRequiresIngest": "REST-intag kräver att tjänsten har förmågan Underhålla kunskap (ingest) aktiverad.",
+      "restIntakeSourceOutOfScope": "Push-källan \"{source}\" matar inte någon av tjänstens kunskapsytor.",
       "assistantRequired": "Välj en Eneo-assistent, eller aktivera det avancerade valet för publicering endast till ytan.",
       "migrationPurposeRequired": "Ersätt den importerade platshållaren med tjänstens verkliga syfte.",
       "migrationAudienceRequired": "Ange vem tjänsten är till för innan migreringen bekräftas.",
@@ -6149,14 +5332,16 @@
       "migrationAmbiguousDelivery": "Tjänsten har flera eller saknade leveranser. Lös leveranserna innan migreringen bekräftas.",
       "grantServiceOwned": "Denna åtkomst är en kanal för tjänsten \"{service}\" — hantera den från tjänstesidan.",
       "collectionServiceAttached": "{count, plural, one {Kunskapsytan tillhör tjänsten {services} — koppla bort den från tjänsten innan den tas bort.} other {Kunskapsytan tillhör {count} tjänster ({services}) — koppla bort den från tjänsterna innan den tas bort.}}",
-      "endpointServiceChannel": "Denna chattyta är en kanal för tjänsten \"{service}\" — dess kunskapsomfång och borttagning hanteras från tjänstesidan.",
       "connectionHasBindings": "{count, plural, one {Kopplingen har fortfarande en provisionerad åtkomst.} other {Kopplingen har fortfarande {count} provisionerade åtkomster.}} Avpublicera de berörda tjänsterna och avprovisionera fristående åtkomster först.",
       "rotationUnavailable": "Kanalens nyckel är intern och lämnar aldrig servern — det finns inget att rotera.",
+      "grantProvisionedRotation": "Nyckeln är installerad hos en integration. Kör synkronisering i stället — den roterar och installerar den nya nyckeln i ett steg.",
       "channelModeIncompatible": "Åtkomsten ”{channel}” passar inte kanaltypen {mode}.",
       "channelOperationFailed": "Kanalen ”{channel}” kunde inte roteras och installeras om: {error}",
-      "noReachableEndpoint": "Tjänstens kunskap är inte kopplad till någon MCP-endpoint. Kontrollera kunskapsytornas parade endpoints.",
-      "endpointAuthUnsupported": "Destinationen kan inte autentisera mot tjänstens endpoints ({endpoints}). Deras OAuth-läge kräver en destination med stöd för SSO per användare — eller byt endpointens autentisering till API-nyckel.",
-      "operationFailed": "Åtgärden kunde inte genomföras. Försök igen eller kontrollera systemloggen."
+      "operationFailed": "Åtgärden kunde inte genomföras. Försök igen eller kontrollera systemloggen.",
+      "runtimePolicyModelMissing": "Den valda {kind}-modellen finns inte registrerad. Välj en annan modell eller registrera den under Leverantörer.",
+      "runtimePolicyModelClearance": "Modellen \"{model}\" körs på en {locality}-uppgift som är godkänd för innehåll till och med {clearance}, men tjänstens kunskap innehåller {sensitivity}. Välj en modell med rätt datahemvist.",
+      "runtimePolicyFloorLowered": "Du kan höja behörighetsgolvet, aldrig sänka det under {floor}.",
+      "evalArmNotServiceOwned": "Den här armen kördes på en fristående åtkomst och har därför ingen tjänst att skriva in resultatet i. Kör armen mot en tjänstekanals åtkomst."
     },
     "invalidPiiSafeValue": "{kind, select, email {Ogiltig e-postadress.} personnummer {Ogiltigt personnummer.} samordningsnummer {Ogiltigt samordningsnummer.} other {Ogiltigt värde.}}",
     "templateNotFound": "Mallen hittades inte.",
@@ -6176,7 +5361,12 @@
     "audienceGenerationTimedOut": "Genereringen av beskrivningsförslaget tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
     "audienceGenerationNoContent": "Kunskapsytan har inget innehåll att utgå ifrån ännu — lägg till källor eller dokument först.",
     "toolDescriptionGenerationDisabled": "Det här verktyget stöder inte genererade beskrivningar.",
-    "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas."
+    "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas.",
+    "integrations": {
+      "unauthorized": "{integration} på {url} avvisade nyckeln. Kontrollera att den är en giltig administratörsnyckel och inte återkallad.",
+      "unreachable": "{integration} på {url} kunde inte nås. Kontrollera att instansen är igång och att adressen är nåbar härifrån.",
+      "error": "{integration} på {url} svarade med något Ladan inte kunde tolka. Kontrollera adressen och instansens version."
+    }
   },
   "Audit": {
     "metaTitle": "Loggar",
@@ -6352,7 +5542,7 @@
   "Insights": {
     "trackingOff": {
       "title": "Spårning är avstängd",
-      "body": "Inga nya frågor loggas just nu — listan fylls bara på när spårning är på.",
+      "body": "Inga nya frågor loggas just nu. Listan fylls bara på när spårning är på.",
       "cta": "Slå på under Inställningar →"
     },
     "index": {
@@ -6369,7 +5559,9 @@
         "status": "Status",
         "results": "{count} av {total}",
         "emptyTitle": "Inga matchande luckor",
-        "emptyDescription": "Inga luckkluster matchar dina filter."
+        "emptyDescription": "Inga luckkluster matchar dina filter.",
+        "service": "Tjänst",
+        "serviceAll": "Alla tjänster"
       },
       "status": {
         "all": "Alla",
@@ -6416,7 +5608,6 @@
         "actionLabel": {
           "install_catalog_source": "Lägg till källa i {target}",
           "tune_crawl": "Justera crawl",
-          "tune_retrieval": "Aktivera rerank",
           "create_space": "Ny kunskapsyta"
         },
         "suggest": "Föreslå åtgärd",
@@ -6430,14 +5621,17 @@
         "kind": {
           "install_catalog_source": "Installera källa",
           "tune_crawl": "Justera crawl",
-          "tune_retrieval": "Aktivera rerank",
           "create_space": "Skapa kunskapsyta"
         },
         "reason": {
           "no_helper_model": "Ingen hjälpmodell är konfigurerad. Ange en under Modeller innan du föreslår åtgärder.",
           "cluster_not_found": "Den här luckan finns inte längre.",
           "no_collection": "Den här luckan är inte kopplad till någon kunskapsyta."
-        }
+        },
+        "confirmPrompt": "”{label}” tillämpas på {target} och luckan markeras som åtgärdad.",
+        "confirmApply": "Tillämpa",
+        "suggestFailed": "Kunde inte föreslå åtgärd",
+        "applyFailed": "Åtgärden kunde inte tillämpas"
       },
       "actions": {
         "label": "Åtgärder",
@@ -6451,6 +5645,11 @@
         "previous": "Föregående",
         "next": "Nästa",
         "page": "Sida {page}"
+      },
+      "announce": {
+        "open": "Luckan återöppnades",
+        "addressed": "Luckan markerades som åtgärdad",
+        "dismissed": "Luckan avfärdades"
       }
     },
     "queries": {
@@ -6498,28 +5697,27 @@
       },
       "metaTitle": "Utvärdering",
       "title": "Utvärdering",
-      "subtitle": "Facit­frågor som mäter vad en åtkomst eller endpoint faktiskt returnerar — rankningsmått för sökverktyg, svarskvalitet för syntesverktyg.",
+      "subtitle": "Facitfrågor som mäter vad dina tjänster faktiskt svarar. Ställ frågorna mot en tjänsts kanal och följ träffsäkerhet och svarskvalitet över tid.",
       "newSet": "Ny uppsättning",
       "emptyTitle": "Inga uppsättningar ännu",
-      "emptyDescription": "Skapa en uppsättning för att skriva facit­frågor och mäta kvaliteten för de kunskapsytor du väljer.",
+      "emptyDescription": "Skapa en uppsättning för att skriva facitfrågor och mäta kvaliteten för de kunskapsytor du väljer.",
       "filters": {
         "searchLabel": "Sök",
         "searchPlaceholder": "Sök på namn eller kunskapsyta…",
         "reset": "Rensa",
         "results": "Visar {count} av {total}",
         "emptyTitle": "Inga uppsättningar matchar",
-        "emptyDescription": "Justera din sökning för att se fler uppsättningar."
+        "emptyDescription": "Justera din sökning för att se fler uppsättningar.",
+        "service": "Tjänst",
+        "serviceAll": "Alla tjänster"
       },
       "columns": {
         "name": "Namn",
         "collections": "Kunskapsytor",
-        "grain": "Matchningsnivå",
+        "service": "Tjänst",
+        "serviceNoneTitle": "Manuellt vald omfattning utan kopplad tjänst",
         "questions": "Frågor",
         "runs": "Körningar"
-      },
-      "grain": {
-        "document": "Dokument",
-        "chunk": "Stycke"
       }
     },
     "tools": {
@@ -6536,30 +5734,35 @@
       "toastSuccess": "Uppsättningen skapades",
       "toastError": "Det gick inte att skapa uppsättningen",
       "nameLabel": "Namn",
-      "namePlaceholder": "t.ex. Sökning i medborgar­FAQ",
-      "grantLabel": "Testa en åtkomst",
+      "namePlaceholder": "t.ex. Sökning i medborgarFAQ",
+      "grantLabel": "Vad ska utvärderas?",
       "grantManual": "Välj kunskapsytor manuellt",
-      "serviceOptionLabel": "Tjänst · {service}",
-      "grantHint": "Välj den åtkomst (integration) du vill testa — den fyller i kunskapsytorna den når nedan, och körningar utgår från den. Eller välj kunskapsytor manuellt.",
-      "newGrant": "Ny åtkomst",
+      "grantHint": "Välj tjänsten du vill utvärdera. Dess kunskapsytor fylls i automatiskt och körningar utgår från tjänstens kanal.",
       "collectionsLabel": "Kunskapsytor",
-      "collectionsFromGrantLabel": "Kunskapsytor (från åtkomst — redigerbara)",
+      "collectionsFromGrantLabel": "Kunskapsytor (härledda, redigerbara)",
       "collectionsSearchPlaceholder": "Filtrera kunskapsytor…",
       "collectionsSelected": "{count} valda",
-      "noCollections": "Inga kunskapsytor ännu — skapa en först.",
+      "noCollections": "Inga kunskapsytor ännu. Skapa en först.",
       "collectionsHint": "Frågorna mäts över exakt dessa kunskapsytor. De måste dela samma embedding-modell, så när du väljer en gråmarkeras kunskapsytor på andra modeller.",
-      "collectionsFromGrantHint": "Ögonblicksbild från åtkomsten. Begränsa den om du vill testa en mindre omfattning — körningen utgår fortfarande från åtkomsten.",
+      "collectionsFromGrantHint": "Ögonblicksbild från tjänstens kanal. Begränsa den om du vill mäta en mindre omfattning. Körningen utgår fortfarande från kanalens åtkomst.",
       "grainLabel": "Matchningsnivå",
       "grain": {
         "document": "Dokument",
         "chunk": "Stycke"
       },
       "grainHint": {
-        "document": "Förväntade källor matchas på dokumentnivå — tål omindexering. Rekommenderas.",
-        "chunk": "Förväntade källor matchas på exakt stycke (chunk) — precist men känsligt för ny inbäddning."
+        "document": "Förväntade källor matchas på dokumentnivå och tål omindexering. Rekommenderas.",
+        "chunk": "Förväntade källor matchas på exakt stycke (chunk). Precist men känsligt för ny inbäddning."
       },
       "descriptionLabel": "Beskrivning",
-      "descriptionPlaceholder": "Valfria anteckningar om vad uppsättningen täcker"
+      "descriptionPlaceholder": "Valfria anteckningar om vad uppsättningen täcker",
+      "noServicesHint": "Ingen publicerad tjänst kan utvärderas ännu. Publicera en tjänst i en kanal, eller välj kunskapsytor manuellt.",
+      "technicalGroup": "Tekniskt: åtkomster och manuellt val",
+      "changeSelection": "Ändra",
+      "collectionsDerivedHint": "Härledda från tjänstens kanal. Begränsa urvalet om du vill mäta en mindre omfattning.",
+      "advanced": "Avancerat",
+      "namePrefill": "Utvärdering av {service}",
+      "serviceChannelLabel": "{service} · kanal {channel}"
     },
     "detail": {
       "backLabel": "Utvärdering",
@@ -6568,7 +5771,7 @@
         "runs": "Körningar ({count})"
       },
       "readiness": {
-        "incomplete": "Facit ofullständigt — {count, plural, one {# fråga saknar} other {# frågor saknar}} förväntade källor.",
+        "incomplete": "Facit ofullständigt: {count, plural, one {# fråga saknar} other {# frågor saknar}} förväntade källor.",
         "fix": "Komplettera facit"
       },
       "config": {
@@ -6577,14 +5780,14 @@
         "grant": "Åtkomst",
         "grain": "Matchningsnivå",
         "noGrant": "Ingen (manuella kunskapsytor)",
-        "noCollections": "Inga kunskapsytor — uppsättningen kan inte mätas.",
+        "noCollections": "Inga kunskapsytor. Uppsättningen kan inte mätas.",
         "grainValue": {
           "document": "Dokument",
           "chunk": "Stycke"
         }
       },
       "questions": {
-        "intro": "Facitfrågor för den här uppsättningen. Varje fråga kombinerar en sökfråga med de källor du förväntar dig att sökningen hittar — körningar mäter hur väl träffarna stämmer med förväntningarna.",
+        "intro": "Facitfrågor för den här uppsättningen. Varje fråga kombinerar en sökfråga med de källor du förväntar dig att sökningen hittar. Körningar mäter hur väl träffarna stämmer med förväntningarna.",
         "add": "Lägg till fråga",
         "emptyTitle": "Inga frågor ännu",
         "emptyDescription": "Lägg till en facitfråga och välj de källor du förväntar dig att sökningen hittar.",
@@ -6596,12 +5799,12 @@
         "referenceLabel": "Facitsvar (valfritt)",
         "referencePlaceholder": "Ett facitsvar som syntesverktygen bör stämma överens med",
         "referenceHint": "Används bara av svarskvalitetsdomaren för syntesarmar (översikt / deep research). Lämna tomt för att bedöma på svaret och dess källhänvisningar enbart.",
-        "advanced": "Avancerat — klistra in id:n",
+        "advanced": "Avancerat: klistra in id:n",
         "addIds": "Lägg till id:n",
         "expectedPlaceholder": "Ett id per rad, eller kommaseparerat",
         "expectedHint": {
           "document": "Dokument-id:n (source_document.id för webbsidor, fil-id för uppladdade filer).",
-          "chunk": "Chunk-id:n — de exakta stycken du förväntar dig matchar."
+          "chunk": "Chunk-id:n, alltså de exakta stycken du förväntar dig matchar."
         },
         "noneExpected": "Inga förväntade källor",
         "moreCount": "+{count}",
@@ -6623,10 +5826,10 @@
           "section": "Förväntningar på assistent",
           "intro": "Gäller körningar som testar assistenten. Direkta sökkörningar använder bara frågetexten och de förväntade källorna.",
           "expectedToolsLabel": "Vilka verktyg räknas som rätt?",
-          "expectedToolsHint": "Lämna tomt om vilket uppslag som helst duger — frågan räknas då bara in i övergripande verktygsanvändning.",
+          "expectedToolsHint": "Lämna tomt om vilket uppslag som helst duger. Frågan räknas då bara in i övergripande verktygsanvändning.",
           "recipeLabel": "Ställ frågan via ett kommando (valfritt)",
-          "recipeNone": "Inget — skicka frågetexten",
-          "recipeHint": "Testar att kommandot leder assistenten rätt — som när en användare skriver /kommandot i chatten. Frågetexten ovan används fortfarande som facit vid bedömning.",
+          "recipeNone": "Inget (skicka frågetexten)",
+          "recipeHint": "Testar att kommandot leder assistenten rätt, som när en användare skriver /kommandot i chatten. Frågetexten ovan används fortfarande som facit vid bedömning.",
           "recipeRequires": "Fungerar med: {tools}",
           "recipePreview": "Det här skickas till assistenten",
           "noToolBadge": "Inget verktyg förväntas",
@@ -6640,16 +5843,16 @@
           "behaviorHint": {
             "none": "Frågan räknas ändå in i svarskvalitet och övergripande verktygsanvändning.",
             "lookup": "Välj vilka verktyg som räknas som rätt val.",
-            "noTool": "För kallprat och hälsningar — ett kunskapsverktygsanrop räknas som miss."
+            "noTool": "För kallprat och hälsningar. Ett kunskapsverktygsanrop räknas som miss."
           },
           "toolScopeGrant": "Visar verktygen som åtkomsten \"{grant}\" exponerar.",
-          "toolScopeAll": "Visar alla uppslagsverktyg — koppla uppsättningen till en åtkomst för att begränsa listan.",
+          "toolScopeAll": "Visar alla uppslagsverktyg. Koppla uppsättningen till en åtkomst för att begränsa listan.",
           "toolInfoAria": "Vad gör {tool}?",
           "noToolsAvailable": "Åtkomsten exponerar inga uppslagsverktyg."
         }
       },
       "runs": {
-        "intro": "Varje körning mäter uppsättningen genom en verklig åtkomst eller endpoint och kör verktyget du väljer. Lägg till en andra arm för att jämföra två sida vid sida (A/B) — t.ex. sök mot deep retrieve, eller samma åtkomst på två endpoints.",
+        "intro": "Varje körning ställer uppsättningens frågor genom en tjänst eller åtkomst och mäter svaren. Lägg till en andra arm för att jämföra två uppställningar sida vid sida (A/B), t.ex. två styrprompter eller två modeller.",
         "newRun": "Ny körning",
         "live": {
           "resultsLabel": "resultat utvärderade",
@@ -6660,7 +5863,7 @@
         "emptyTitle": "Inga körningar ännu",
         "emptyDescription": "Starta en körning för att mäta uppsättningen genom en åtkomst eller endpoint.",
         "emptyNoQuestions": "Lägg till minst en fråga innan du kör.",
-        "emptyNoSources": "Ingen åtkomst eller endpoint exponerar ett sökverktyg ännu — skapa en under Åtkomst först.",
+        "emptyNoSources": "Ingen tjänst eller åtkomst exponerar ett sökverktyg ännu. Publicera en tjänst eller skapa en åtkomst först.",
         "emptyIncompleteFacit": "Komplettera facit (förväntade källor) först.",
         "emptyMetricsAria": "Mått en körning beräknar",
         "mrr": "MRR",
@@ -6689,14 +5892,15 @@
         "sourcePlaceholder": "Välj en åtkomst eller endpoint",
         "sourceKind": {
           "grant": "Åtkomst",
-          "endpoint": "Endpoint"
+          "endpoint": "Endpoint",
+          "service": "Tjänst"
         },
         "toolLabel": "Verktyg",
         "toolPlaceholder": "Välj ett verktyg",
         "modeLabel": "Läge",
         "mode": {
-          "broad": "Brett — hela sidan som kontext, fler träffar",
-          "precise": "Precist — korta stycke­utdrag"
+          "broad": "Brett: hela sidan som kontext, fler träffar",
+          "precise": "Precist: korta styckeutdrag"
         },
         "topKLabel": "Antal träffar (topp K)",
         "armA": "Arm A",
@@ -6726,7 +5930,7 @@
           "assistant": {
             "title": "Testa assistenten",
             "description": "Simulerar chatten dina användare möter (t.ex. OpenWebUI eller Eneo): använder assistenten verktygen och svarar den rätt?",
-            "needsGrant": "Kräver en åtkomst — koppla uppsättningen till en, eller skapa en åtkomst först."
+            "needsGrant": "Kräver en tjänst eller åtkomst. Koppla uppsättningen till en, eller skapa en först."
           },
           "direct": {
             "title": "Testa sökningen direkt",
@@ -6734,24 +5938,32 @@
           }
         },
         "purposeDescription": {
-          "assistant": "Uppsättningens frågor skickas till en simulerad assistent med åtkomstens riktiga styrprompt och verktyg — exakt det din integration får.",
+          "assistant": "Uppsättningens frågor skickas till en simulerad assistent med tjänstens riktiga styrprompt och verktyg, exakt det din integration får.",
           "direct": "Uppsättningens frågor körs genom verktyget exakt som den valda åtkomsten eller endpointen skulle svara."
         },
         "abHint": {
-          "assistant": "T.ex. en ändrad styrprompt eller en annan modell — samma frågor körs genom båda och skillnaden visas per mått.",
+          "assistant": "T.ex. en ändrad styrprompt eller en annan modell. Samma frågor körs genom båda och skillnaden visas per mått.",
           "direct": "T.ex. med och utan rerank, eller två olika verktyg."
         },
         "sourceGrantLabel": "Åtkomst",
-        "sourceGrantHint": "Integrationens åtkomst — testet ser exakt de verktyg och det innehåll den ser.",
+        "sourceGrantHint": "Tjänstens kanal (åtkomst). Testet ser exakt de verktyg och det innehåll den ser.",
         "advanced": "Avancerat",
         "exposureHint": "Hur verktygen presenteras för assistenten. Behåll Flat om inte din integration ansluter med discovery.",
         "maxStepsHint": "Hur många verktygsrundor assistenten får per fråga innan den måste svara.",
-        "targetEndpointDetail": "Endpoint · {endpoint}"
+        "targetEndpointDetail": "Endpoint · {endpoint}",
+        "scaleLine": "{questions, plural, one {# fråga} other {# frågor}} × {arms, plural, one {# arm} other {# armar}} = {calls} anrop.",
+        "scaleJudge": "Domaren bedömer alla {calls}.",
+        "scaleBilled": "Debiteras per anrop.",
+        "failedNoDetail": "Okänt fel, ingen felorsak registrerad",
+        "noMetricsYet": "Inga mätvärden ännu",
+        "sourceEndpointGroup": "Tekniskt: råa endpoints",
+        "targetGrantDetail": "Kanal · {grant}"
       },
       "editNameAria": "Byt namn på utvärdering",
       "saveNameButton": "Spara namn",
       "nameRenamed": "Utvärderingen har bytt namn",
-      "renameFailed": "Kunde inte byta namn på utvärderingen"
+      "renameFailed": "Kunde inte byta namn på utvärderingen",
+      "metaFallback": "Utvärdering"
     },
     "run": {
       "metaTitle": "Körning",
@@ -6809,13 +6021,13 @@
         "citeRec": "Källa R",
         "answer": "Svar",
         "explain": {
-          "pAt1": "Precision@1 — andelen frågor där den högst rankade träffen var en förväntad källa. 1,00 betyder att den första träffen alltid var relevant.",
-          "mrr": "Mean Reciprocal Rank — medelvärdet av 1/rang för den första förväntade källan. 1,00 = den rankades alltid först; 0,50 = i genomsnitt tvåa.",
-          "ndcg": "Normalized Discounted Cumulative Gain — övergripande rankningskvalitet från 0 till 1 som belönar att förväntade källor placeras högre. 1,00 = perfekt ordning.",
-          "judge": "LLM-domarens trohetsbedömning från 0 till 1 — hur väl de hämtade styckena faktiskt besvarar varje fråga, bedömt av domarmodellen. Oberoende av käll-måtten.",
-          "citePrec": "Källhänvisningsprecision — av de källor svaret hänvisade till, andelen som var förväntade källor (matchat på URL). 1,00 = varje hänvisning var relevant.",
-          "citeRec": "Källhänvisningstäckning — av de förväntade källorna, andelen svaret faktiskt hänvisade till. 1,00 = svaret grundades i alla.",
-          "answer": "Svarskvalitetsdomare från 0 till 1 — hur korrekt, fullständigt och grundat det genererade svaret är, bedömt av domarmodellen (viktat mot facitsvaret när ett anges).",
+          "pAt1": "Precision@1: andelen frågor där den högst rankade träffen var en förväntad källa. 1,00 betyder att den första träffen alltid var relevant.",
+          "mrr": "Mean Reciprocal Rank: medelvärdet av 1/rang för den första förväntade källan. 1,00 = den rankades alltid först, 0,50 = i genomsnitt tvåa.",
+          "ndcg": "Normalized Discounted Cumulative Gain: övergripande rankningskvalitet från 0 till 1 som belönar att förväntade källor placeras högre. 1,00 = perfekt ordning.",
+          "judge": "LLM-domarens trohetsbedömning från 0 till 1: hur väl de hämtade styckena faktiskt besvarar varje fråga, bedömt av domarmodellen. Oberoende av källmåtten.",
+          "citePrec": "Källhänvisningsprecision: av de källor svaret hänvisade till, andelen som var förväntade källor (matchat på URL). 1,00 = varje hänvisning var relevant.",
+          "citeRec": "Källhänvisningstäckning: av de förväntade källorna, andelen svaret faktiskt hänvisade till. 1,00 = svaret grundades i alla.",
+          "answer": "Svarskvalitetsdomare från 0 till 1: hur korrekt, fullständigt och grundat det genererade svaret är, bedömt av domarmodellen (viktat mot facitsvaret när ett anges).",
           "toolCallRate": "Av frågorna som borde använda verktyg: andelen där assistenten gjorde minst ett kunskapsverktygsanrop i stället för att svara ur minnet.",
           "routing": "Andelen poängsatta frågor där assistentens första kunskapsverktygsanrop var ett av frågans förväntade verktyg.",
           "noToolCompliance": "Av frågorna markerade som utan verktygsbehov: andelen där assistenten korrekt inte anropade något kunskapsverktyg.",
@@ -6845,7 +6057,7 @@
         "extraneous": "Onödiga",
         "steps": "Steg"
       },
-      "emptyResults": "Inga resultat ännu — körningen kan fortfarande vara i kö eller pågå.",
+      "emptyResults": "Inga resultat ännu. Körningen kan fortfarande vara i kö eller pågå.",
       "routingCell": {
         "hit": "Träff",
         "late": "Sen",
@@ -7247,6 +6459,164 @@
           "dimensionsHint": "Tomt urval för en dimension hämtar alla värden."
         }
       }
+    }
+  },
+  "Integrations": {
+    "health": {
+      "ok": "{vendor} svarar. Nyckeln ser {count, plural, =0 {inga destinationer} one {# destination} other {# destinationer}}.",
+      "okPlain": "{vendor} svarar och nyckeln accepteras.",
+      "unauthorized": {
+        "title": "{vendor} avvisar nyckeln",
+        "fix": "Adressen svarar, men den sparade nyckeln nekas. Den kan vara återkallad, utgången eller sakna administratörsbehörighet. Redigera anslutningen och klistra in en ny nyckel."
+      },
+      "unreachable": {
+        "title": "{vendor} kan inte nås",
+        "fix": "Ingen svarade på adressen. Kontrollera att instansen är igång och att bas-URL:en är nåbar härifrån."
+      },
+      "error": {
+        "title": "{vendor} svarade oväntat",
+        "fix": "Instansen svarade med något Ladan inte kunde tolka. Kontrollera bas-URL:en och instansens version."
+      },
+      "retry": "Försök igen",
+      "checkConnection": "Kontrollera anslutningen"
+    }
+  },
+  "Bundles": {
+    "metaTitle": "Paket",
+    "title": "Paket",
+    "subtitle": "Signerade paket som konfigurerar instansen för en verksamhet. Ett paket ger råmaterial — kunskapsytor, katalogposter, recept, kuraterad kunskap — men skapar aldrig en åtkomst, publicerar aldrig en kanal och kopplar aldrig en integration.",
+    "publisher": "Utgivare: {name}",
+    "installedAt": "Installerat {date}",
+    "empty": {
+      "title": "Inga paket installerade",
+      "description": "Importera en .ladanbundle-fil för att lägga till en färdig uppsättning kunskapsytor, katalogposter och recept."
+    },
+    "signature": {
+      "verified": "Signatur verifierad",
+      "unverified": "Overifierad",
+      "unverifiedInstalled": "Installerat utan verifierad signatur"
+    },
+    "status": {
+      "upToDate": "Aktuellt",
+      "updateAvailable": "Uppdatering {version} väntar",
+      "needsReview": "{count, plural, =1 {1 resurs behöver granskas} other {# resurser behöver granskas}}"
+    },
+    "import": {
+      "trigger": "Importera paket",
+      "title": "Importera paket",
+      "description": "Välj en .ladanbundle-fil. Du får se exakt vad den skulle göra innan något skrivs.",
+      "chooseFile": "Välj fil",
+      "noFile": "Ingen fil vald",
+      "readFailed": "Filen gick inte att läsa som ett paket.",
+      "failed": "Importen misslyckades.",
+      "cancel": "Avbryt",
+      "install": "Installera",
+      "stage": "Förbered uppdatering",
+      "installed": "{count, plural, =1 {1 resurs installerad} other {# resurser installerade}}",
+      "staged": "Uppdatering förberedd: {clean} rena, {conflicts} att granska.",
+      "verifiedTitle": "Signaturen stämmer",
+      "verifiedBody": "Paketet är signerat av {publisher} med en nyckel du litar på.",
+      "unverifiedTitle": "Signaturen kunde inte verifieras",
+      "incompatibleTitle": "Paketet kräver en annan Ladan-version",
+      "updateNeedsSignature": "En uppdatering kräver en verifierad signatur. Lägg till utgivarens nyckel i nyckelringen först.",
+      "acknowledge": "Jag installerar ändå (luftgapad import). Paketet märks som overifierat.",
+      "signature": {
+        "missing_signature": "Paketet saknar signatur.",
+        "unknown_publisher": "Utgivarens nyckel finns inte i nyckelringen. Lägg till den om du känner igen fingeravtrycket.",
+        "bad_signature": "Signaturen matchar inte manifestet. Paketet är manipulerat — installera det inte.",
+        "verified": "Signaturen stämmer."
+      },
+      "unsupportedTitle": "Delar kräver en nyare Ladan",
+      "unsupportedBody": "Resurser av typen {kinds} hoppas över. Resten installeras som vanligt.",
+      "updateTitle": "Det här är en uppdatering",
+      "updateBody": "{from} är installerat. {to} förbereds för granskning i stället för att skrivas direkt — innehåll ändrar svar.",
+      "groupsLabel": "Vad ska installeras",
+      "groupsHelp": "En grupp du inte bockar i registreras som avböjd. Framtida medlemmar i den gruppen läggs då inte till automatiskt vid en uppdatering.",
+      "resourceCount": "{count, plural, =1 {1 resurs} other {# resurser}}"
+    },
+    "update": {
+      "title": "Uppdatering",
+      "failed": "Åtgärden misslyckades.",
+      "cleanTitle": "{count, plural, =1 {1 resurs uppdateras rent} other {# resurser uppdateras rent}}",
+      "cleanBody": "Utgivaren har ändrat dem och ni har inte rört dem. Inget lokalt arbete kan gå förlorat.",
+      "applyClean": "Uppdatera alla",
+      "cleanApplied": "{count, plural, =1 {1 resurs uppdaterad} other {# resurser uppdaterade}}",
+      "queuePosition": "{remaining, plural, =1 {sista att granska} other {# kvar att granska}}",
+      "conflictExplainer": "Utgivaren har ändrat den här resursen och det har ni också. Välj vilken version som gäller.",
+      "yours": "Er version",
+      "publishers": "Utgivarens version",
+      "adopt": "Använd utgivarens version",
+      "keep": "Behåll er version",
+      "detach": "Behåll permanent",
+      "keepExplainer": "Behåller ni er version flyttas ändå utgångsläget fram — ni får frågan igen först om utgivaren ändrar resursen på nytt. Behåll permanent lämnar pakethanteringen för gott.",
+      "adopted": "Utgivarens version används nu.",
+      "kept": "Er version behålls. Utgångsläget är framflyttat.",
+      "detached": "Resursen hanteras inte längre av paketet.",
+      "obsoleteTitle": "{count, plural, =1 {1 resurs finns inte längre hos utgivaren} other {# resurser finns inte längre hos utgivaren}}",
+      "obsoleteBody": "Orörda resurser tas bort. Har ni redigerat en behålls den och lämnar pakethanteringen.",
+      "restorableTitle": "{count, plural, =1 {1 borttagen resurs} other {# borttagna resurser}}",
+      "restorableBody": "Ni har tagit bort dem lokalt. Paketet återinstallerar dem aldrig i smyg."
+    },
+    "resources": {
+      "title": "Resurser",
+      "name": "Resurs",
+      "kind": "Typ",
+      "group": "Grupp",
+      "state": "Tillstånd",
+      "version": "Version",
+      "states": {
+        "managed": "Hanterad",
+        "modified": "Egen ändring",
+        "declined": "Avböjd",
+        "removed": "Borttagen",
+        "detached": "Frikopplad"
+      },
+      "kinds": {
+        "source-entry": "{count, plural, =1 {1 katalogpost} other {# katalogposter}}",
+        "curated-set": "{count, plural, =1 {1 kuraterad uppsättning} other {# kuraterade uppsättningar}}",
+        "curated-doc": "{count, plural, =1 {1 dokument} other {# dokument}}",
+        "space-blueprint": "{count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}}",
+        "eval-pack": "{count, plural, =1 {1 utvärderingspaket} other {# utvärderingspaket}}",
+        "recipe": "{count, plural, =1 {1 recept} other {# recept}}",
+        "tag-vocab": "{count, plural, =1 {1 tagg} other {# taggar}}"
+      }
+    },
+    "remove": {
+      "trigger": "Ta bort paket",
+      "title": "Ta bort {name}",
+      "description": "Så här ser det ut efteråt. Inget tas bort förrän du bekräftar.",
+      "deleted": "{count, plural, =1 {1 resurs tas bort} other {# resurser tas bort}}",
+      "keptModified": "{count, plural, =1 {1 resurs behålls (ni har ändrat den)} other {# resurser behålls (ni har ändrat dem)}}",
+      "keptContainers": "{count, plural, =1 {1 kunskapsyta eller uppsättning behålls} other {# kunskapsytor och uppsättningar behålls}}",
+      "installedSources": "{count, plural, =1 {Ta även bort 1 installerad källa} other {Ta även bort # installerade källor}}",
+      "installedSourcesHelp": "Källor ni installerat från paketets katalogposter är era, inte paketets. Standard är att behålla dem.",
+      "cancel": "Avbryt",
+      "confirm": "Ta bort",
+      "done": "Paketet borttaget: {deleted} raderade, {kept} behållna.",
+      "failed": "Borttagningen misslyckades."
+    },
+    "keyring": {
+      "title": "Nyckelring",
+      "subtitle": "Utgivare vars signaturer godtas. Rotnyckeln följer med bygget och kan inte tas bort — en tillitsrot som kommer samma väg som paketet är ingen tillitsrot.",
+      "add": "Lägg till utgivare",
+      "pinned": "Följer med bygget",
+      "remove": "Ta bort",
+      "cancel": "Avbryt",
+      "confirmRemove": "Ta bort nyckeln?",
+      "added": "Utgivaren tillagd.",
+      "removed": "Utgivaren borttagen.",
+      "failed": "Åtgärden misslyckades.",
+      "dialogTitle": "Lägg till utgivare",
+      "dialogDescription": "Bekräfta fingeravtrycket på annat håll först. Nyckeln avvisas om den inte hashar till exakt det du anger.",
+      "nameLabel": "Namn",
+      "namePlaceholder": "Utgivarens namn",
+      "keyLabel": "Publik nyckel (Ed25519, base64)",
+      "fingerprintLabel": "Fingeravtryck (sha256)",
+      "fingerprintHelp": "64 hexadecimala tecken. Jämför med utgivarens egen publicering av fingeravtrycket."
+    },
+    "content": {
+      "title": "Innehåll",
+      "declined": "Avböjd"
     }
   }
 }

@@ -4,8 +4,10 @@
  * projected to BOTH integrations (Eneo MCP prompts + OpenWebUI presets), so
  * editing it here changes what every integration exposes.
  *
- * Admin-only, gated on the `McpServer` subject (the surface that owns the MCP
- * tool/prompt experience). Commands take already-validated input; the adapters
+ * Admin-only, gated on the `Recipe` subject. It used to borrow `McpServer`,
+ * which stopped meaning the right thing once configured endpoints became
+ * demoted infrastructure — the recipe catalog is deployment-wide prompt text,
+ * not an endpoint concern. Commands take already-validated input; the adapters
  * parse with `@/lib/schemas/recipes`. Per the command-layer rule, the command
  * owns authz + audit; locale is passed in (never read from ambient here).
  */
@@ -13,44 +15,53 @@ import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import type { AppLocale } from "@/i18n/routing";
 import type { RecipesInput } from "@/lib/schemas/recipes";
-import { loadRecipeOverrides, upsertRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows, replaceRecipeCatalog } from "@/lib/recipes/store";
 import { idFromCommand, resolveStoredRecipes } from "@/lib/recipes/resolve";
 import { RECIPE_GATE_TOOL_KINDS } from "@/lib/recipes/catalog";
 import type { StoredRecipe } from "@/lib/recipes/types";
 import { actorFields } from "./audit";
 
 /**
- * Read the effective recipes (override ?? coded defaults projected to `locale`),
- * the raw override (so the editor shows customized-vs-default), and the tool
- * kinds a recipe may gate on. Plain read, no audit.
+ * Read the effective recipes (the coded defaults with the stored overlay merged
+ * over them, projected to `locale`), whether the catalog is customized, and the
+ * tool kinds a recipe may gate on. Plain read, no audit.
+ *
+ * `overrides` is `null` on a pristine deployment and otherwise the effective
+ * list — which is exactly the full-replace payload `updateRecipesCommand`
+ * expects, so a get → update round-trip preserves the current state. (The
+ * overlay's raw rows are NOT that payload: a customized deployment can still
+ * inherit untouched coded defaults, and echoing only the rows would silently
+ * drop them.)
  */
 export async function loadRecipesCommand(authz: AuthzContext, locale: AppLocale) {
-  authz.require("manage", "McpServer");
-  const overrides = await loadRecipeOverrides();
+  authz.require("manage", "Recipe");
+  const rows = await loadRecipeRows();
+  const effective = resolveStoredRecipes(locale, rows);
   return {
-    effective: resolveStoredRecipes(locale, overrides),
-    overrides,
+    effective,
+    overrides: rows.length > 0 ? effective : null,
     gateToolKinds: [...RECIPE_GATE_TOOL_KINDS],
   };
 }
 
 /**
- * Upsert the recipe override (full replace; `null` resets to the coded catalog).
+ * Replace the recipe catalog (full replace; `null` resets to the coded catalog).
  * Each recipe's stable `id` is derived from its command; duplicate ids are
- * rejected so the MCP prompt names + OpenWebUI commands stay unique.
+ * rejected so the MCP prompt names + OpenWebUI commands stay unique. Coded
+ * defaults missing from the list are tombstoned, not merely absent.
  */
 export function updateRecipesCommand(authz: AuthzContext, input: RecipesInput) {
-  authz.require("manage", "McpServer");
+  authz.require("manage", "Recipe");
   const recipes: StoredRecipe[] | null = input.recipes && toStoredRecipes(input.recipes);
   return withAudit(
     {
       action: "admin.recipes.update",
       ...actorFields(authz),
-      targetType: "recipe_override",
-      targetId: "singleton",
+      targetType: "recipe",
+      targetId: "catalog",
       params: input,
     },
-    () => upsertRecipeOverrides(recipes),
+    () => replaceRecipeCatalog(recipes),
   );
 }
 

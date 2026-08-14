@@ -1,0 +1,12 @@
+-- The extra-reach axis: where ELSE was the provisioned server found?
+--
+-- The upstream_state columns answer "is what we pushed still there"; this one
+-- answers the inverse — an Eneo admin can enable Ladan's registered server on
+-- OTHER spaces, or copy the channel's runtime URL into a new server entry, and
+-- nothing Ladan recorded changes. Holds the last sweep's findings (foreign
+-- spaces, duplicate server entries), the ref ids the operator has approved as
+-- intended reach, and how far the sweep could see.
+--
+-- Its own column rather than target_meta because re-provisioning replaces
+-- target_meta wholesale, which would silently drop acknowledgments.
+ALTER TABLE "grant_target_binding" ADD COLUMN "upstream_extra" jsonb;

@@ -8,8 +8,6 @@
  * uploaded-file branch, not-found) plus one in-process MCP roundtrip pinning
  * the wire schema (golden) and the found/not-found envelope.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -26,8 +24,7 @@ import {
   sourceDocument,
   uploadedFile,
 } from "@/lib/db/schema";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { getLineage } from "@/lib/mcp/tools/get-lineage";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the `knowledge` template.
@@ -39,7 +36,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, crawl_run, crawl_run_page, data_source, source_document, uploaded_file, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, provider_credential, crawl_source, crawl_run, crawl_run_page, data_source, source_document, uploaded_file, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -292,26 +289,7 @@ describe("get_lineage", () => {
     const c = await seedCollection("gl-wire");
     const seeded = await seedCrawledPage(c, "https://gl-wire.example.test/page");
 
-    const server = await createMcpServerFromTemplate({
-      slug: "gl-server",
-      name: "Lineage server",
-      templateId: "knowledge",
-      parameterValues: { collections: [c.collectionSlug], enable_get_lineage: true },
-    });
-
-    const instance = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "gl-server",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
-    });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await instance.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
+    const { client } = await connectRuntimeSurface({ collectionIds: [c.collectionId] });
 
     const { tools } = await client.listTools();
     const tool = tools.find((t) => t.name === "get_lineage");

@@ -15,8 +15,6 @@
  *      Collection A never returns chunks from a source not in A's
  *      `collection_source` rows.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
@@ -30,8 +28,7 @@ import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { persistPage } from "@/lib/indexer/persistence";
 import { dataSource } from "@/lib/db/schema";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { searchKnowledge } from "@/lib/mcp/search-service";
 import { embeddingInputHash, putCachedEmbeddings } from "@/lib/db/chunk-embedding-tables";
 import { reconcileCollection } from "../helpers/reconcile";
@@ -53,7 +50,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -128,29 +125,12 @@ async function ingestFixture(
   };
 }
 
-/** A knowledge-template server over one collection (referenced by slug). */
-async function makeMcpServerForCollection(
-  serverSlug: string,
-  collectionSlug: string,
-): Promise<string> {
-  const server = await createMcpServerFromTemplate({
-    slug: serverSlug,
-    name: `MCP for ${serverSlug}`,
-    templateId: "knowledge",
-    parameterValues: { collections: [collectionSlug] },
-  });
-  return server.id;
-}
-
-async function connectedClient(mcpServerId: string) {
-  const server = await createMcpServerInstance({
-    mcpServerId,
-    ctx: {
-      mcpServerId,
-      mcpServerSlug: "test",
-      publicBaseUrl: "http://localhost:3001",
-      caller: null,
-    },
+async function connectedClient(collectionIds: string[]) {
+  // The runtime surface over the ceiling — `knowledge` capability keeps the
+  // surface at the read cluster these tests exercise.
+  return connectRuntimeSurface({
+    collectionIds,
+    capabilities: ["knowledge"],
     toolDeps: {
       searchDeps: {
         // Same deterministic embedder ⇒ query vector == ingest vector for identical text.
@@ -163,27 +143,26 @@ async function connectedClient(mcpServerId: string) {
       },
     },
   });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  const client = new Client({ name: "test-client", version: "1.0.0" });
-  await client.connect(clientTransport);
-  return { client, server };
 }
 
 describe("sub-task 4: MCP server + search_knowledge", () => {
   it("tools/list exposes exactly search_knowledge matching the golden schema", async () => {
-    const { collectionSlug } = await ingestFixture(
+    const { collectionId } = await ingestFixture(
       "mcp-tools-list",
       "<p>Stadshuset har öppet måndag till fredag.</p>",
     );
-    const mcpServerId = await makeMcpServerForCollection("mcp-tools-list-server", collectionSlug);
-    const { client } = await connectedClient(mcpServerId);
+    const { client } = await connectedClient([collectionId]);
 
     const tools = await client.listTools();
-    // search_knowledge + the always-on what_i_can_help_with self-description
-    // + the always-on ask_user disambiguation primitive.
+    // The runtime surface's `knowledge` bundle plus the always-on primitives —
+    // no per-tool toggles.
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
       "ask_user",
+      "browse_documents",
+      "expand_context",
+      "get_chat_grounding",
+      "get_document",
+      "list_recent_changes",
       "search_knowledge",
       "what_i_can_help_with",
     ]);
@@ -196,9 +175,8 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
 
   it("tools/call returns resource blocks (attribution in each resource's text) under the response cap with hits from the crawled domain", async () => {
     const text = "Stadshuset har öppet måndag till fredag 08-17. Stängt på helger.";
-    const { collectionSlug, sourceDomain } = await ingestFixture("mcp-call", `<p>${text}</p>`);
-    const mcpServerId = await makeMcpServerForCollection("mcp-call-server", collectionSlug);
-    const { client } = await connectedClient(mcpServerId);
+    const { collectionId, sourceDomain } = await ingestFixture("mcp-call", `<p>${text}</p>`);
+    const { client } = await connectedClient([collectionId]);
 
     const result = await client.callTool({
       name: "search_knowledge",
@@ -254,9 +232,8 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       "<h2>Onsdag</h2><p>Bad: klockan 06.30–08.00. Gym: klockan 06.30–20.00.</p>" +
       "<h2>Säsong 2026</h2><p>Vårterminen vecka 3–20. Höstterminen vecka 36–50.</p>" +
       "<h2>Sportlov vecka 10</h2><p>Hopp och lek klockan 11.00–15.00.</p>";
-    const { collectionSlug } = await ingestFixture("mcp-sections", html);
-    const mcpServerId = await makeMcpServerForCollection("mcp-sections-server", collectionSlug);
-    const { client } = await connectedClient(mcpServerId);
+    const { collectionId } = await ingestFixture("mcp-sections", html);
+    const { client } = await connectedClient([collectionId]);
 
     const result = await client.callTool({
       name: "search_knowledge",
@@ -289,9 +266,8 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     // the truncation assertion (resource.text gets the ellipsis).
     const longParagraph =
       "Stadshuset är öppet vardagar 08–17. Telefonväxeln nås 060-19 10 00. ".repeat(40);
-    const { collectionSlug } = await ingestFixture("mcp-trunc", `<p>${longParagraph}</p>`);
-    const mcpServerId = await makeMcpServerForCollection("mcp-trunc-server", collectionSlug);
-    const { client } = await connectedClient(mcpServerId);
+    const { collectionId } = await ingestFixture("mcp-trunc", `<p>${longParagraph}</p>`);
+    const { client } = await connectedClient([collectionId]);
 
     const result = await client.callTool({
       name: "search_knowledge",
@@ -392,16 +368,10 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
 
     // Query side: the search service applies queryPrefix before delegating
     // to embedQuery. The dep receives the *prefixed* string verbatim.
-    const mcpServerId = await makeMcpServerForCollection("mcp-instruct-server", c.slug);
     let observedQuery: string | null = null;
-    const mcpServer = await createMcpServerInstance({
-      mcpServerId,
-      ctx: {
-        mcpServerId,
-        mcpServerSlug: "test",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
+    const { client } = await connectRuntimeSurface({
+      collectionIds: [c.id],
+      capabilities: ["knowledge"],
       toolDeps: {
         searchDeps: {
           embedQuery: async (_collectionId: string, q: string) => {
@@ -414,10 +384,6 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
         },
       },
     });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await mcpServer.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
 
     const userQuery = "Stadshuset öppettider";
     await client.callTool({
@@ -463,8 +429,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     });
 
     // MCP server bound to Collection A only.
-    const mcpServerId = await makeMcpServerForCollection("scope-a-server", a.collectionSlug);
-    const { client } = await connectedClient(mcpServerId);
+    const { client } = await connectedClient([a.collectionId]);
 
     const result = await client.callTool({
       name: "search_knowledge",
@@ -773,9 +738,8 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
   it("mode: broad expands hits to full page; precise returns chunk-level snippets", async () => {
     const longParagraph =
       "Stadshuset är öppet vardagar 08–17. Telefonväxeln nås 060-19 10 00. ".repeat(40);
-    const { collectionSlug } = await ingestFixture("mcp-mode", `<p>${longParagraph}</p>`);
-    const mcpServerId = await makeMcpServerForCollection("mcp-mode-server", collectionSlug);
-    const { client } = await connectedClient(mcpServerId);
+    const { collectionId } = await ingestFixture("mcp-mode", `<p>${longParagraph}</p>`);
+    const { client } = await connectedClient([collectionId]);
 
     // broad (default for this call too) collapses chunk hits into one
     // expanded page result carrying the full page text.
@@ -797,12 +761,11 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
   });
 
   it("filters.types narrows which source kinds are searched", async () => {
-    const { collectionSlug, sourceDomain } = await ingestFixture(
+    const { collectionId, sourceDomain } = await ingestFixture(
       "mcp-filters",
       "<p>Återvinning och sophämtning i kommunen.</p>",
     );
-    const mcpServerId = await makeMcpServerForCollection("mcp-filters-server", collectionSlug);
-    const { client } = await connectedClient(mcpServerId);
+    const { client } = await connectedClient([collectionId]);
 
     // Crawled HTML lives in the web_page tier-2 table → it's returned.
     const webOnly = await client.callTool({

@@ -130,6 +130,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # The running build's own version — what a bundle's `requires.ladan`
+          # range is checked against. Empty on a main push, which reads as a
+          # development build.
+          build-args: |
+            LADAN_VERSION=${{ startsWith(github.ref, 'refs/tags/v') && steps.meta.outputs.version || '' }}
           # Registry layer cache (durable, unlike type=gha which evicts large
           # node_modules layers) — restores the bun install layers when
           # package.json/bun.lock are unchanged. compression=zstd because the
@@ -166,3 +171,42 @@ jobs:
           gh api repos/${{ github.repository_owner }}/ladan-infra/dispatches \
             -f event_type=ladan-image-pushed \
             -f 'client_payload[image_tag]=${{ steps.meta.outputs.version }}'
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # Bundle #1 (`se.oddlyeven.kommun`) is a BUILD ARTIFACT of the in-repo arrays,
+  # never a second copy to maintain: the same source-catalog and recipe arrays
+  # the app reads are exported here and attached to the release.
+  #
+  # Signing needs BUNDLE_SIGNING_KEY (raw Ed25519 private key, PKCS#8 DER,
+  # base64) and BUNDLE_PUBLIC_KEY. Without them the job still runs and produces
+  # an UNSIGNED archive, which installs only through the acknowledged air-gap
+  # path — so a missing secret degrades visibly instead of publishing something
+  # that pretends to be signed.
+  # ───────────────────────────────────────────────────────────────────────────
+  publish-bundle:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build bundle
+        env:
+          BUNDLE_SIGNING_KEY: ${{ secrets.BUNDLE_SIGNING_KEY }}
+          BUNDLE_PUBLIC_KEY: ${{ vars.BUNDLE_PUBLIC_KEY }}
+        run: bun run bundle:build -- --version "${GITHUB_REF_NAME#v}" --out dist
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.ladanbundle --clobber

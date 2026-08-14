@@ -4,10 +4,10 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan, authzFromSession } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/eneo/connection";
-import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { listBindingsForConnection } from "@/lib/grants/target-bindings";
 import { getProvisionDriftCommand } from "@/lib/commands/provisioning";
+import { probeEneoConnectionCommand } from "@/lib/commands/eneo";
 import { mapServicesByGrantIds } from "@/lib/services/relations";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -16,6 +16,7 @@ import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { CompatibilityCard } from "./_components/compatibility-card";
 import { ProvisionedGrants, type ProvisionedRow } from "../_components/provisioned-grants";
+import { ConnectionHealth } from "../_components/connection-health";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export default async function EneoIntegrationPage({
   const returnTo =
     requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : undefined;
   const t = await getTranslations("Eneo.page");
-  const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
+  const connections = await listConnections();
 
   // Provisioned grants per connection (DB-recorded): each grant bound to an Eneo
   // space + optional assistant, with its drift status. Resolve grant names +
@@ -46,8 +47,14 @@ export default async function EneoIntegrationPage({
     allKeys.map((k) => [k.id, { name: k.name, revoked: k.revokedAt != null }]),
   );
   const serviceByGrant = await mapServicesByGrantIds(allKeys.map((k) => k.id));
-  const endpointByUrl = new Map(
-    servers.map((s) => [mcpEndpointFor(s.slug), { slug: s.slug, name: s.name }]),
+  // Probe each connection's stored key while the rows load: a connection that
+  // looks configured but whose key Eneo now refuses is the failure this page
+  // exists to make visible, and the service builder's destination picker would
+  // otherwise be the first place it shows up.
+  const probeByConnection = new Map(
+    await Promise.all(
+      connections.map(async (c) => [c.id, await probeEneoConnectionCommand(authz, c.id)] as const),
+    ),
   );
   const provisionedByConnection = new Map<string, ProvisionedRow[]>();
   await Promise.all(
@@ -70,9 +77,6 @@ export default async function EneoIntegrationPage({
             primaryBadge: meta?.spaceCreated ? t("createdBadge") : undefined,
             secondaryLabel: meta?.assistantName ?? undefined,
             secondaryBadge: meta?.assistantCreated ? t("assistantCreatedBadge") : undefined,
-            endpoints: b.toolServerUrls
-              .map((u) => endpointByUrl.get(u))
-              .filter((e): e is { slug: string; name: string } => e != null),
             service: owner
               ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
               : null,
@@ -125,7 +129,10 @@ export default async function EneoIntegrationPage({
                   <DeleteConnectionButton id={c.id} label={c.label} />
                 </div>
               </CardHeader>
-              <CardContent className="py-4">
+              <CardContent className="grid gap-4 py-4">
+                {probeByConnection.get(c.id) ? (
+                  <ConnectionHealth probe={probeByConnection.get(c.id)!} vendorLabel="Eneo" />
+                ) : null}
                 <ProvisionedGrants
                   title={t("provisionedSectionTitle")}
                   emptyText={t("noProvisioned")}

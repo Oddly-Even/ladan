@@ -18,7 +18,6 @@ import { db } from "@/lib/db/client";
 import { createProviderCredential, loadProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { decryptString } from "@/lib/crypto/encryption";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
@@ -28,7 +27,7 @@ import "@/mcp-templates";
 beforeAll(async () => {
   // Sanity: globalSetup should have left us with empty tables.
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -104,16 +103,6 @@ describe("sub-task 2: bootstrap pipeline", () => {
       name: "Sundsvall public (test)",
       embeddingModelId: model.id,
     });
-
-    const server = await createMcpServerFromTemplate({
-      slug: "sundsvall-public-mcp",
-      name: "Sundsvall public MCP",
-      templateId: "knowledge",
-      parameterValues: { collections: ["sundsvall-public-test"] },
-    });
-
-    expect(server.authMode).toBe("api_key");
-    expect(server.mcpEndpoint).toBe("http://localhost:3001/mcp/sundsvall-public-mcp");
 
     const key = await createApiKey({
       name: "sundsvall-public access",

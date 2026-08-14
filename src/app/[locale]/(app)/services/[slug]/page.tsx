@@ -7,10 +7,12 @@ import {
   ChevronDown,
   CircleAlert,
   Clock,
+  Tags,
   CodeXml,
   FileText,
   HeartPulse,
   Library,
+  Lightbulb,
   MessagesSquare,
   Play,
   RefreshCw,
@@ -31,6 +33,20 @@ import {
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
+import type { ChannelEnablementRow } from "@/lib/services/channel-enablements";
+import { getServiceRuntimePolicyCommand } from "@/lib/commands/services";
+import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import { listResourceTags } from "@/lib/resource-tags";
+import { ServiceAccessPolicy } from "./_components/service-access-policy";
+import { authzFromSession } from "@/lib/auth/authz";
+import { loadServiceChannelUpstreamCommand } from "@/lib/commands/services";
+import { listCompletionModels } from "@/lib/providers/completion-models";
+import { listRerankModels } from "@/lib/providers/rerank-models";
+import { listTranscriptionModels } from "@/lib/providers/transcription-models";
+import {
+  ServiceRuntimePolicySection,
+  type ServiceRuntimePolicyView,
+} from "./_components/service-runtime-policy";
 import { loadServiceQueryStats, type ServiceQueryStats } from "@/lib/services/query-stats";
 import {
   countTabularFiles,
@@ -38,22 +54,36 @@ import {
   type SourceKindCounts,
 } from "@/lib/services/source-stats";
 import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
+import { listGapClusters } from "@/lib/analytics/gap-clusters";
+import { listRunsForGrants } from "@/lib/eval/store";
+import type { EvalRunSummary } from "@/lib/eval/types";
 import { grantCostMap } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
 import { loadServiceBySlug } from "@/lib/services/store";
+import { listVocabulary } from "@/lib/tag-vocabulary";
 import { enabledGroups } from "@/lib/services/capability-groups";
+import { resolveInputPaths } from "@/lib/services/input-paths";
 import type { ServiceLifecycleIssue } from "@/lib/services/lifecycle";
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { listResourceTagsById } from "@/lib/resource-tags";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CopyRow } from "@/components/ui/copy-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatStrip, StatTile } from "@/components/ui/stat-strip";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ChannelIcon, channelLine } from "../_components/channel-meta";
+import {
+  ChannelDestinationPath,
+  ChannelIcon,
+  channelCustomLabel,
+  channelDisplayName,
+  channelLine,
+  channelRoleLabels,
+} from "../_components/channel-meta";
 import { issueContent, LIFECYCLE_TONE, topIssue } from "../_components/issue-content";
 import { EditServiceDialog } from "./_components/edit-service-dialog";
 import { MigrationReviewCard } from "./_components/migration-review-card";
@@ -62,8 +92,11 @@ import { DatasetCapabilityHint } from "./_components/dataset-capability-hint";
 import { ServiceManageActions } from "./_components/service-manage-actions";
 import { ServiceSectionNav } from "./_components/service-section-nav";
 import { ChannelRowMenu } from "./_components/service-channel-actions";
+import { ChannelUpstreamRow } from "./_components/channel-upstream-row";
+import { ServiceChannelTest } from "./_components/service-channel-test";
 import { PublishChannelDialog, RetryPublicationButton } from "./_components/service-publication";
 import { ServiceKnowledgeSourceOptions } from "./_components/service-knowledge-source-options";
+import { ServiceKnowledgeSlice } from "./_components/service-knowledge-slice";
 import { ServiceUploadPanel, type ServiceKnowledgeFiles } from "./_components/service-upload-panel";
 import {
   AddServiceCollectionDialog,
@@ -107,6 +140,36 @@ function sourceMixParts(
 }
 
 /**
+ * One row of a channel's reach tree: the surface's arbitrary name, its role
+ * noun, and its wiring verdict. `discovered` rows are reach found at the
+ * destination that Ladan did not put there — same list, different badge.
+ */
+function ReachRow({
+  row,
+  roleLabel,
+  t,
+}: {
+  row: ChannelEnablementRow;
+  roleLabel?: string;
+  t: ServicesT;
+}) {
+  const statusKey = row.origin === "discovered" ? "discovered" : row.wired ? "active" : "detached";
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">
+      <span className="min-w-0 font-medium break-words">{row.name ?? row.targetRef}</span>
+      {roleLabel ? (
+        <span className="text-muted-foreground font-mono text-[10.5px] tracking-[0.08em] uppercase">
+          {roleLabel}
+        </span>
+      ) : null}
+      <StatusBadge tone={statusKey === "active" ? "positive" : "warning"}>
+        {t(`detail.upstream.enablement.${statusKey}`)}
+      </StatusBadge>
+    </div>
+  );
+}
+
+/**
  * Which checklist row a lifecycle issue belongs to. Exhaustive on purpose (no
  * default): a new issue kind must be mapped here or typecheck fails — nothing
  * can silently drop out of the overview.
@@ -145,6 +208,12 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   if (!ability.can("read", "Service")) redirect("/");
   const canManage = ability.can("update", "Service");
   const canManageChannels = canManage && ability.can("manage", "ApiKey");
+  // Kvalitet renders the service's own quality numbers for anyone who can read
+  // the service; the drill-down links only appear when the destination page
+  // would actually let the operator in.
+  const canReadInsights = ability.can("read", "Insights");
+  const canManageEvals = ability.can("manage", "Evaluation");
+  const canReadUsage = ability.can("read", "Usage");
 
   const [t, tDelivery, format, overview, collectionsWithStats, integrationConnections] =
     await Promise.all([
@@ -157,6 +226,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     ]);
   if (!overview) notFound();
   const { detail, channels, sourceAttention, lifecycle, endpoints } = overview;
+  const contentTags = (await listResourceTagsById("service", detail.id)).filter(
+    (tag) => tag.scope === "content",
+  );
+  // Reads the DESTINATION back (cached, see `channel-upstream.ts`). A detached
+  // MCP server upstream changes nothing about the grant, so the delivery state
+  // above cannot see it — this is the other half of the answer.
+  const upstream = await loadServiceChannelUpstreamCommand(await authzFromSession(), slug);
   const publishIntegrations = integrationConnections
     .filter((entry) => entry.integration.serviceAdapter !== undefined)
     .map((entry) => ({
@@ -170,11 +246,45 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   // sourceCount from listCollectionsWithStats undercounts, so the knowledge
   // rows render from data_source kind counts + the per-file count instead.
   const declaredIds = detail.collections.map((c) => c.collectionId);
-  const [sourceStats, tabularFileCount, disabledSourceTypes] = await Promise.all([
+  const [
+    sourceStats,
+    tabularFileCount,
+    disabledSourceTypes,
+    approvedVocabulary,
+    runtimePolicy,
+    completionModelRows,
+    rerankModelRows,
+    transcriptionModelRows,
+  ] = await Promise.all([
     loadServiceSourceStats(declaredIds),
     countTabularFiles(declaredIds),
     listDisabledSourceTypes(),
+    listVocabulary({ status: "approved" }),
+    getServiceRuntimePolicyCommand(await authzFromSession(), slug),
+    listCompletionModels(),
+    listRerankModels(),
+    listTranscriptionModels(),
   ]);
+
+  // End-user access policy lives on the channels that HAVE verified end-users:
+  // an SSO channel narrows its ceiling per identity, the others have no subject
+  // to map. The binding targets are collection tags, so an instance with none
+  // has nothing to bind to and the editor says so.
+  const ssoChannels = channels.filter((c) => c.credentialMode === "enterprise_oauth");
+  const [ssoScopes, collectionTagRows] = await Promise.all([
+    Promise.all(ssoChannels.map((c) => loadApiKeyWithScope(c.apiKeyId))),
+    listResourceTags(
+      "collection",
+      collectionsWithStats.map((c) => c.id),
+    ),
+  ]);
+  const collectionTagOptions = [
+    ...new Map(
+      collectionTagRows
+        .filter((row) => row.scope === "domain")
+        .map((row) => [row.key, { key: row.key, label: row.label }]),
+    ).values(),
+  ].sort((a, b) => a.label.localeCompare(b.label, "sv"));
 
   // Day-two source creation and uploads remain service-scoped, while an
   // explicit selector chooses the destination when several spaces are attached.
@@ -237,6 +347,29 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     )?.get(detail.id) ?? null;
   const trackingEnabled = queryStats !== null;
 
+  // Öppna luckor inside the service's attached spaces — the most actionable
+  // quality number the system computes. Gaps are collection-owned; no spaces
+  // means no reachable gaps, so the query is skipped rather than run empty.
+  const openGapCount =
+    declaredIds.length > 0
+      ? (await listGapClusters({ status: "open", collectionIds: declaredIds })).length
+      : 0;
+
+  // The truthful "how does this service score" line: the latest completed run
+  // whose arm actually exercised one of the service's channel grants (the arm
+  // jsonb is the record of what ran; `originGrantId` is only an authoring hint).
+  const grantRuns = await listRunsForGrants(detail.channels.map((c) => c.apiKeyId));
+  const latestEvalRun = (() => {
+    const hit = grantRuns.find(({ run }) => run.status === "completed" && run.summary);
+    if (!hit) return null;
+    return {
+      runId: hit.run.id,
+      setId: hit.setId,
+      summary: hit.run.summary as EvalRunSummary,
+      finishedAt: hit.run.finishedAt ?? hit.run.createdAt,
+    };
+  })();
+
   // Trailing-30-day serving cost across the service's channel grants, folded
   // per currency — the compact economy line under Kvalitet, linking to the
   // filtered /costs view.
@@ -265,6 +398,33 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const purposeMissing = lifecycle.recommendations.some((r) => r.kind === "purposeMissing");
   const audienceMissing = lifecycle.recommendations.some((r) => r.kind === "audienceMissing");
 
+  // The policy as the section renders it: the DECLARED mode per axis plus what
+  // it resolves to, so an inherited row can name the model it follows without
+  // pretending it was pinned.
+  const modelNameById = new Map(
+    [...completionModelRows, ...rerankModelRows, ...transcriptionModelRows].map((m) => [
+      m.id,
+      m.name,
+    ]),
+  );
+  const policyAxis = (
+    axis: "completion" | "groundedness" | "rerank" | "transcription",
+    effectiveId: string | null,
+  ) => ({
+    mode: runtimePolicy.declared[axis].mode,
+    modelId: runtimePolicy.declared[axis].modelId,
+    effectiveName: effectiveId ? (modelNameById.get(effectiveId) ?? null) : null,
+  });
+  const policyView: ServiceRuntimePolicyView = {
+    completion: policyAxis("completion", runtimePolicy.resolved.completionModelId),
+    groundedness: policyAxis("groundedness", runtimePolicy.resolved.groundednessModelId),
+    rerank: policyAxis("rerank", runtimePolicy.resolved.rerankModelId),
+    transcription: policyAxis("transcription", runtimePolicy.resolved.transcriptionModelId),
+    authorityFloor: runtimePolicy.declared.authorityFloor,
+    noMix: runtimePolicy.declared.noMix,
+    overrides: runtimePolicy.overrides,
+  };
+
   const editDialogProps = {
     slug: detail.slug,
     initialName: detail.name,
@@ -276,6 +436,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     { id: "overview", label: t("detail.overviewTab") },
     { id: "knowledge", label: t("detail.knowledgeTab") },
     { id: "behavior", label: t("detail.behaviorTab") },
+    { id: "policy", label: t("detail.policyTab") },
     { id: "channels", label: t("detail.channelsTab") },
     { id: "quality", label: t("detail.qualityTab") },
     { id: "technical", label: t("detail.technicalTab") },
@@ -344,6 +505,34 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="size-3.5" strokeWidth={1.75} aria-hidden />
                 {t("detail.meta.updated", { time: format.relativeTime(detail.updatedAt) })}
+              </span>
+              {/* Tags are the registry's grouping dimension (förvaltning,
+                  verksamhetsområde). There is no bulk tag bar on /services, so
+                  this editor is where a service gets tagged. */}
+              <span className="inline-flex items-center gap-1.5">
+                <Tags className="size-3.5" strokeWidth={1.75} aria-hidden />
+                {contentTags.length > 0 ? (
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    {contentTags.map((tag) => (
+                      <Badge
+                        key={tag.id}
+                        variant="outline"
+                        className="border-tag/25 bg-tag-muted text-tag h-4 px-1.5 font-mono text-[10px] font-medium"
+                      >
+                        {tag.label}
+                      </Badge>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="text-faint">{t("detail.meta.noTags")}</span>
+                )}
+                {canManage ? (
+                  <ResourceTagEditor
+                    target={{ kind: "service", slug: detail.slug }}
+                    initialTags={contentTags.map((tag) => ({ key: tag.key, label: tag.label }))}
+                    compact
+                  />
+                ) : null}
               </span>
             </span>
           </span>
@@ -541,6 +730,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             </div>
           </Card>
         )}
+        {canManage && detail.collections.length > 0 ? (
+          <ServiceKnowledgeSlice
+            slug={detail.slug}
+            knowledgeTags={detail.knowledgeTags}
+            options={approvedVocabulary.map((v) => ({ key: v.key, label: v.label }))}
+            collectionIds={declaredIds}
+          />
+        ) : null}
         {canManage && knowledgeSpaces.length > 0 ? (
           <ServiceKnowledgeSourceOptions
             service={detail.slug}
@@ -613,6 +810,57 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         </Card>
       </section>
 
+      {/* Modeller och sökpolicy — medvetet hopfälld: standardvärdena är rätt
+          svar för nästan varje tjänst, och byggaren frågar aldrig om det här. */}
+      <section
+        id="policy"
+        aria-label={t("detail.policyTab")}
+        tabIndex={-1}
+        className="scroll-mt-28 outline-none"
+      >
+        <ServiceRuntimePolicySection
+          slug={detail.slug}
+          policy={policyView}
+          completionModels={completionModelRows.map((m) => ({ id: m.id, name: m.name }))}
+          rerankModels={rerankModelRows.map((m) => ({ id: m.id, name: m.name }))}
+          transcriptionModels={transcriptionModelRows.map((m) => ({ id: m.id, name: m.name }))}
+          hasLiveChannels={liveChannels.length > 0}
+          disabled={!canManage}
+        />
+      </section>
+
+      {/* Åtkomstpolicy per SSO-kanal — kommandot bakom den här editorn hoppar
+          avsiktligt över ägarskapsgrinden, men hade ingen operatörsyta alls
+          innan: sidan den bodde på är borttagen. */}
+      {ssoChannels.length > 0 && canManageChannels ? (
+        <section
+          id="access-policy"
+          aria-label={t("accessPolicy.sectionLabel")}
+          tabIndex={-1}
+          className="grid scroll-mt-28 gap-3 outline-none"
+        >
+          {ssoChannels.map((channel, index) => {
+            const scope = ssoScopes[index];
+            if (!scope) return null;
+            return (
+              <ServiceAccessPolicy
+                key={channel.id}
+                apiKeyId={channel.apiKeyId}
+                channelLabel={channel.label}
+                bindings={scope.bindings.map((b) => ({
+                  claimType: b.claimType,
+                  claimValue: b.claimValue,
+                  tagKey: b.tagKey,
+                }))}
+                unmappedUserAccess={scope.unmappedUserAccess}
+                tagKeyOptions={collectionTagOptions}
+                disabled={!canManage}
+              />
+            );
+          })}
+        </section>
+      ) : null}
+
       {/* Kanaler */}
       <section
         id="channels"
@@ -669,11 +917,25 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         ) : (
           <Card padding="none" className="divide-border-subtle grid divide-y">
             {channels.map((channel) => {
-              const groups = enabledGroups(channel.capabilities ?? detail.capabilityScope);
-              const functionsLabel = format.list(
-                groups.map((group) => t(`detail.behavior.group.${group}`)),
-                { type: "conjunction" },
-              );
+              const presentation = channel.publicationPresentation;
+              const customLabel = channelCustomLabel(channel.label, presentation);
+              const roles = presentation
+                ? channelRoleLabels(channel.publicationTarget?.type, t)
+                : undefined;
+              // Progressive disclosure of the reach list: the common case (one
+              // space, one assistant, everything wired) keeps the compact typed
+              // path; the tree appears only when reach diverges from trivial —
+              // several surfaces, a detach, or a discovered side-attachment.
+              const reach = channel.enablements;
+              const reachSpaces = reach.filter((row) => row.kind === "space");
+              const reachAssistants = reach.filter((row) => row.kind === "assistant");
+              const reachDuplicates = reach.filter((row) => row.kind === "server_duplicate");
+              const reachDiverged =
+                reach.length > 0 &&
+                (reachSpaces.length > 1 ||
+                  reachAssistants.length > 1 ||
+                  reachDuplicates.length > 0 ||
+                  reach.some((row) => !row.wired || row.origin !== "ladan"));
               return (
                 <div key={channel.id} className="grid gap-1 px-5 py-4">
                   <div className="flex items-start justify-between gap-4">
@@ -682,10 +944,31 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                         <ChannelIcon channel={channel.channel} mode={channel.mode} />
                       </div>
                       <div className="grid min-w-0 gap-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[14px] font-medium tracking-[-0.005em]">
-                            {channel.label}
-                          </span>
+                        <div className="flex flex-wrap items-start gap-2">
+                          {/* The destination is the channel's identity — which
+                              space and assistant it lands in is what tells two
+                              channels apart, so it carries the title, with the
+                              role noun under each arbitrary name. A custom
+                              (MCP-set) label keeps the title and the path moves
+                              to its own line right below. */}
+                          {reachDiverged ? (
+                            // With several surfaces the channel's identity is
+                            // the CONNECTION — one registration, one key; the
+                            // reach list below carries the where.
+                            <span className="text-[14px] font-medium tracking-[-0.005em]">
+                              {customLabel ?? presentation?.integrationLabel ?? channel.label}
+                            </span>
+                          ) : presentation && !customLabel ? (
+                            <ChannelDestinationPath
+                              presentation={presentation}
+                              roles={roles}
+                              className="min-w-0 text-[14px] font-medium tracking-[-0.005em]"
+                            />
+                          ) : (
+                            <span className="text-[14px] font-medium tracking-[-0.005em]">
+                              {channel.label}
+                            </span>
+                          )}
                           {channel.grantRevoked ? (
                             <StatusBadge tone="negative">{t("detail.revokedBadge")}</StatusBadge>
                           ) : channel.channel?.type === "mcp" ? (
@@ -704,72 +987,155 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                             </StatusBadge>
                           ) : null}
                           <span className="border-border-subtle bg-surface-2 text-muted-foreground inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] tracking-[0.08em] uppercase">
-                            {t(`mode.${channel.mode}`)}
+                            {t(`mode.short.${channel.mode}`)}
                           </span>
                           {channel.unrestricted && !channel.grantRevoked ? (
                             <StatusBadge tone="warning">{t("unrestricted")}</StatusBadge>
                           ) : null}
                         </div>
-                        {/* Composed once so `title` carries the full text when
-                            the line truncates — otherwise the tail is simply
-                            gone at narrow widths, with no way to recover it. */}
+                        {!reachDiverged && presentation && customLabel ? (
+                          <ChannelDestinationPath
+                            presentation={presentation}
+                            roles={roles}
+                            className="text-[13px] font-medium"
+                          />
+                        ) : null}
+                        {/* One channel-specific meta line. Service-wide facts
+                            (functions, policy) live in Beteende and the section
+                            lede — repeating them on every row buries what
+                            actually differs between channels. Composed once so
+                            `title` carries the full text when it truncates. */}
                         {(() => {
-                          const summary = [
+                          const meta = [
                             channelLine(channel.channel, t, channel.mode),
-                            t("detail.channelFunctions", { functions: functionsLabel }),
-                            t("detail.followsPolicy"),
-                          ].join(" · ");
+                            channel.accessAcknowledgedAt
+                              ? t("detail.accessAcknowledged", {
+                                  time: format.relativeTime(channel.accessAcknowledgedAt),
+                                  actor: channel.accessAcknowledgedBy
+                                    ? (ackNameByRef.get(channel.accessAcknowledgedBy) ??
+                                      channel.accessAcknowledgedBy)
+                                    : "?",
+                                })
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ");
                           return (
-                            <p
-                              className="text-muted-foreground truncate text-[12px]"
-                              title={summary}
-                            >
-                              {summary}
+                            <p className="text-muted-foreground truncate text-[12px]" title={meta}>
+                              {meta}
                             </p>
                           );
                         })()}
-                        {channel.publicationTarget
+                        {/* The reach tree: every surface the one registration
+                            is enabled on, each with its own wiring verdict.
+                            Spaces group their assistants; discovered rows sit
+                            in the same list — an unrecorded attachment is just
+                            reach Ladan did not put there yet. */}
+                        {reachDiverged ? (
+                          <div className="grid gap-1 pt-1">
+                            <span className="text-muted-foreground font-mono text-[10.5px] tracking-[0.08em] uppercase">
+                              {t("detail.upstream.enabledOn")}
+                            </span>
+                            <ul className="grid gap-0.5">
+                              {reachSpaces.map((space) => (
+                                <li key={space.id} className="grid gap-0.5">
+                                  <ReachRow row={space} roleLabel={roles?.destination} t={t} />
+                                  {reachAssistants
+                                    .filter((a) => a.parentRef === space.targetRef)
+                                    .map((assistant) => (
+                                      <div key={assistant.id} className="pl-4">
+                                        <ReachRow
+                                          row={assistant}
+                                          roleLabel={roles?.surface}
+                                          t={t}
+                                        />
+                                      </div>
+                                    ))}
+                                </li>
+                              ))}
+                              {reachAssistants
+                                .filter(
+                                  (a) => !reachSpaces.some((s) => s.targetRef === a.parentRef),
+                                )
+                                .map((assistant) => (
+                                  <li key={assistant.id}>
+                                    <ReachRow row={assistant} roleLabel={roles?.surface} t={t} />
+                                  </li>
+                                ))}
+                              {reachDuplicates.map((duplicate) => (
+                                <li key={duplicate.id}>
+                                  <ReachRow
+                                    row={duplicate}
+                                    roleLabel={t("detail.upstream.extraKind.server_duplicate")}
+                                    t={t}
+                                  />
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        {/* The destination's own answer, beside what Ladan
+                            believes. Only for a channel that HAS a destination —
+                            a direct-MCP channel serves its own runtime endpoint
+                            and has nothing upstream to lose. */}
+                        {channel.publicationTarget &&
+                        canManageChannels &&
+                        upstream[channel.apiKeyId]
                           ? (() => {
-                              const destination = [
-                                t("detail.channelDestination", {
-                                  space:
-                                    channel.publicationPresentation?.destinationLabel ??
-                                    channel.label,
-                                }),
-                                channel.publicationPresentation?.surfaceLabel,
-                                channel.accessAcknowledgedAt
-                                  ? t("detail.accessAcknowledged", {
-                                      time: format.relativeTime(channel.accessAcknowledgedAt),
-                                      actor: channel.accessAcknowledgedBy
-                                        ? (ackNameByRef.get(channel.accessAcknowledgedBy) ??
-                                          channel.accessAcknowledgedBy)
-                                        : "?",
-                                    })
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ");
+                              const status = upstream[channel.apiKeyId]!;
                               return (
-                                <p
-                                  className="text-muted-foreground truncate text-[12px]"
-                                  title={destination}
-                                >
-                                  {destination}
-                                </p>
+                                <div className="pt-1.5">
+                                  <ChannelUpstreamRow
+                                    slug={detail.slug}
+                                    apiKeyId={channel.apiKeyId}
+                                    state={status.state}
+                                    detail={status.detail}
+                                    checkedAt={status.checkedAt?.toISOString() ?? null}
+                                    canSync={!channel.grantRevoked}
+                                    sweep={status.sweep}
+                                    discovered={reach
+                                      .filter((row) => row.origin === "discovered")
+                                      .map((row) => ({
+                                        id: row.id,
+                                        name: row.name,
+                                        kind: row.kind,
+                                      }))}
+                                  />
+                                </div>
                               );
                             })()
                           : null}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {channel.lastOperationError && !channel.grantRevoked && canManageChannels ? (
+                      {/* Drift gets the same button as a failed push, because it
+                          is the same fix: re-push the recorded destination. An
+                          "Out of sync" badge with no action next to it leaves
+                          the operator with a problem and no verb. */}
+                      {(channel.lastOperationError || channel.deliveryState === "outOfSync") &&
+                      !channel.grantRevoked &&
+                      canManageChannels ? (
                         <RetryPublicationButton slug={detail.slug} apiKeyId={channel.apiKeyId} />
+                      ) : null}
+                      {/* Every channel is testable, including the direct and
+                          public ones that have no destination to "open" — those
+                          had no way to check anything at all before. */}
+                      {/* Dialogs and confirms name the channel by its
+                          destination path — with several channels the label
+                          alone ("Eneo · test") cannot say WHICH one a
+                          destructive confirm is about to unpublish. */}
+                      {canManageChannels && !channel.grantRevoked ? (
+                        <ServiceChannelTest
+                          serviceSlug={detail.slug}
+                          apiKeyId={channel.apiKeyId}
+                          channelLabel={channelDisplayName(channel.label, presentation)}
+                        />
                       ) : null}
                       {canManageChannels ? (
                         <ChannelRowMenu
                           slug={detail.slug}
                           apiKeyId={channel.apiKeyId}
-                          channelLabel={channel.label}
+                          channelLabel={channelDisplayName(channel.label, presentation)}
                           mode={channel.mode}
                           active={!channel.grantRevoked}
                           endpoints={endpoints}
@@ -810,10 +1176,51 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           stats={queryStats}
           trackingEnabled={trackingEnabled}
           statsByCollection={statsByCollection}
+          openGapCount={openGapCount}
+          serviceSlug={detail.slug}
+          canReadInsights={canReadInsights}
+          canManageEvals={canManageEvals}
           t={t}
           format={format}
         />
-        {channelCost.length > 0 ? (
+        {liveChannels.length > 0 ? (
+          <p className="text-muted-foreground text-[12px]">
+            {latestEvalRun ? (
+              <>
+                {t("detail.quality.evalLastLabel")}{" "}
+                {canManageEvals ? (
+                  <Link
+                    href={`/evaluations/${latestEvalRun.setId}/runs/${latestEvalRun.runId}`}
+                    className="text-brand font-medium underline-offset-4 hover:underline"
+                  >
+                    {evalHeadlineMetric(latestEvalRun.summary, t, format)}
+                  </Link>
+                ) : (
+                  <span className="text-foreground font-medium">
+                    {evalHeadlineMetric(latestEvalRun.summary, t, format)}
+                  </span>
+                )}{" "}
+                · {format.relativeTime(latestEvalRun.finishedAt)}
+              </>
+            ) : (
+              <>
+                {t("detail.quality.evalNever")}
+                {canManageEvals ? (
+                  <>
+                    {" · "}
+                    <Link
+                      href={`/evaluations?service=${detail.slug}&new=1`}
+                      className="text-brand font-medium underline-offset-4 hover:underline"
+                    >
+                      {t("detail.quality.evalCreate")}
+                    </Link>
+                  </>
+                ) : null}
+              </>
+            )}
+          </p>
+        ) : null}
+        {channelCost.length > 0 && canReadUsage ? (
           <p className="text-muted-foreground text-[12px]">
             {t("detail.economySummary")}{" "}
             <span className="text-foreground font-mono tabular-nums">
@@ -822,27 +1229,24 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           </p>
         ) : null}
         <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-          <Link
-            href={`/insights/queries?service=${detail.slug}`}
-            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
-          >
-            {t("detail.technicalInsights")}
-            <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
-          <Link
-            href="/evaluations"
-            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
-          >
-            {t("detail.technicalEvaluations")}
-            <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
-          <Link
-            href={`/costs?service=${detail.slug}`}
-            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
-          >
-            {t("detail.economyLink")}
-            <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
+          {canReadInsights ? (
+            <Link
+              href={`/insights/queries?service=${detail.slug}`}
+              className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
+            >
+              {t("detail.technicalInsights")}
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          ) : null}
+          {canReadUsage ? (
+            <Link
+              href={`/costs?service=${detail.slug}`}
+              className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
+            >
+              {t("detail.economyLink")}
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          ) : null}
         </div>
       </section>
 
@@ -876,12 +1280,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                       {t("detail.technicalAccessLabel")}
                     </span>
                     <span className="flex min-w-0 items-center gap-2 font-mono text-[11px]">
-                      <Link
-                        href={`/api-keys/${channel.apiKeyId}`}
-                        className="truncate underline-offset-4 hover:underline"
-                      >
-                        {channel.grantName}
-                      </Link>
+                      <span className="truncate">{channel.grantName}</span>
                       <span className="text-muted-foreground shrink-0">
                         · {t("detail.technicalGeneratedByService")}
                       </span>
@@ -897,32 +1296,10 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                     />
                   </div>
                 ))}
-                {channels.flatMap((channel) =>
-                  channel.channel?.type === "chat"
-                    ? [
-                        <div
-                          key={`chat-${channel.id}`}
-                          className="flex items-center justify-between gap-4 px-5 py-3"
-                        >
-                          <span className="text-muted-foreground font-mono text-[11px]">
-                            {t("detail.technicalChatEndpointLabel")}
-                          </span>
-                          <Link
-                            href={`/completion-endpoints`}
-                            className="truncate font-mono text-[11px] underline-offset-4 hover:underline"
-                          >
-                            {channel.channel.name}
-                          </Link>
-                        </div>,
-                      ]
-                    : [],
-                )}
                 <div className="flex flex-wrap gap-x-5 gap-y-1.5 px-5 py-3">
                   {(
                     [
-                      ["/api-keys", "technicalGrants"],
-                      ["/mcp-servers", "technicalEndpoints"],
-                      ["/completion-endpoints", "technicalChat"],
+                      ["/services/matrix", "technicalGrants"],
                       ["/integrations", "technicalIntegrations"],
                     ] as const
                   ).map(([href, key]) => (
@@ -989,13 +1366,28 @@ function ChecklistCard({
     const at = statsByCollection.get(c.collectionId)?.lastCrawlStartedAt ?? null;
     return at && (!latest || at > latest) ? at : latest;
   }, null);
-  const knowledgeSub = [
-    detail.collections.map((c) => c.name).join(", "),
-    lastSync ? t("detail.checklist.synced", { time: format.relativeTime(lastSync) }) : null,
-    t("detail.checklist.noSourceProblems"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  // A collectionless service (file analysis, open data) satisfies the knowledge
+  // requirement by NEEDING none — saying "Kunskap kopplad" there would claim an
+  // attachment that does not exist. The row states the actual input path instead.
+  const knowledgeNotNeeded = knowledgeOk && detail.collections.length === 0;
+  const inputPaths = resolveInputPaths(detail.capabilityScope, detail.collections.length).paths;
+  const knowledgePathVariant =
+    inputPaths.includes("ephemeral") && inputPaths.includes("external")
+      ? "both"
+      : inputPaths.includes("ephemeral")
+        ? "ephemeral"
+        : inputPaths.includes("external")
+          ? "external"
+          : "none";
+  const knowledgeSub = knowledgeNotNeeded
+    ? t("detail.checklist.knowledgeNotNeededSub", { path: knowledgePathVariant })
+    : [
+        detail.collections.map((c) => c.name).join(", "),
+        lastSync ? t("detail.checklist.synced", { time: format.relativeTime(lastSync) }) : null,
+        t("detail.checklist.noSourceProblems"),
+      ]
+        .filter(Boolean)
+        .join(" · ");
 
   const behaviorGroups = format.list(
     enabledGroups(detail.capabilityScope).map((group) => t(`detail.behavior.group.${group}`)),
@@ -1024,7 +1416,11 @@ function ChecklistCard({
       <div className="divide-border-subtle grid divide-y">
         <ChecklistRow
           ok={knowledgeOk}
-          title={t("detail.checklist.knowledgeTitle")}
+          title={
+            knowledgeNotNeeded
+              ? t("detail.checklist.knowledgeNotNeededTitle")
+              : t("detail.checklist.knowledgeTitle")
+          }
           sub={knowledgeOk ? knowledgeSub : undefined}
           issues={knowledgeIssues}
           detail={detail}
@@ -1044,7 +1440,10 @@ function ChecklistCard({
           sub={
             channelsOk
               ? liveChannels
-                  .map((c) => `${c.label} · ${t(`mode.${c.mode}`)} · ${t("detail.followsPolicy")}`)
+                  .map(
+                    (c) =>
+                      `${channelDisplayName(c.label, c.publicationPresentation)} · ${t(`mode.${c.mode}`)} · ${t("detail.followsPolicy")}`,
+                  )
                   .join("\n")
               : undefined
           }
@@ -1322,12 +1721,41 @@ function NextStepLink({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** The Kvalitet tiles: usage, groundedness, source health. */
+/** The one number an operator reads from a finished eval run, per metric family. */
+function evalHeadlineMetric(summary: EvalRunSummary, t: ServicesT, format: Formatter): string {
+  const a = summary.a;
+  switch (a.metricKind) {
+    case "retrieval": {
+      const p1 = a.meanPrecisionAtK[0];
+      return p1 !== undefined
+        ? t("detail.quality.evalMetricRetrieval", {
+            value: format.number(p1, { maximumFractionDigits: 2 }),
+          })
+        : t("detail.quality.evalMetricMrr", {
+            value: format.number(a.meanMrr, { maximumFractionDigits: 2 }),
+          });
+    }
+    case "answer":
+      return t("detail.quality.evalMetricAnswer", {
+        value: format.number(a.meanAnswerScore ?? a.meanCitationPrecision, {
+          maximumFractionDigits: 2,
+        }),
+      });
+    case "toolflow":
+      return t("detail.quality.evalMetricToolflow", { pct: Math.round(a.toolCallRate * 100) });
+  }
+}
+
+/** The Kvalitet tiles: usage, groundedness, open gaps, source health. */
 function QualityStrip({
   overview,
   stats,
   trackingEnabled,
   statsByCollection,
+  openGapCount,
+  serviceSlug,
+  canReadInsights,
+  canManageEvals,
   t,
   format,
 }: {
@@ -1335,6 +1763,10 @@ function QualityStrip({
   stats: ServiceQueryStats | null;
   trackingEnabled: boolean;
   statsByCollection: Map<string, { lastCrawlStartedAt: Date | null }>;
+  openGapCount: number;
+  serviceSlug: string;
+  canReadInsights: boolean;
+  canManageEvals: boolean;
   t: ServicesT;
   format: Formatter;
 }) {
@@ -1351,7 +1783,7 @@ function QualityStrip({
   const deltaPct = prior > 0 ? Math.round(((total - prior) / prior) * 100) : null;
 
   return (
-    <StatStrip cols={3}>
+    <StatStrip cols={4}>
       <StatTile
         icon={TrendingUp}
         label={t("detail.quality.queriesLabel")}
@@ -1397,13 +1829,19 @@ function QualityStrip({
       >
         {trackingEnabled && total > 0 ? (
           <span className="text-muted-foreground text-[12px]">
-            {t("detail.quality.zeroHitShare", { pct: zeroHitPct })}{" "}
-            <Link
-              href="/evaluations"
-              className="text-brand font-medium underline-offset-4 hover:underline"
-            >
-              {t("detail.quality.seeEvaluations")}
-            </Link>
+            {canManageEvals ? (
+              <>
+                {t("detail.quality.zeroHitShareNoLink", { pct: zeroHitPct })} ·{" "}
+                <Link
+                  href={`/evaluations?service=${serviceSlug}`}
+                  className="text-brand font-medium underline-offset-4 hover:underline"
+                >
+                  {t("detail.quality.seeEvaluations")}
+                </Link>
+              </>
+            ) : (
+              t("detail.quality.zeroHitShareNoLink", { pct: zeroHitPct })
+            )}
           </span>
         ) : trackingEnabled ? (
           <span className="text-muted-foreground text-[12px]">
@@ -1416,6 +1854,26 @@ function QualityStrip({
           >
             {t("detail.quality.enableTracking")}
           </Link>
+        )}
+      </StatTile>
+      <StatTile
+        icon={Lightbulb}
+        label={t("detail.quality.gapsLabel")}
+        value={format.number(openGapCount)}
+      >
+        {openGapCount > 0 && canReadInsights ? (
+          <Link
+            href={`/insights?service=${serviceSlug}`}
+            className="text-brand text-[12px] font-medium underline-offset-4 hover:underline"
+          >
+            {t("detail.quality.gapsReview")}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground text-[12px]">
+            {openGapCount > 0
+              ? t("detail.quality.gapsNeedInsightsRole")
+              : t("detail.quality.gapsNone")}
+          </span>
         )}
       </StatTile>
       <StatTile

@@ -56,6 +56,39 @@ export async function loadEneoServerIndex(client: EneoClient): Promise<EneoServe
 }
 
 /**
+ * A name no OTHER server in Eneo's catalog is already using.
+ *
+ * Eneo's MCP server names are unique tenant-wide, and its catalog mixes servers
+ * from every source — so this deduplicates against foreign servers too, not
+ * just Ladan's own. `exceptId` is the server being updated: it is allowed to
+ * keep the name it already holds.
+ *
+ * The suffix is a plain ordinal rather than something derived from the
+ * destination, because the destination can change under a channel while the
+ * registration stays put; a name that promises to describe the target would
+ * then start lying.
+ */
+export function uniqueServerName(
+  index: EneoServerIndex,
+  preferred: string,
+  exceptId?: string,
+): string {
+  const taken = new Set(
+    [...index.byId.values()]
+      .filter((server) => server.id !== exceptId && typeof server.name === "string")
+      .map((server) => server.name as string),
+  );
+  if (!taken.has(preferred)) return preferred;
+  for (let n = 2; n < 1000; n += 1) {
+    const candidate = `${preferred} (${n})`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  // 998 servers sharing one preferred name is not a case worth encoding a
+  // fallback for; let Eneo's own 409 speak rather than invent a random name.
+  return preferred;
+}
+
+/**
  * How Eneo authenticates back to this Ladan endpoint:
  *  - `bearer` — the grant's rotated cleartext, stored as Eneo's tenant
  *    credential (api_key-mode endpoints).
@@ -142,6 +175,18 @@ export async function registerLadanServer(
     args.priorEneoServerId && args.index.byId.has(args.priorEneoServerId)
       ? args.priorEneoServerId
       : args.index.byUrl.get(normalizeEneoUrl(args.httpUrl))?.id;
+
+  // Eneo enforces a UNIQUE server name (409, eneo_error_code 9017) while reuse
+  // here is keyed on id-or-URL. Every channel of a service has its own runtime
+  // URL, so publishing the same service to a second assistant always takes the
+  // create path — with the same service-derived name, which Eneo refuses.
+  //
+  // Owning that collision is Ladan's job, not the operator's: they asked for a
+  // second destination, not for a naming scheme. The suffix is applied to the
+  // DESIRED state (not just at create) because an update sends the name too —
+  // otherwise re-syncing the second channel would try to rename it onto the
+  // first and 409 all over again.
+  desired.name = uniqueServerName(args.index, args.name, existingId);
 
   let eneoMcpServerId: string;
   let created: boolean;

@@ -42,11 +42,6 @@ export type Subject =
   | "User"
   | "ApiKey"
   | "McpServer"
-  // Published inference surface (a completion model + attached MCP servers,
-  // exposed for public chat). Admin-only via the `all` wildcard — it pins a
-  // paid model behind a public endpoint, so like Provider/McpServer it's
-  // managed by admins only.
-  | "CompletionEndpoint"
   // Eval / feedback harness. Admin-only (manage via the `all` wildcard) — it
   // can trigger LLM-judge spend and exposes retrieval internals, so editors/
   // viewers get no access, like Provider and McpServer.
@@ -66,6 +61,20 @@ export type Subject =
   // a grant to a service) are ADDITIONALLY gated on `manage ApiKey` at the
   // command layer, so anything credential-touching stays admin-only.
   | "Service"
+  // Curated prompt recipes (the /prompts surface + the `recipe` overlay
+  // table): one vendor-neutral catalog projected to BOTH Eneo's MCP
+  // prompts and OpenWebUI's slash-command presets. Deployment-wide text that
+  // shapes how every service's host LLM behaves, so admin-only via the `all`
+  // wildcard — like Provider. It used to borrow `McpServer`, which stopped
+  // meaning the right thing once configured endpoints became demoted
+  // infrastructure (see docs/runtime-endpoint.md).
+  | "Recipe"
+  // Distributable bundles (the /bundles surface): a signed package that seeds
+  // catalog entries, recipes, spaces, curated knowledge, and eval packs in one
+  // act. It rewrites deployment-wide content and carries a trust decision
+  // (which publisher keys to accept), so admin-only via the `all` wildcard —
+  // like Provider and Recipe.
+  | "Bundle"
   | "Health"
   | "AuditLog"
   // Platform-storage / hosting-cost meter (the `/usage` page + the

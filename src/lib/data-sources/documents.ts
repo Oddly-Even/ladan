@@ -18,6 +18,8 @@ import type { CuratedDocUpsert } from "@/lib/schemas/data-source";
 import { ensurePushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
+import { partitionApprovedTagKeys, replaceDocumentTags } from "@/lib/document-tags";
+import { vocabularyKey } from "@/lib/tag-vocabulary";
 import { maskConfigKey, maskedTextOrNull, piiColumns } from "@/lib/pii/scan";
 import { getPiiSafeSet } from "@/lib/pii/safe-list";
 import { piiFlaggedSql, type PiiFilter } from "@/lib/pii/list";
@@ -37,6 +39,15 @@ export type UpsertSourceDocumentInput = {
   markdown?: string;
   json?: unknown;
   metadata?: Record<string, unknown>;
+  /**
+   * Controlled-vocabulary tag keys for the document (`source_document_tag`,
+   * kind `system` — pipeline-owned, replaced wholesale on every write that
+   * carries the field; operator-applied `user` tags are untouched). Unapproved
+   * keys are soft-dropped and echoed back via `ignoredTags`. Deliberately NOT
+   * part of `content_hash`: a tag-only re-push hits the `unchanged` branch and
+   * the tags are still applied — retagging never re-embeds.
+   */
+  tags?: string[];
 };
 
 /**
@@ -100,6 +111,11 @@ export type UpsertRawOutcome = {
    * the caller must NOT enqueue a drain. An `unchanged` no-op is also `false`.
    */
   needsDrain: boolean;
+  /**
+   * Requested tag keys that were dropped for not being `approved` vocabulary
+   * entries. Only present when the input carried `tags`; `[]` = all applied.
+   */
+  ignoredTags?: string[];
 };
 
 export function contentFromInput(input: UpsertSourceDocumentInput): {
@@ -345,6 +361,7 @@ async function writeSourceDocumentRow(
     .returning({ id: sourceDocument.id, status: sourceDocument.status });
 
   if (row) {
+    const ignoredTags = await applyDocumentInputTags(row.id, input.tags);
     return {
       kind: "accepted",
       id: row.id,
@@ -352,6 +369,7 @@ async function writeSourceDocumentRow(
       externalId: input.externalId,
       status: row.status,
       needsDrain: row.status === "pending",
+      ...(ignoredTags !== undefined ? { ignoredTags } : {}),
     };
   }
 
@@ -370,6 +388,9 @@ async function writeSourceDocumentRow(
     )
     .returning({ id: sourceDocument.id, status: sourceDocument.status });
   if (!existing) throw new Error("source_document upsert returned no row");
+  // Tags live OUTSIDE the row hash, so a tag-only re-push lands here — apply
+  // them anyway. `unchanged` speaks about the content, not the tag rows.
+  const ignoredTags = await applyDocumentInputTags(existing.id, input.tags);
   return {
     kind: "unchanged",
     id: existing.id,
@@ -377,7 +398,23 @@ async function writeSourceDocumentRow(
     externalId: input.externalId,
     status: existing.status,
     needsDrain: false,
+    ...(ignoredTags !== undefined ? { ignoredTags } : {}),
   };
+}
+
+/**
+ * Materialize a write's `tags` field as the document's `system`-kind tag rows.
+ * `undefined` = the write didn't speak about tags — existing rows are left
+ * alone. Returns the soft-dropped (unapproved) keys for the caller to echo.
+ */
+async function applyDocumentInputTags(
+  sourceDocumentId: string,
+  tags: string[] | undefined,
+): Promise<string[] | undefined> {
+  if (tags === undefined) return undefined;
+  const { approved, ignored } = await partitionApprovedTagKeys(tags);
+  await replaceDocumentTags(sourceDocumentId, approved, "system");
+  return ignored;
 }
 
 /** Stable push source captures funnel into, per collection. */
@@ -716,6 +753,12 @@ export async function upsertCuratedDoc(
       markdown: input.body,
       mimeType: "text/markdown",
       metadata: input.frontmatter,
+      // OKF frontmatter `tags` are free-form labels; normalize to vocabulary
+      // keys and materialize as filterable rows (unapproved ones soft-drop).
+      // The verbatim labels stay in `metadata` for export round-trip.
+      ...(Array.isArray(input.frontmatter.tags)
+        ? { tags: input.frontmatter.tags.map((t) => vocabularyKey(t)) }
+        : {}),
     },
     resolvedCtx,
     {
@@ -836,6 +879,40 @@ export async function sweepCuratedDocs(
   const deleted = await db
     .delete(sourceDocument)
     .where(and(...conds))
+    .returning({
+      id: sourceDocument.id,
+      externalId: sourceDocument.externalId,
+      collectionId: sourceDocument.collectionId,
+    });
+  const collectionId = deleted[0]?.collectionId ?? null;
+  if (collectionId) await enqueueReconcileForCollections([collectionId]);
+  return {
+    deleted: deleted.length,
+    collectionId,
+    dryRun: false,
+    docs: deleted.map((d) => ({ id: d.id, conceptId: d.externalId })),
+  };
+}
+
+/**
+ * The same sweep, restricted to a set of concept ids the caller OWNS. A bundle
+ * apply passes the documents its manifest declares, so a document the operator
+ * added to the same curated source is never swept: membership is not divergence.
+ */
+export async function sweepCuratedDocsWithin(
+  dataSourceId: string,
+  scope: string[],
+  keep: string[],
+): Promise<SweepResult & { docs: { id: string; conceptId: string }[] }> {
+  const drop = scope.filter((id) => !keep.includes(id));
+  if (drop.length === 0) {
+    return { deleted: 0, collectionId: null, dryRun: false, docs: [] };
+  }
+  const deleted = await db
+    .delete(sourceDocument)
+    .where(
+      and(eq(sourceDocument.dataSourceId, dataSourceId), inArray(sourceDocument.externalId, drop)),
+    )
     .returning({
       id: sourceDocument.id,
       externalId: sourceDocument.externalId,

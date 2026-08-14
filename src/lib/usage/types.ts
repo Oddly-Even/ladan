@@ -54,10 +54,6 @@ export type CallPhase =
   | "eval-assistant-chat"
   | "mcp-chat-plan"
   | "mcp-chat-synth"
-  // Public/preview completion-endpoint chat synthesis. Distinct from the
-  // operator playground (`mcp-chat-*`) so end-user serving cost isn't
-  // bucketed under the playground feature.
-  | "endpoint-chat-synth"
   | "rerank";
 
 export type ProviderKind = "openai" | "anthropic" | "openai-compatible";
@@ -82,9 +78,9 @@ export type UsageAttribution = {
   departmentId?: string | null;
   /**
    * The authenticating grant (`api_key.id`) for serving cost — set on MCP wire
-   * traffic and completion-endpoint chat so spend is attributable to the
-   * integration that incurred it. Null for indexing / insights / eval / helper
-   * / operator-playground paths (no grant).
+   * traffic so spend is attributable to the integration that incurred it. Null
+   * for indexing / insights / eval / helper / operator-playground paths (no
+   * grant).
    */
   apiKeyId?: string | null;
 };

@@ -2,7 +2,7 @@
  * `installCatalogSourceCommand` — the /open-data install flow:
  *
  *   1. Entry install with no target space auto-mints the per-provider
- *      collection (default embedding model, `catalog` system tag, paired
+ *      collection (default embedding model, `catalog` system tag,
  *      knowledge endpoint) and stamps the crawl source with the
  *      `catalog:<entryId>` provenance tag.
  *   2. A second install of the same entry reuses both the collection and the
@@ -24,7 +24,6 @@ import {
   collection,
   crawlSource,
   dataSource,
-  mcpServer,
   resourceTag,
   sourceDocument,
 } from "@/lib/db/schema";
@@ -57,7 +56,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, resource_tag, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, resource_tag, audit_log RESTART IDENTITY CASCADE`,
   );
   const schedulers = await crawlQueue().getJobSchedulers();
   for (const s of schedulers) {
@@ -164,22 +163,16 @@ describe("installCatalogSourceCommand", () => {
     });
     expect(result.collectionSlug).toBe("kolada-rka");
 
-    // The installed data is tabular only — the paired knowledge endpoint must
-    // expose the dataset tools or the space would be unreachable over MCP.
-    const [paired] = await db
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.slug, "knowledge-kolada-rka"));
-    expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
-    const audits = await db.select({ action: auditLog.action }).from(auditLog);
-    expect(audits.map((a) => a.action)).toContain("admin.mcp_server.update");
+    // No endpoint is touched: the installed data is reachable through a
+    // service's `queryDatasets` behavior over whichever space declares it, not
+    // through a parameter on a per-collection endpoint.
 
     const job = await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`);
     expect(job).toBeTruthy();
     await job!.remove();
   });
 
-  it("dataset install into a picked space enables dataset tools on its paired endpoint", async () => {
+  it("dataset install into a picked space reuses it without minting", async () => {
     const model = await defaultModel();
     const picked = await createCollection({
       slug: "my-data-space",
@@ -199,11 +192,6 @@ describe("installCatalogSourceCommand", () => {
     });
 
     expect(result.minted).toBe(false);
-    const [paired] = await db
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.slug, "knowledge-my-data-space"));
-    expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
 
     await (await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`))?.remove();
   });
@@ -230,9 +218,6 @@ describe("installCatalogSourceCommand", () => {
       municipalityCodes: ["0180"],
       refreshIntervalMinutes: 7 * 24 * 60,
     });
-
-    const [paired] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "knowledge-scb"));
-    expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
 
     await (await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`))?.remove();
   });

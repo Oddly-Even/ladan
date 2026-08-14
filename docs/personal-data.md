@@ -95,7 +95,7 @@ See [Architecture](./architecture.md) for the cascade topology and [Web crawling
 
 ## What Ladan logs about queries
 
-End-user questions reach Ladan through MCP tool calls and completion endpoints. Three stores see them, all redacted first (personnummer, emails, and secret-shaped strings are replaced with `[REDACTED]` by `src/lib/audit/redact.ts`):
+End-user questions reach Ladan through MCP tool calls. Three stores see them, all redacted first (personnummer, emails, and secret-shaped strings are replaced with `[REDACTED]` by `src/lib/audit/redact.ts`):
 
 | Store                 | Contents                                                                                                                                                                                                | Retention                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |

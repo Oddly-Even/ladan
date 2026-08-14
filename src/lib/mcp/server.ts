@@ -9,12 +9,29 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { instrumentToolHandlers } from "./instrument";
-import { type ToolsForServerOptions, toolsForMcpServer } from "./tool-registry";
+/**
+ * Build-time narrowing handed to a `resolveTools` implementation. Lived in
+ * the row-backed tool registry before the deletion; the shape is unchanged.
+ */
+export type ToolsForServerOptions = {
+  /**
+   * The resolved api_key's collection ceiling. When non-null, every retrieval
+   * tool's `collectionIds` (and qa's `pinnedCollectionIds`) is built from the
+   * intersection with this set. Null/absent ⇒ no clamp (unscoped key,
+   * oauth/none, playground).
+   */
+  collectionCeiling?: string[] | null;
+  /**
+   * The grant's content-tag slice (`api_key.knowledge_tags`). When non-null,
+   * every tag-capable retrieval tool is built with it as its `tags` ceiling.
+   */
+  tagCeiling?: string[] | null;
+};
 import type { ToolDefinition } from "./types";
 import { toolKindAllowedByCapabilities } from "./tools/capabilities";
 import { buildAssistantSteeringPrompt } from "./steering-prompt";
 import { promptDefsForToolKinds } from "./prompts";
-import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows } from "@/lib/recipes/store";
 import { loadConfig } from "@/lib/config";
 import type { SearchDeps } from "./search-service";
 import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
@@ -33,7 +50,12 @@ import {
   codeModeLimitsFromConfig,
   registerCodeModeMetaTools,
 } from "./code-mode";
-import { captureMemberTools, resolveExposureSettings, type ExposureMode } from "./exposure";
+import {
+  captureMemberTools,
+  resolveExposureSettings,
+  type ExposureMode,
+  type ExposureSettings,
+} from "./exposure";
 import { withPlanStub } from "./plan-stub";
 
 /**
@@ -85,9 +107,17 @@ export type CreateMcpServerOptions = {
    */
   exposure?: ExposureMode[] | null;
   /**
+   * Pre-resolved exposure, short-circuiting the `mcp_server` template lookup
+   * that `resolveExposureSettings` would otherwise do. Supplied by derived
+   * surfaces (runtime channels), which have no `mcp_server` row to read a
+   * `discoveryConfig` from — so `exposure` alone can't be turned into
+   * modes + pins. Ignored under `restProjectionOnly`, which always flattens.
+   */
+  exposureSettings?: ExposureSettings;
+  /**
    * Expose only read-only tools (those whose `annotations.readOnlyHint` is true).
-   * Used by the public completion-endpoint chat, which must not even advertise
-   * mutating tools. The real `/mcp/{slug}` endpoint never sets it.
+   * A hard filter for callers that must not even advertise mutating tools (the
+   * playground's read-only mode). The real `/mcp/{slug}` endpoint never sets it.
    */
   readOnlyToolsOnly?: boolean;
   /**
@@ -117,11 +147,11 @@ export type CreateMcpServerOptions = {
    */
   includeSessionTools?: boolean;
   /**
-   * Override the tool source. Defaults to `toolsForMcpServer` (the
-   * `mcp_server` row's template materialization). The grant chat surface
-   * passes its own resolver to build a virtual, grant-scoped tool surface with
-   * no `mcp_server` row — everything downstream (capability filter, read-only
+   * The tool source. Every served surface passes one: the system mounts their
+   * code-registered resolvers, runtime channels `runtimeToolResolver` over the
+   * grant ceiling. Everything downstream (capability filter, read-only
    * filter, exposure, steering prompt, instrumentation) applies unchanged.
+   * Absent ⇒ the surface serves no tools (fail-safe).
    */
   resolveTools?: (
     ctx: ToolContext,
@@ -157,10 +187,10 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // privileged builders authorize the actor themselves.
   const hasKeyCaller = Boolean(opts.access?.apiKeyId);
   const keyCapabilities = opts.access?.keyCeiling?.capabilities ?? null;
-  const resolveTools =
-    opts.resolveTools ?? ((ctx, deps, o) => toolsForMcpServer(opts.mcpServerId, ctx, deps, o));
+  const resolveTools = opts.resolveTools ?? (async () => []);
   const allTools = await resolveTools(opts.ctx, toolDeps, {
     collectionCeiling: opts.access?.keyCeiling?.collectionIds ?? null,
+    tagCeiling: opts.access?.keyCeiling?.knowledgeTags ?? null,
   });
   // Capability scope: drop any tool whose kind's bundle the key wasn't granted.
   // Un-bundled kinds (grounding, ask_user) pass through; a null ceiling allows
@@ -195,10 +225,10 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // code mode's `run_code` and discovery's `load_tools` are stateful, MCP-only
   // affordances (and run_code could reach non-rest-safe members), so they are
   // suppressed when projecting over REST.
-  const settings = await resolveExposureSettings(
-    opts.mcpServerId,
-    opts.restProjectionOnly ? ["flat"] : (opts.exposure ?? null),
-  );
+  const settings = opts.restProjectionOnly
+    ? { modes: ["flat" as const], pinned: [] }
+    : (opts.exposureSettings ??
+      (await resolveExposureSettings(opts.mcpServerId, opts.exposure ?? null)));
   const modes = new Set<ExposureMode>(settings.modes);
   // Code-mode servers advertise a names-only index of the whole `codemode.*`
   // surface in `instructions`, so the model sees what exists at `initialize`.
@@ -264,12 +294,12 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // primitive from the tool-exposure mode, so it rides alongside flat/discovery/
   // code. Skipped for the REST/OpenAPI projection, which has no prompts concept.
   if (!opts.restProjectionOnly) {
-    const recipeOverrides = await loadRecipeOverrides();
+    const recipeRows = await loadRecipeRows();
     const locale = opts.ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE;
     const promptDefs = promptDefsForToolKinds(
       tools.map((t) => t.kind ?? "").filter(Boolean),
       locale,
-      recipeOverrides,
+      recipeRows,
     );
     for (const prompt of promptDefs) prompt.register(server);
   }

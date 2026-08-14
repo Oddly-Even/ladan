@@ -1,13 +1,15 @@
 /**
  * Eval runner end-to-end. Builds a real indexed collection (crawl → ingest →
- * reconcile) and its auto-paired knowledge endpoint, authors an eval set +
+ * reconcile) and a published service channel over it, authors an eval set +
  * questions over the set's collections, then drives `runEval` directly
  * with a deterministic query embedder + chat model (no real provider, no Redis).
+ * Arms are grant-anchored: the channel grant's ceiling drives the derived
+ * runtime surface, the same build `/mcp/runtime/{channelRef}` serves.
  *
  * Covers both metric families: retrieval arms (search_knowledge) score
  * positionally; synthesis arms (overview) score citation grounding + an answer
- * judge. Also covers grant-anchored arms (collection ceiling + capability gate),
- * A/B, cancellation, orphan recovery, progress, and the authoring preview.
+ * judge. Also covers the capability gate, A/B, cancellation, orphan recovery,
+ * progress, and the authoring preview.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
@@ -17,8 +19,7 @@ import { evalResult, evalRun, sourceDocument, usageEvent } from "@/lib/db/schema
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createCollection, createCollectionWithPairedMcp } from "@/lib/providers/collections";
-import { updateMcpServerParameters } from "@/lib/mcp/mcp-servers";
+import { createCollection } from "@/lib/providers/collections";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
@@ -39,6 +40,7 @@ import type { AnswerRollup, ArmRollup, EvalArm, RetrievalRollup } from "@/lib/ev
 import { isEvalCancelRequested, requestEvalCancel } from "@/lib/queue/cancel";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { closeEvalQueueConnections } from "@/lib/queue/eval-queue";
+import { seedCollectionWithChannel } from "../helpers/seed-collection";
 
 import { deterministicChatModel } from "../helpers/deterministic-chat";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
@@ -56,7 +58,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, eval_set, eval_question, eval_run, eval_result, usage_event RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, eval_set, eval_question, eval_run, eval_result, usage_event RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -70,11 +72,11 @@ const deterministicQueryEmbed = async (_collectionId: string, q: string) => {
 type SetupResult = {
   collectionId: string;
   embeddingModelId: string;
-  endpointId: string;
-  endpointSlug: string;
+  /** The channel grant — the ceiling every arm in the file resolves against. */
+  grantId: string;
 };
 
-/** Crawl + ingest a fixture page into a fresh collection + its paired knowledge endpoint. */
+/** Crawl + ingest a fixture page into a fresh collection + its published channel. */
 async function setupCollection(slug: string, bodyHtml: string): Promise<SetupResult> {
   fixtureServer = await startFixtureServer([
     { path: "/page", title: `Page for ${slug}`, bodyHtml },
@@ -90,7 +92,7 @@ async function setupCollection(slug: string, bodyHtml: string): Promise<SetupRes
     modelName: "text-embedding-3-small",
     dim: DIM,
   });
-  const { collection: c, mcpServer: endpoint } = await createCollectionWithPairedMcp({
+  const { collection: c, grant } = await seedCollectionWithChannel({
     slug,
     name: `Test ${slug}`,
     embeddingModelId: model.id,
@@ -108,8 +110,7 @@ async function setupCollection(slug: string, bodyHtml: string): Promise<SetupRes
   return {
     collectionId: c.id,
     embeddingModelId: model.id,
-    endpointId: endpoint.id,
-    endpointSlug: endpoint.slug,
+    grantId: grant.id,
   };
 }
 
@@ -124,9 +125,9 @@ async function theDocument(collectionId: string): Promise<{ id: string }> {
   return { id: doc!.id };
 }
 
-/** An endpoint arm (raw universe, no grant narrowing) for one tool. */
-function endpointArm(endpointId: string, arm: Omit<EvalArm, "source">): EvalArm {
-  return { source: { kind: "endpoint", mcpServerId: endpointId }, ...arm };
+/** A grant arm over the derived runtime surface (no endpoint row). */
+function grantArm(apiKeyId: string, arm: Omit<EvalArm, "source">): EvalArm {
+  return { source: { kind: "grant", apiKeyId }, ...arm };
 }
 
 function asRetrieval(r: ArmRollup): RetrievalRollup {
@@ -140,7 +141,7 @@ function asAnswer(r: ArmRollup): AnswerRollup {
 
 describe("runEval — retrieval arm (search_knowledge)", () => {
   it("scores each question, persists results, and writes the run summary", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-basic",
       "<p>Stadshuset har öppet måndag till fredag 08-17. Stängt på helger.</p>",
     );
@@ -166,7 +167,7 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, {
+      armA: grantArm(grantId, {
         tool: "search_knowledge",
         params: { mode: "broad", topK: 5 },
       }),
@@ -201,7 +202,7 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
   });
 
   it("runs both arms when arm B is set and rolls up each at its own top_k", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-ab",
       "<p>Återvinningscentralen tar emot grovavfall och farligt avfall.</p>",
     );
@@ -219,11 +220,11 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, {
+      armA: grantArm(grantId, {
         tool: "search_knowledge",
         params: { mode: "broad", topK: 5 },
       }),
-      armB: endpointArm(endpointId, {
+      armB: grantArm(grantId, {
         tool: "search_knowledge",
         params: { mode: "precise", topK: 3 },
       }),
@@ -250,7 +251,7 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
   });
 
   it("layers the faithfulness judge: persists score/reasoning and records usage", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-judge",
       "<p>Du ansöker om bygglov via kommunens e-tjänst.</p>",
     );
@@ -278,7 +279,7 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, {
+      armA: grantArm(grantId, {
         tool: "search_knowledge",
         params: { mode: "broad", topK: 5 },
       }),
@@ -315,13 +316,14 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
 
 describe("runEval — answer arm (overview)", () => {
   it("scores citation grounding + the answer judge, writes answer metrics", async () => {
-    const { collectionId, endpointId, endpointSlug } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-overview",
       "<p>Du ansöker om bygglov via kommunens e-tjänst. Avgiften beror på åtgärden.</p>",
     );
     const doc = await theDocument(collectionId);
-    // A completion model for the synthesis + judge; the paired knowledge
-    // endpoint needs overview enabled explicitly (search-only by default).
+    // A completion model for the synthesis + judge. The FIRST completion model
+    // auto-defaults, and the runtime surface runs overview on the deployment
+    // default — no per-endpoint enable/model parameters exist on channels.
     const cred = await createProviderCredential({
       kind: "openai",
       label: "overview-cred",
@@ -331,11 +333,6 @@ describe("runEval — answer arm (overview)", () => {
       name: "synth",
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
-    });
-    await updateMcpServerParameters(endpointSlug, {
-      collections: ["eval-overview"],
-      enable_overview: true,
-      overview_model_id: completion.id,
     });
 
     // Derive the source URL the way the picker would — from a real preview hit —
@@ -365,7 +362,7 @@ describe("runEval — answer arm (overview)", () => {
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, { tool: "overview", params: { topK: 5 } }),
+      armA: grantArm(grantId, { tool: "overview", params: { topK: 5 } }),
       judgeCompletionModelId: completion.id,
     });
     await runEval(run.id, {
@@ -399,7 +396,7 @@ describe("runEval — answer arm (overview)", () => {
 
 describe("runEval — grant arm", () => {
   it("resolves the grant's collection ceiling + capability and runs", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId } = await setupCollection(
       "eval-grant",
       "<p>Återvinning i kommunen sker på återvinningscentralen.</p>",
     );
@@ -426,7 +423,7 @@ describe("runEval — grant arm", () => {
     const run = await createEvalRun({
       evalSetId: set.id,
       armA: {
-        source: { kind: "grant", apiKeyId: grant.id, mcpServerId: endpointId },
+        source: { kind: "grant", apiKeyId: grant.id },
         tool: "search_knowledge",
         params: { mode: "broad", topK: 5 },
       },
@@ -441,7 +438,7 @@ describe("runEval — grant arm", () => {
   });
 
   it("fails the run when the grant doesn't expose the requested tool", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId } = await setupCollection(
       "eval-grant-gate",
       "<p>Bibliotekets öppettider.</p>",
     );
@@ -463,7 +460,7 @@ describe("runEval — grant arm", () => {
     const run = await createEvalRun({
       evalSetId: set.id,
       armA: {
-        source: { kind: "grant", apiKeyId: grant.id, mcpServerId: endpointId },
+        source: { kind: "grant", apiKeyId: grant.id },
         tool: "deep_retrieve",
         params: { topK: 5 },
       },
@@ -478,7 +475,7 @@ describe("runEval — grant arm", () => {
 
 describe("runEval — cancellation", () => {
   it("stops cooperatively when cancellation is requested mid-run", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-cancel",
       "<p>Sopsortering i kommunen.</p>",
     );
@@ -502,7 +499,7 @@ describe("runEval — cancellation", () => {
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, {
+      armA: grantArm(grantId, {
         tool: "search_knowledge",
         params: { mode: "broad", topK: 5 },
       }),
@@ -531,7 +528,7 @@ describe("runEval — cancellation", () => {
 
 describe("cancelEvalRun", () => {
   it("cancels a queued run and reports not-cancellable for a finished one", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-cancelfn",
       "<p>Bibliotekets öppettider.</p>",
     );
@@ -544,7 +541,7 @@ describe("cancelEvalRun", () => {
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
+      armA: grantArm(grantId, { tool: "search_knowledge", params: { topK: 5 } }),
     });
     expect(await cancelEvalRun(run.id)).toBe("cancelled");
     const [afterCancel] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
@@ -555,7 +552,7 @@ describe("cancelEvalRun", () => {
   });
 
   it("flags a running run for cooperative cancellation", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-cancelrun",
       "<p>Återvinning.</p>",
     );
@@ -566,7 +563,7 @@ describe("cancelEvalRun", () => {
     });
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
+      armA: grantArm(grantId, { tool: "search_knowledge", params: { topK: 5 } }),
     });
     await db.update(evalRun).set({ status: "running" }).where(eq(evalRun.id, run.id));
 
@@ -579,7 +576,7 @@ describe("cancelEvalRun", () => {
 
 describe("recoverOrphanedEvalRuns", () => {
   it("fails a running run with no live job (worker crashed) and unblocks the set", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-orphan",
       "<p>Parkering i centrum.</p>",
     );
@@ -590,7 +587,7 @@ describe("recoverOrphanedEvalRuns", () => {
     });
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
+      armA: grantArm(grantId, { tool: "search_knowledge", params: { topK: 5 } }),
     });
     await db.update(evalRun).set({ status: "running" }).where(eq(evalRun.id, run.id));
 
@@ -604,7 +601,7 @@ describe("recoverOrphanedEvalRuns", () => {
 
 describe("getLatestEvalRunProgress", () => {
   it("reports the queued run's total as questions × arms, and null when no runs", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, grantId } = await setupCollection(
       "eval-progress",
       "<p>Innehåll om återvinning.</p>",
     );
@@ -620,8 +617,8 @@ describe("getLatestEvalRunProgress", () => {
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
-      armB: endpointArm(endpointId, {
+      armA: grantArm(grantId, { tool: "search_knowledge", params: { topK: 5 } }),
+      armB: grantArm(grantId, {
         tool: "search_knowledge",
         params: { mode: "precise", topK: 5 },
       }),

@@ -12,7 +12,13 @@ A **push source** is a `data_source` of kind `push` inside a collection. Create 
 
 **Push is disabled by default.** It is a poweruser feature: an admin enables it under Settings > Sources (`set_source_type_enabled` over the management MCP) before push sources can be created. The switch gates creation only — existing push sources keep ingesting when the type is later disabled. Source: `src/lib/instance-settings/source-types.ts`.
 
-Authentication is an **API key bearer** whose surfaces include `rest` (the REST data plane). Data-source scoping is per key: a key with no `api_key_data_source` rows reaches every push source, and a key with rows reaches exactly those sources (operator UI: the key's detail page, or `PUT /api/api-keys/{id}/data-sources`). The mutating endpoints (upsert, bulk, file, delete, sync) also require the **`ingest` capability** in the key's capability ceiling: a capability-scoped key without `ingest` gets `403` on writes. A key with no capability scope passes (every implicit bundle). The status endpoint is read-only and needs no capability, so a monitoring-only grant can poll progress. The grant the push source page mints comes pre-seeded with `ingest`.
+Authentication is an **API key bearer** whose surfaces include `rest` (the REST data plane). Data-source scoping is per key: a key with no `api_key_data_source` rows reaches every push source, and a key with rows reaches exactly those sources (the `set_api_key_data_sources` management op, or `PUT /api/api-keys/{id}/data-sources`). The mutating endpoints (upsert, bulk, file, delete, sync) also require the **`ingest` capability** in the key's capability ceiling: a capability-scoped key without `ingest` gets `403` on writes. A key with no capability scope passes (every implicit bundle). The status endpoint is read-only and needs no capability, so a monitoring-only grant can poll progress. The grant the push source page mints comes pre-seeded with `ingest`.
+
+A service channel can also take push intake directly: **REST intake** on an `api_key`
+channel (`set_service_channel_rest_intake`) adds the `rest` surface to the channel's
+grant and assigns the chosen push sources, so one credential both serves the MCP tools
+and receives pushed content. The sources must feed collections the service declares.
+See [Services](./services.md).
 
 ## Ingestion is asynchronous
 
@@ -40,7 +46,7 @@ curl -X POST "$LADAN/api/sources/$SOURCE_ID/documents" \
   -d '{"externalId":"case-4711","title":"Case 4711","uri":"crm://case/4711","text":"..."}'
 ```
 
-Body: `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Optional `title`, `uri`, `mimeType`, a `path` array (folder breadcrumb, see [Folder hierarchy](#folder-hierarchy)), and a free-form `metadata` object (article or Dublin Core dates in `metadata` set the document's sortable effective date). Returns `202` with `{ id, externalId, status }` where status is `pending` or `unchanged`.
+Body: `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Optional `title`, `uri`, `mimeType`, a `path` array (folder breadcrumb, see [Folder hierarchy](#folder-hierarchy)), a free-form `metadata` object (article or Dublin Core dates in `metadata` set the document's sortable effective date; other keys become searchable via the `filters.metadata` containment filter, see [rag-retrieval-modes.md](rag-retrieval-modes.md)), and a `tags` array of controlled-vocabulary keys ([tagging](tagging.md)). Tags are replaced wholesale on every push that includes the field and applied even on an unchanged re-push (they live outside the content hash, so retagging never re-embeds); keys not in the approved vocabulary are dropped and echoed back as `ignoredTags`. Returns `202` with `{ id, externalId, status }` (plus `ignoredTags` when `tags` was sent) where status is `pending` or `unchanged`.
 
 ### Bulk
 

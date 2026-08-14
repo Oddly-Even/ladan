@@ -108,7 +108,7 @@ export default async function IntegrationsHubPage({
             </div>
           </div>
           <Link
-            href="/api-keys"
+            href="/services"
             className="text-brand inline-flex shrink-0 items-center gap-1 text-[13px] font-medium underline-offset-4 hover:underline"
           >
             {t("mcpLink")}

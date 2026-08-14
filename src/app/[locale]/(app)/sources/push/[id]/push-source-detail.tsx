@@ -40,8 +40,8 @@ import type { PushDocumentRow } from "@/lib/data-sources/documents";
 import { PII_KINDS, type PiiCounts } from "@/lib/pii/kinds";
 import type { PiiFilter } from "@/lib/pii/list";
 import { buildFolderTree, type FolderNode } from "@/lib/data-sources/folder-tree";
-import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
-import type { CollectionOption } from "@/app/[locale]/(app)/api-keys/_components/scope-fields";
+import { NewApiKeyDialog } from "@/app/[locale]/(app)/_components/new-api-key-dialog";
+import type { CollectionOption } from "@/app/[locale]/(app)/_components/scope-fields";
 import type { ServiceRef } from "@/lib/services/relations";
 import { AffectedServicesWarning } from "@/app/[locale]/(app)/_components/service-refs";
 
@@ -285,9 +285,13 @@ export function PushSourceDetail({
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2">
         {/* Mint a grant pre-scoped to push to this source: name + this
-            collection + the `ingest` ability seeded; the default "all" server
-            scope already authorizes pushes here, so it works as soon as the
-            operator copies the revealed bearer. Still fully editable. */}
+            collection + the `ingest` ability seeded. The dialog reveals the
+            bearer once on create, so it works as soon as the operator copies it.
+            Still fully editable.
+
+            The service-shaped alternative is a channel with REST intake
+            (`set_service_channel_rest_intake`), which puts the credential under
+            a service instead of leaving it standalone — see docs/services.md. */}
         <NewApiKeyDialog
           collections={wizardCollections}
           initialName={t("detail.grantNameDefault", { source: name })}

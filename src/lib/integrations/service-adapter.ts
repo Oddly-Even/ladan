@@ -1,6 +1,7 @@
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import type { GrantEndpointAuthMode } from "@/lib/mcp/grant-connections";
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
+import type { ProbeExtraAttachments, ProbeProvisionedTarget } from "./upstream-status";
 
 export type ServiceDestinationOption = { id: string; name: string };
 
@@ -46,4 +47,21 @@ export type ServiceIntegrationAdapter = {
   ): Promise<ServiceDestinationOption[]>;
   resolveLaunchTarget(target: ProvisionGrantTarget): Promise<ServiceLaunchTarget | null>;
   accessBoundaryGuidance(target: ProvisionGrantTarget): ServiceAccessBoundaryGuidance | null;
+  /**
+   * Read the destination back: is what we provisioned still there? Answers the
+   * question drift detection deliberately cannot (see `upstream-status.ts`) —
+   * somebody removing Ladan's MCP server in the vendor's own UI changes nothing
+   * about the grant, so only a read of the remote surfaces it.
+   *
+   * Classify failures instead of throwing: an unreachable host is a legitimate
+   * result, not an exception for the caller to interpret.
+   */
+  probeProvisionedTarget: ProbeProvisionedTarget;
+  /**
+   * The inverse sweep — where ELSE is the provisioned server attached? A
+   * vendor without a way (or a reason) to answer omits the hook; the upstream
+   * surface then simply never raises `extra_attachments` for its bindings.
+   * Runs only on the operator's explicit re-check, never on page render.
+   */
+  probeExtraAttachments?: ProbeExtraAttachments;
 };

@@ -7,7 +7,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { listEvalCollectionOptions, listEvalSets } from "@/lib/eval/store";
 import { listEvalSetGrantOptions } from "@/lib/eval/arm-options";
-import { listCollections } from "@/lib/providers/collections";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
+import { listServices } from "@/lib/services/store";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
@@ -70,27 +71,41 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EvaluationsPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "Evaluation");
   const params = await searchParams;
-  const [sets, collections, grants, allCollections, t, tSort, tCommon] = await Promise.all([
+  const [sets, collections, grants, services, t, tSort, tCommon] = await Promise.all([
     listEvalSets(),
     listEvalCollectionOptions(),
     listEvalSetGrantOptions(),
-    listCollections(),
+    listServices(),
     getTranslations("Evaluations.index"),
     getTranslations("Sort"),
     getTranslations("Common"),
   ]);
-  // For the embedded "New grant" dialog (mirrors the /api-keys page).
-  const apiKeyCollections = allCollections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
+
+  // Service attribution via the set's origin grant (a channel grant belongs to
+  // exactly one service). Manually-scoped sets have none — shown unattributed.
+  const serviceByGrant = await mapServicesByGrantIds(
+    sets.flatMap((s) => (s.originGrantId ? [s.originGrantId] : [])),
+  );
 
   const allRows: EvalSetRowView[] = sets.map((s) => ({
     id: s.id,
     name: s.name,
     collectionNames: s.collections.map((c) => c.name),
-    matchGrain: s.matchGrain,
+    service: (s.originGrantId ? serviceByGrant.get(s.originGrantId) : undefined) ?? null,
     questionCount: s.questionCount,
     runCount: s.runCount,
     createdAt: s.createdAt.toISOString(),
   }));
+
+  // `?service=<slug>` — the shared evidence-filter convention.
+  const serviceOptions = services.filter((s) => s.channelCount > 0);
+  const serviceParam = firstParam(params.service);
+  const serviceSlug = serviceOptions.some((s) => s.slug === serviceParam) ? serviceParam : "all";
+  const serviceFilterOn = serviceSlug !== "all";
+
+  // `?new=1` (optionally with `?service=`) deep-links the create dialog open,
+  // pre-seeded — the service page's "Aldrig utvärderad" CTA lands here.
+  const openNewDialog = firstParam(params.new) === "1" && collections.length > 0;
 
   const query = firstParam(params.q);
   const sortValue = SORT_VALUES.has(firstParam(params.sort))
@@ -99,6 +114,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
   const normalizedQuery = query.trim().toLowerCase();
   const rows = sortRows(
     allRows.filter((r) => {
+      if (serviceFilterOn && r.service?.slug !== serviceSlug) return false;
       if (!normalizedQuery) return true;
       return `${r.name} ${r.collectionNames.join(" ")}`.toLowerCase().includes(normalizedQuery);
     }),
@@ -116,6 +132,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
     const value = firstParam(params[key]);
     if (value) paginationParams.set(key, value);
   }
+  if (serviceFilterOn) paginationParams.set("service", serviceSlug);
 
   return (
     <div>
@@ -126,8 +143,9 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
           <NewEvalSetDialog
             collections={collections}
             grants={grants}
-            apiKeyCollections={apiKeyCollections}
             openButtonLabel={t("newSet")}
+            defaultOpen={openNewDialog}
+            defaultServiceSlug={serviceFilterOn ? serviceSlug : null}
           />
         }
       />
@@ -148,7 +166,21 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
             emptyLabel={tCommon("noMatches")}
             facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
             resultSummary={t("filters.results", { count: rows.length, total: allRows.length })}
-            filters={[]}
+            filters={
+              serviceOptions.length > 0
+                ? [
+                    {
+                      name: "service",
+                      label: t("filters.service"),
+                      value: serviceSlug,
+                      options: [
+                        { value: "all", label: t("filters.serviceAll") },
+                        ...serviceOptions.map((s) => ({ value: s.slug, label: s.name })),
+                      ],
+                    },
+                  ]
+                : []
+            }
             sort={{
               value: sortValue,
               label: tSort("label"),

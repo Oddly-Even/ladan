@@ -526,7 +526,8 @@
         "facet": "Facet",
         "status": "Status",
         "usage": "Used",
-        "actions": "Actions"
+        "actions": "Actions",
+        "documents": "Documents"
       }
     },
     "consolidate": {
@@ -614,21 +615,16 @@
   "Sidebar": {
     "badge": {
       "attention": "Needs attention",
-      "apiKeys": "No active grant yet",
       "sources": "Sources need attention",
       "services": "Services need action or review"
     },
     "submenuToggle": "Toggle submenu",
     "groups": {
-      "services": "AI services",
+      "services": "Knowledge services",
       "activity": "Activity and attention",
-      "advanced": "Technical configuration",
-      "system": "System",
-      "quality": "Quality",
-      "operations": "Operations",
-      "reference": "Reference",
       "knowledge": "Knowledge",
-      "settings": "Settings"
+      "system": "System",
+      "reference": "Reference"
     },
     "search": "Search…",
     "home": "Go to dashboard",
@@ -637,19 +633,16 @@
       "pipeline": "Flow",
       "accessMatrix": "Access matrix",
       "sources": "Sources",
-      "services": "AI services",
+      "services": "Knowledge services",
       "collections": "Knowledge spaces",
       "tags": "Tags",
       "insights": "Insights",
       "evaluations": "Evaluation",
-      "apiKeys": "Access",
       "prompts": "Prompts",
       "costs": "Costs",
       "usage": "Storage",
       "observability": "Telemetry",
       "systemStatus": "System status",
-      "mcpServers": "Endpoints",
-      "completionEndpoints": "Chat endpoints",
       "audit": "Logs",
       "sessions": "Sessions",
       "users": "Users",
@@ -659,7 +652,8 @@
       "integrations": "Integrations",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
-      "apiDocs": "API docs"
+      "apiDocs": "API docs",
+      "bundles": "Bundles"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -670,47 +664,50 @@
     }
   },
   "Pipeline": {
-    "serviceLens": {
-      "label": "Service lens"
-    },
     "metaTitle": "Flow",
     "title": "Flow",
-    "subtitle": "The whole chain in one view: sources become knowledge spaces that are made searchable in your AI tools. Select a card to see everything connected to it.",
-    "lanes": {
-      "sources": "Sources",
-      "topics": "Topics",
-      "spaces": "Knowledge spaces",
-      "deliveries": "Access",
-      "tools": "Tools",
-      "hint": {
-        "sources": "Where the content comes from: web, files, push, and open data.",
-        "spaces": "Where content is gathered and indexed for its purpose.",
-        "deliveries": "Who may reach which spaces — the key that makes them searchable.",
-        "tools": "Where the questions get asked: chat platforms, MCP clients, and chat endpoints."
-      }
+    "subtitle": "Every knowledge service from input to destination — and everything that does not belong to one yet.",
+    "services": {
+      "title": "The service chain",
+      "lede": "How content moves through each service: what it takes in, what it may do, where it is published, and where users meet it.",
+      "open": "Open service"
     },
-    "topicDocs": "{count, plural, one {# document} other {# documents}}",
-    "kind": {
-      "web": "Web",
-      "push": "Push API",
-      "manual_upload": "Manual upload",
-      "dataset": "Dataset",
-      "curated": "Curated"
+    "step": {
+      "inputs": "Input",
+      "behavior": "Behavior",
+      "channels": "Channel",
+      "destination": "Destination",
+      "noInputs": "No input path chosen yet.",
+      "noBehavior": "No capability enabled yet.",
+      "noChannels": "Not published yet.",
+      "noDestination": "No destination yet.",
+      "missingKnowledge": "Needs a knowledge space — none attached."
     },
-    "chatTool": "Quickstart chat",
-    "allSpaces": "Reaches all knowledge spaces",
-    "spaceCount": "{count, plural, one {Reaches # knowledge space} other {Reaches # knowledge spaces}}",
-    "more": "+{count} more",
-    "open": "Open",
+    "inputPath": {
+      "durable": "Durable knowledge",
+      "ephemeral": "Attached files",
+      "external": "External sources"
+    },
+    "destination": {
+      "runtime": "The service's own MCP endpoint",
+      "pending": "Waiting to publish",
+      "pendingIn": "Waiting for {integration}"
+    },
+    "sourceCount": "{count, plural, =0 {no sources} one {# source} other {# sources}}",
+    "orphans": {
+      "title": "Not in a service",
+      "lede": "Objects no knowledge service owns. Not wrong by itself — but this is where forgotten things become visible.",
+      "none": "Everything belongs to a service.",
+      "spaces": "{count, plural, one {# knowledge space} other {# knowledge spaces}}",
+      "spacesHint": "No service draws knowledge from here — the content is indexed but reaches no one.",
+      "grants": "{count, plural, one {# grant} other {# grants}}",
+      "grantsHint": "Standalone keys that are not a channel of any service.",
+      "connections": "{count, plural, one {# connection} other {# connections}}",
+      "connectionsHint": "Configured integrations no service is published to."
+    },
     "empty": {
-      "sources": "No sources yet.",
-      "sourcesCta": "Add a source",
-      "spaces": "No knowledge spaces yet.",
-      "spacesCta": "Create a knowledge space",
-      "deliveries": "No grants yet.",
-      "deliveriesCta": "Create a grant",
-      "tools": "No tools connected yet.",
-      "toolsCta": "Connect a tool"
+      "title": "Nothing to show yet",
+      "body": "Build your first knowledge service and the chain gets drawn here."
     },
     "matrixLink": "Matrix view"
   },
@@ -731,7 +728,7 @@
     "placeholder": "Jump to…",
     "noMatches": "No matches",
     "actionsHeading": "Actions",
-    "newService": "Create AI service",
+    "newService": "Create knowledge service",
     "hints": {
       "navigate": "navigate",
       "select": "select",
@@ -743,7 +740,7 @@
     "searchPlaceholder": "Search…",
     "sections": {
       "dashboard": "Dashboard",
-      "services": "AI services",
+      "services": "Knowledge services",
       "new": "New",
       "setup": "Setup",
       "pipeline": "Flow",
@@ -751,15 +748,12 @@
       "collections": "Knowledge spaces",
       "crawls": "Web crawls",
       "health": "Health",
-      "mcpServers": "Endpoints",
       "users": "Users",
-      "apiKeys": "Access",
       "providers": "Models",
       "sources": "Sources",
       "evaluations": "Evaluation",
       "runs": "Runs",
       "prompts": "Prompts",
-      "completionEndpoints": "Chat endpoints",
       "costs": "Costs",
       "usage": "Storage & hosting",
       "observability": "Telemetry",
@@ -839,113 +833,6 @@
       "backLabel": "Sessions",
       "title": "Session",
       "callCount": "{count, plural, one {# call} other {# calls}}"
-    }
-  },
-  "CompletionEndpoints": {
-    "metaTitle": "Chat endpoints",
-    "title": "Chat endpoints",
-    "subtitle": "Publish a chat endpoint — a completion model over the knowledge an access grant scopes (read-only) — to embed on an external site. Ladan serves the grounded stream; the site renders the chat. Access is open by slug with rate limits and optional Turnstile.",
-    "emptyTitle": "No chat endpoints yet",
-    "emptyDescription": "Create one to expose a grounded chat for a knowledge base.",
-    "newButton": "New endpoint",
-    "enabled": "Enabled",
-    "disabled": "Disabled",
-    "modelLabel": "Model",
-    "edit": "Edit",
-    "delete": "Delete",
-    "form": {
-      "newTitle": "New chat endpoint",
-      "editTitle": "Edit chat endpoint",
-      "name": "Name",
-      "slug": "Slug",
-      "slugHelp": "Public URL handle. Lowercase letters, digits and dashes.",
-      "model": "Chat model",
-      "toolModel": "Tool model",
-      "toolModelSameAsChat": "Same as the chat model",
-      "transcriptionModel": "Transcription model",
-      "transcriptionModelDefault": "Deployment default",
-      "enabled": "Enabled",
-      "advanced": "Access & limits",
-      "sessionTtl": "Session TTL (seconds)",
-      "rateLimitPerIp": "Mints per IP",
-      "rateWindow": "Rate window (seconds)",
-      "chatMax": "Chat turns per session",
-      "turnstileEnabled": "Require Turnstile",
-      "turnstileHelp": "Visitors must pass a Cloudflare Turnstile check before a chat session is minted.",
-      "turnstileUnavailable": "Unavailable — the deployment has no TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY set.",
-      "add": "Create",
-      "save": "Save",
-      "saving": "Saving…",
-      "noModels": "Register a completion model first (Providers & models).",
-      "collections": "Knowledge spaces",
-      "collectionsHelp": "The chat searches exactly these knowledge spaces. Leave empty for all.",
-      "searchCollections": "Search knowledge spaces…",
-      "noCollections": "No knowledge spaces yet.",
-      "collectionsSelected": "{count, plural, one {# selected} other {# selected}}",
-      "capabilities": "Capabilities",
-      "capabilitiesHelp": "The tool bundles the chat's model may use. Leave empty for all retrieval capabilities.",
-      "capability": {
-        "knowledge": "Knowledge (search, browse, get, expand, recent changes)",
-        "deep_retrieve": "Deep retrieve",
-        "overview": "Overview",
-        "deep_research": "Deep research",
-        "file_workbench": "Files in chat (temporary)",
-        "audio": "Audio (upload, transcription, audio metadata, Q&A/summary over the transcript)",
-        "ingest": "Add documents to the collection (durable)",
-        "feeds": "Feeds",
-        "eservices": "E-services",
-        "dataportal": "Sveriges dataportal (live search)",
-        "introspection": "Introspection (provenance, cost estimate)",
-        "tabular": "Datasets (SQL over table files)"
-      }
-    },
-    "deleteConfirm": {
-      "title": "Delete endpoint?",
-      "description": "Its public chat slug stops working immediately. This can't be undone.",
-      "confirm": "Delete"
-    },
-    "toast": {
-      "created": "Endpoint created",
-      "updated": "Endpoint updated",
-      "deleted": "Endpoint deleted",
-      "failed": "Something went wrong"
-    },
-    "knowledgeLabel": "Knowledge",
-    "allCollections": "All knowledge spaces",
-    "wizard": {
-      "sidebarDescription": "Publish a chat model over selected knowledge, to embed on an external site. Step through and review before you publish.",
-      "summaryLabel": "Summary",
-      "summaryUnnamed": "Unnamed endpoint",
-      "stepIndicator": "Step {current} of {total}",
-      "back": "Back",
-      "next": "Next",
-      "allCollections": "All knowledge spaces",
-      "allCapabilities": "All capabilities",
-      "steps": {
-        "basics": "Basics",
-        "basicsDescription": "Name and slug.",
-        "models": "Models",
-        "modelsDescription": "Which models drive the chat.",
-        "knowledge": "Knowledge",
-        "knowledgeDescription": "Knowledge spaces and capabilities.",
-        "review": "Review",
-        "reviewDescription": "Review and publish."
-      },
-      "step1Title": "Name and slug",
-      "step1Description": "Give the endpoint a name and a public slug that visitors reach it on.",
-      "step2Title": "Models",
-      "step2Description": "Choose which models run the chat, the tools, and any audio transcription.",
-      "step3Title": "Knowledge and capabilities",
-      "step3Description": "Limit which knowledge the chat reaches and which tools the model may use.",
-      "step4Title": "Review and publish",
-      "step4Description": "Confirm the settings and adjust access and limits if you need to.",
-      "intro": "A chat endpoint publishes a cited chat on an open URL (your slug). Visitors chat without signing in; Ladan delivers the cited stream and the site renders it.",
-      "chatModelHelp": "The model that carries the conversation with the visitor and writes the cited answers.",
-      "toolModelHelp": "The model that runs the heavier tools behind the answers (search, summarize, deep research). Leave as default to use the chat model.",
-      "transcriptionModelHelp": "The model that turns uploaded audio into text, if a visitor sends audio. Default uses the deployment's default transcription model.",
-      "modelsAdvanced": "Tool and transcription model (optional)",
-      "knowledgeCeiling": "Your choices here become the chat's Access grant — a read-only grant Ladan creates and lists on the Access page. The chat can never reach more knowledge or capabilities than you select. Leave empty for all.",
-      "serviceOwnedImpact": "Operational settings (model, limits, naming, enabled state) can be changed here and affect the service {service} immediately. Knowledge and capabilities are managed from the service."
     }
   },
   "Costs": {
@@ -1074,12 +961,12 @@
   "Overview": {
     "metaTitle": "Overview",
     "title": "Overview",
-    "subtitle": "Your AI services: where they stand right now and what happened since your last visit.",
+    "subtitle": "Your knowledge services: where they stand right now and what happened since your last visit.",
     "summary": {
       "attention": "{count} of {total, plural, one {# service} other {# services}} need your attention.",
       "mixed": "{ready, plural, one {# service} other {# services}} live, {ongoing} in progress.",
       "buildingOnly": "{count, plural, one {# service is being built} other {# services are being built}} — none is live yet.",
-      "allReady": "{count, plural, one {Your AI service is live} other {All # services are live}} with no known issues."
+      "allReady": "{count, plural, one {Your knowledge service is live} other {All # services are live}} with no known issues."
     },
     "sections": {
       "attention": "Needs your attention",
@@ -1089,8 +976,8 @@
     },
     "viewAll": "View all services ({count, plural, one {# more} other {# more}})",
     "empty": {
-      "title": "Build your first AI service",
-      "body": "An AI service brings everything together: describe what it should do, upload the knowledge it should master, and publish it where your users are. Test, follow up, and update from the service's own page."
+      "title": "Build your first knowledge service",
+      "body": "A knowledge service brings everything together: describe what it should do, upload the knowledge it should master, and publish it where your users are. Test, follow up, and update from the service's own page."
     },
     "row": {
       "open": "Open service",
@@ -1119,10 +1006,10 @@
       "sourceFailures": "{count, plural, one {# source failing} other {# sources failing}}"
     },
     "empty": {
-      "headline": "Welcome. Ladan is empty — build your first AI service.",
-      "p1": "An [strong]AI service[/strong] is where everything comes together: you describe what the service should do, upload the documents it should know, choose how it may behave, and publish it to an existing Eneo assistant. Test, monitor, and update — all from the service's own page.",
+      "headline": "Welcome. Ladan is empty — build your first knowledge service.",
+      "p1": "A [strong]knowledge service[/strong] is where everything comes together: you describe what the service should do, upload the documents it should know, choose how it may behave, and publish it to an existing Eneo assistant. Test, monitor, and update — all from the service's own page.",
       "p2": "It usually takes [strong]under ten minutes[/strong] from description to the first answered question.",
-      "actionBuild": "Build your first AI service"
+      "actionBuild": "Build your first knowledge service"
     },
     "chain": {
       "introHeading": "How it fits together",
@@ -1294,173 +1181,6 @@
     "adminEmpty": "Ask the assistant to look something up or configure the platform — it uses the management tools with your operator permissions."
   },
   "McpServers": {
-    "columns": {
-      "name": "Name",
-      "auth": "Auth",
-      "collections": "Knowledge spaces",
-      "tools": "Tools"
-    },
-    "list": {
-      "metaTitle": "MCP endpoints",
-      "header": {
-        "title": "MCP endpoints",
-        "subtitle": "An endpoint is a wire that exposes knowledge over MCP. You need only a handful — one per authentication mode or embedding model. To give a single integration scoped access, create an Access grant instead."
-      },
-      "empty": {
-        "title": "No endpoints yet",
-        "description": "Create one for a new authentication mode or embedding model. To grant an integration scoped access, use Access instead."
-      },
-      "unknownModel": "(unknown)",
-      "externallyManaged": {
-        "header": "{count, plural, one {# externally-managed MCP server} other {# externally-managed MCP servers}}",
-        "ariaLabel": "Show {count, plural, one {# externally-managed MCP server} other {# externally-managed MCP servers}}"
-      },
-      "filters": {
-        "searchLabel": "Search",
-        "searchPlaceholder": "Name, slug, tool, or knowledge space",
-        "reset": "Reset",
-        "results": "{count, plural, one {# endpoint} other {# endpoints}} shown of {total}",
-        "collectionLabel": "Knowledge space",
-        "allCollections": "All knowledge spaces",
-        "authLabel": "Auth",
-        "allAuth": "All auth modes",
-        "apiKey": "API key",
-        "oauth": "OAuth",
-        "enterpriseOauth": "Enterprise OAuth",
-        "none": "No auth",
-        "templateLabel": "Template",
-        "allTemplates": "All templates",
-        "ownerLabel": "Owner",
-        "allOwners": "All owners",
-        "operatorOwned": "Operator-owned",
-        "externallyManaged": "Externally managed",
-        "tagLabel": "Tag",
-        "allTags": "All tags",
-        "emptyTitle": "No MCP endpoints match",
-        "emptyDescription": "Adjust the filters or clear them to see every endpoint again."
-      },
-      "pagination": {
-        "previous": "Previous",
-        "next": "Next",
-        "page": "Go to page {page}"
-      },
-      "tabs": {
-        "all": "All",
-        "servers": "Servers",
-        "management": "Management"
-      }
-    },
-    "card": {
-      "tokenLabel": "token …{token}",
-      "noTools": "No tools attached",
-      "toolCount": "{count, plural, one {# tool} other {# tools}}",
-      "manage": "Manage",
-      "managementBadge": "Management"
-    },
-    "actions": {
-      "ariaLabel": "MCP server actions",
-      "toastUpdated": "MCP server updated",
-      "toastUpdateFailed": "Failed to update",
-      "toastAlreadyGone": "MCP server was already gone.",
-      "toastDeleted": "MCP server deleted.",
-      "toastDeleteFailed": "Failed to delete",
-      "edit": {
-        "scopesMenuItem": "Edit scopes",
-        "scopesTitle": "OAuth scopes",
-        "scopesDescription": "Per-endpoint OAuth scope requirements for <code>/mcp/{slug}</code>. Inherit the deployment defaults or set an explicit override."
-      },
-      "delete": {
-        "title": "Delete this MCP server?",
-        "body": "The MCP server <code>{slug}</code> will be removed, along with its <strong>{toolCount}</strong> attached tool(s) (FK cascade). The bearer token stops working immediately — any external client still pointed at this URL will see 401s on its next call.",
-        "note": "Knowledge spaces referenced by the deleted tools are <em>not</em> touched.",
-        "deleting": "Deleting…"
-      }
-    },
-    "detail": {
-      "metaTitle": "MCP endpoint",
-      "backLabel": "MCP endpoints",
-      "templateLabel": "template: {templateId}",
-      "managementBadge": "Management",
-      "toolSurfaceTitle": "Tool surface",
-      "configAffectsServices": "Changing the endpoint's configuration changes the tool surface the listed services reach.",
-      "toolSurfaceReadonlyHint": "The full tool surface this endpoint exposes. A grant narrows it per integration (capabilities + knowledge spaces) and is where you test it.",
-      "noTools": "No tools — check configuration is valid.",
-      "revealMoreTools": "Show {count} more tools",
-      "collapseTools": "Show fewer",
-      "editNameAria": "Rename endpoint",
-      "saveNameButton": "Save name",
-      "nameRenamed": "Endpoint renamed",
-      "renameFailed": "Failed to rename endpoint",
-      "tabs": {
-        "connect": "Connect",
-        "configuration": "Configuration",
-        "tools": "Tools",
-        "usage": "Usage"
-      }
-    },
-    "settings": {
-      "title": "Settings",
-      "subtitle": "Configuration for this endpoint's template. Saved values take effect on the next call.",
-      "save": "Save settings",
-      "saving": "Saving…",
-      "saved": "Settings saved",
-      "saveFailed": "Could not save settings"
-    },
-    "config": {
-      "title": "Configuration",
-      "subtitle": "Which tools this endpoint exposes and the models they use. Saved values take effect on the next call.",
-      "save": "Save configuration",
-      "saving": "Saving…",
-      "saved": "Configuration saved",
-      "saveFailed": "Could not save configuration",
-      "modelPlaceholder": "Select a model",
-      "modelClear": "None",
-      "noCollections": "No knowledge spaces yet",
-      "new": "New endpoint",
-      "createTitle": "New endpoint",
-      "createSubtitle": "Create a knowledge or tool endpoint from a template.",
-      "template": "Template",
-      "pickTemplate": "Select a template",
-      "name": "Name",
-      "slug": "Slug",
-      "authMode": "Authentication",
-      "create": "Create endpoint",
-      "creating": "Creating…",
-      "createFailed": "Could not create endpoint",
-      "next": "Next",
-      "back": "Back",
-      "stepIndicator": "Step {current} of {total}",
-      "step1Title": "Basics",
-      "step1Short": "Name, auth, knowledge spaces",
-      "step1Description": "Name the endpoint, pick how it authenticates, and choose the knowledge spaces it searches.",
-      "step2Title": "Tools",
-      "step2Short": "Tools & models",
-      "step2Description": "Choose which tools this endpoint exposes and the model each uses.",
-      "step3Title": "Review",
-      "step3Short": "Confirm & create",
-      "step3Description": "Review the endpoint before creating it.",
-      "templateStepTitle": "Type",
-      "templateStepShort": "Choose a template",
-      "templateStepDescription": "Choose the kind of endpoint to create. This decides which tools and configuration come next.",
-      "reviewCollections": "Knowledge spaces",
-      "reviewTools": "Tools enabled",
-      "toolsHeading": "Tools",
-      "advancedHeading": "Advanced",
-      "addRerank": "Add reranking",
-      "samplingOff": "Off",
-      "alwaysOn": "Always on",
-      "toolsEnabledCount": "{enabled} of {total} on",
-      "collectionsSelectedCount": "{count} selected",
-      "toolGroups": {
-        "search": "Search & retrieval",
-        "documents": "Documents",
-        "files": "Files",
-        "data": "Data",
-        "audio": "Audio",
-        "interaction": "Interaction",
-        "other": "Other"
-      }
-    },
     "chat": {
       "modelPlaceholder": "Choose a model",
       "exposureLabel": "Tool exposure",
@@ -1511,25 +1231,6 @@
       "elicitAnswered": "You answered:",
       "elicitDeclined": "You declined to answer.",
       "elicitFailed": "Couldn't send your answer."
-    },
-    "toolSpec": {
-      "displayName": "Display name",
-      "description": "Description (LLM-facing)",
-      "inputParams": "Input parameters",
-      "annotations": "Annotations",
-      "paramName": "Name",
-      "paramType": "Type",
-      "paramRequired": "Required",
-      "paramDescription": "Description",
-      "yes": "yes",
-      "no": "no",
-      "readOnly": "read-only",
-      "destructive": "destructive",
-      "idempotent": "idempotent",
-      "openWorld": "open-world",
-      "noParams": "No input parameters",
-      "showSpec": "Show tool specification",
-      "hideSpec": "Hide tool specification"
     },
     "toolFlow": {
       "learnMore": "Learn more about the tool calls",
@@ -1636,238 +1337,6 @@
         }
       }
     },
-    "toolDescriptions": {
-      "regenerate": "Regenerate description",
-      "edit": "Edit description",
-      "editTitle": "Edit tool description",
-      "editDescription": "Update the LLM-facing description for {toolName}.",
-      "reviewGeneratedTitle": "Review generated description",
-      "reviewGeneratedDescription": "Review and edit the generated LLM-facing description for {toolName} before saving.",
-      "descriptionLabel": "Description",
-      "descriptionCount": "{count}/1000 characters",
-      "generating": "Generating…",
-      "unsavedDraft": "Generated draft only. Click Save to update tools/list.",
-      "diffTitle": "Changes from saved description",
-      "diffAdded": "Added",
-      "diffRemoved": "Removed",
-      "revert": "Revert to original",
-      "reverting": "Reverting…",
-      "toastGenerated": "Description generated",
-      "toastGenerateFailed": "Could not generate description",
-      "toastSaved": "Description saved",
-      "toastSaveFailed": "Could not save description",
-      "toastReverted": "Description reverted",
-      "toastRevertFailed": "Could not revert description"
-    },
-    "serverDescription": {
-      "empty": "No description yet. Write one or let the assistant draft it.",
-      "generate": "Generate",
-      "generating": "Generating…",
-      "edit": "Edit description",
-      "editTitle": "Edit server description",
-      "editDescription": "An operator-facing summary shown in the server list and used for filtering. It is never sent over the MCP connection.",
-      "reviewGeneratedTitle": "Review generated description",
-      "descriptionLabel": "Description",
-      "placeholder": "What is this server for? What can a connected AI client do with it?",
-      "count": "{count}/2000 characters",
-      "unsavedDraft": "Generated draft only. Click Save to keep it.",
-      "diffTitle": "Changes from saved description",
-      "diffAdded": "Added",
-      "diffRemoved": "Removed",
-      "toastGenerated": "Description generated",
-      "toastGenerateFailed": "Could not generate description",
-      "toastSaved": "Description saved",
-      "toastSaveFailed": "Could not save description"
-    },
-    "authMode": {
-      "label": "Authentication",
-      "apiKey": "API key (managed at /api-keys)",
-      "oauth": "OAuth 2.1 (per-user JWT)",
-      "enterpriseOauth": "Enterprise OAuth (ID-JAG via IdP)",
-      "none": "No authentication (publicly callable)",
-      "apiKeyHelp": "Callers present an api_key as a bearer. Manage keys + their scope on the API keys page. Machine-to-machine; no end-user identity flows to tools.",
-      "oauthHelp": "Inbound calls must present a JWT signed by the deployment's configured IdP (OAUTH_ISSUER). The caller's name and email reach tools like grounding.",
-      "enterpriseOauthHelp": "Inbound calls must present an access token minted by Ladan's embedded authorization server. The client app exchanges an ID-JAG assertion from the organization's IdP (e.g. Okta) at /api/oauth/token. Identity, scopes, and access narrowing behave exactly like oauth mode.",
-      "noneHelp": "No bearer required — every request is accepted. Use for local development or for tool surfaces that are intentionally public. Audit rows are written as `anonymous`.",
-      "immutableHelp": "Auth mode is set at creation and cannot be changed. To switch modes, delete and recreate the server.",
-      "inheritDefaults": "Use deployment-default scopes",
-      "inheritDefaultsHelp": "Inherits OAUTH_DEFAULT_SCOPES — change it once at the deployment level and every inheriting server picks it up.",
-      "overrideLabel": "Required scopes (override)",
-      "overrideHelp": "Replaces the deployment default. The JWT must carry every scope listed here, space-separated.",
-      "overrideEmptyHelp": "Empty override — any authenticated user can access this server (no scope check).",
-      "grantLabel": "Backing grant (end-user scope)",
-      "grantNone": "Unscoped (whole corpus)",
-      "grantHelp": "Optional. The chosen grant's collection ceiling and role/group bindings narrow what each verified JWT identity reaches. Leave unscoped to expose the whole corpus."
-    },
-    "templatePicker": {
-      "step1Title": "New MCP server",
-      "wizardDescription": "Create a server from a template and confirm the data backing before it goes live.",
-      "stepIndicator": "Step {current} / {total}",
-      "chooseTemplateTitle": "Choose what this MCP should do",
-      "step1Description": "Templates are pre-built server types that define which tools the MCP exposes (semantic search, document retrieval, custom integrations). Pick one — the next step asks for its parameters.",
-      "availableTemplates": "Available templates ({count})",
-      "noTemplates": "No templates match this context.",
-      "toolsLabel": "Tools",
-      "selectedTemplate": "Selected template",
-      "next": "Next",
-      "review": "Review",
-      "backToStep1AriaLabel": "Back to template selection",
-      "configureTitle": "Configure {templateName}",
-      "templateBadge": "template: {templateId}",
-      "slugLabel": "Slug",
-      "slugPlaceholder": "knowledge-endpoint",
-      "slugHelp": "Part of the MCP URL ({pattern}); immutable after create.",
-      "nameLabel": "Name",
-      "namePlaceholder": "My public MCP",
-      "back": "Back",
-      "creating": "Creating…",
-      "create": "Create",
-      "toastCreateFailed": "Failed to create MCP server",
-      "setupReview": "This template will create or attach a {crawlType} source, create the MCP server, and queue the first crawl immediately.",
-      "reviewTitle": "Review and create",
-      "reviewDescription": "Check the server endpoint, data setup, and parameters before creating the MCP server.",
-      "reviewServerTitle": "MCP server",
-      "reviewTemplate": "Template",
-      "reviewAuth": "Authentication",
-      "reviewDataTitle": "Data setup",
-      "reviewCollection": "Knowledge space",
-      "reviewParameterOnly": "This template only needs the configured parameters. No knowledge space or crawl source will be provisioned.",
-      "reviewParametersTitle": "Template parameters",
-      "toolsExposed": {
-        "title": "Tools this server exposes"
-      },
-      "reviewInheritsScopes": "Uses deployment-default scopes",
-      "reviewNoScopes": "No scope check",
-      "toolDescriptionGenerateFailed": "Could not generate a description.",
-      "toolDescription": {
-        "title": "Tool description",
-        "label": "Description for {toolName}",
-        "help": "This English text is shown to the LLM in tools/list. Edit it freely before saving.",
-        "placeholder": "Describe when an LLM should use this tool.",
-        "regenerate": "Regenerate",
-        "generating": "Generating…",
-        "revertToTemplate": "Revert to template",
-        "diffTitle": "Changes from template description",
-        "diffAdded": "Added",
-        "diffRemoved": "Removed",
-        "count": "{count}/1000 characters"
-      },
-      "steps": {
-        "template": "Template",
-        "templateDescription": "Choose the task and tool surface.",
-        "configure": "Configure",
-        "configureDescription": "Fill in auth, parameters, and data setup.",
-        "review": "Review",
-        "reviewDescription": "Confirm what will be created."
-      },
-      "templates": {
-        "knowledge": {
-          "name": "Knowledge search",
-          "description": "Expose semantic search over one or more knowledge spaces. Use this when a client should answer from already indexed data sources, files, or other knowledge sources."
-        },
-        "file-workbench": {
-          "name": "File & document tools",
-          "description": "Upload files or URLs during a chat, then ask questions, summarize documents, and inspect tables."
-        },
-        "audio-transcription": {
-          "name": "Audio transcription",
-          "description": "Upload an audio file (mp3, m4a, wav, …) in a chat and get it transcribed with timestamps, then ask questions or summarize. Uses the deployment's default transcription model."
-        },
-        "grounding": {
-          "name": "Chat grounding",
-          "description": "Give the chat model today's date, timezone, language, organization name, and standing context. Use it as a lightweight context tool for assistants."
-        },
-        "open-eplatform": {
-          "name": "Municipal e-services",
-          "description": "Create a searchable MCP endpoint for a municipality's Open ePlatform e-service catalog. The wizard can prepare the knowledge space, source, and first crawl."
-        },
-        "apps-demo": {
-          "name": "MCP Apps demo",
-          "description": "Development-only template for testing MCP Apps UI resources with a simple greeting tool. It does not need knowledge spaces or indexed data."
-        },
-        "management": {
-          "name": "Management",
-          "description": "The operator control plane over MCP: manage knowledge spaces, sources, MCP servers, API keys, providers and models, users, evaluations, and files — everything the admin UI can do. Admin-only, behind tool discovery. Attach only to an API-key server."
-        },
-        "feeds": {
-          "name": "RSS/Atom feeds",
-          "description": "Track RSS/Atom feeds (e.g. Riksdagen documents, SKR) and expose them as search_feeds — topical search plus a recency listing with publish-date and category filters, returning structured per-entry records."
-        }
-      },
-      "setup": {
-        "title": "Back the server with indexed data",
-        "description": "This template needs a dedicated {crawlType} source before its MCP tools are useful.",
-        "sourceUrlLabel": "Source URL",
-        "sourceUrlPlaceholder": "https://example.com",
-        "sourceUrlReuseHint": "Optional — leave blank to use the knowledge space's existing sources, or enter a URL to add another.",
-        "collectionModeLabel": "Knowledge space",
-        "createCollection": "Create new knowledge space",
-        "createCollectionHelp": "Best for a fresh MCP server.",
-        "reuseCollection": "Reuse knowledge space",
-        "reuseCollectionHelp": "Only dedicated knowledge spaces are available.",
-        "collectionNameLabel": "Knowledge space name",
-        "collectionNamePlaceholder": "Municipal e-services",
-        "collectionSlugLabel": "Knowledge space slug",
-        "collectionSlugPlaceholder": "municipal-e-services",
-        "collectionSlugTaken": "A knowledge space with this slug already exists. Choose another slug or reuse the existing knowledge space.",
-        "embeddingModelLabel": "Embedding model",
-        "embeddingModelPlaceholder": "Select an embedding model…",
-        "existingCollectionLabel": "Existing knowledge space",
-        "existingCollectionPlaceholder": "Select a dedicated knowledge space…",
-        "dedicatedHelp": "Reusable knowledge spaces must be empty or contain only {crawlType} sources."
-      }
-    },
-    "toolsPanel": {
-      "confirmRemove": "Remove this tool? The MCP server will stop exposing it.",
-      "toastRemoveFailed": "Failed to remove tool",
-      "empty": "No tools yet. Add one above to expose Knowledge spaces over MCP.",
-      "noCustomDescription": "(no custom description — kind default in use)",
-      "rowActionsAriaLabel": "Tool actions",
-      "remove": "Remove",
-      "searchesLabel": "Searches",
-      "noCollectionsInScope": "No Knowledge spaces in scope."
-    },
-    "bearerBanner": {
-      "title": "Server created — copy the bearer now",
-      "subtitle": "This is the only time the cleartext token is shown. Lost it? Delete the server and re-create.",
-      "copied": "Copied",
-      "copy": "Copy",
-      "saved": "I've saved it",
-      "dismissAriaLabel": "Dismiss",
-      "endpoint": "Endpoint:",
-      "toastCopied": "Bearer copied",
-      "toastCopyFailed": "Copy failed"
-    },
-    "protocols": {
-      "connect": {
-        "title": "Connect",
-        "subtitle": "This server is reachable over two protocols. Copy an endpoint into your client.",
-        "mcpUrlLabel": "MCP endpoint",
-        "mcpHint": "For MCP-native clients (Claude Desktop, OpenWebUI's native MCP, IDE agents). Works in all auth modes.",
-        "exposureTitle": "Tool exposure modes",
-        "exposureHintFlat": "The URL decides how tools are exposed. The plain URL lists every tool (flat). Append ?tools= to pick another mode — for example code mode, where the model orchestrates the tools by writing sandboxed JavaScript.",
-        "exposureHintDiscovery": "The URL decides how tools are exposed. The plain URL uses discovery (search_tools + load_tools). Append ?tools= to pick another mode — for example code mode, where the model orchestrates the tools by writing sandboxed JavaScript.",
-        "exposureCode": "Code mode (search_docs + run_code)",
-        "exposureFlatCode": "Flat + code mode (all tools and run_code)",
-        "exposureDiscoveryCode": "Discovery + code mode",
-        "exposureDiscovery": "Discovery (search_tools + load_tools)",
-        "exposureFlat": "Flat (every tool listed)",
-        "openapiUrlLabel": "OpenAPI tool-server URL",
-        "openapiHint": "For OpenWebUI and any OpenAPI tool host. For api_key servers, paste an API key with access to this server as the bearer token.",
-        "oauthNoOpenapi": "OAuth servers are exposed over MCP only — they are not projected as an OpenAPI tool server.",
-        "copyAriaLabel": "Copy {label}",
-        "toastCopied": "{label} copied",
-        "guideTitle": "Learn more about OpenWebUI",
-        "step1": "Mint an API key with access to this server under API keys (api_key servers only).",
-        "step2": "In OpenWebUI, open Settings → Tools and add an OpenAPI tool server.",
-        "step3": "Paste the OpenAPI tool-server URL above; paste the API key as the bearer token.",
-        "step4": "Ask a question in chat — the model calls the projected tools and grounded results come back.",
-        "projectionNote": "A curated subset of tools is projected: stateless tools (search, grounding, browse, recent changes, e-services, feeds). Interactive tools (ask_user, deep_retrieve, overview) and management tools are not projected.",
-        "bridgeNote": "File-workbench tools (ingest, summarize, Q&A) need an api_key server plus the OpenWebUI file bridge.",
-        "docsLink": "OpenWebUI setup guide",
-        "bridgeLink": "Get the file-bridge tool"
-      }
-    },
     "playground": {
       "sessionBar": {
         "label": "Playground · Mcp-Session-Id",
@@ -1929,364 +1398,6 @@
         "pickFileOrUrl": "Pick at least one file or paste at least one URL."
       },
       "testButton": "Test"
-    },
-    "searchTool": {
-      "addButton": "+ Add tool",
-      "titleEdit": "Edit tool",
-      "titleAdd": "Add search tool",
-      "description": "Pick the Knowledge spaces this tool searches across. All Knowledge spaces in one tool must share an embedding model — incompatible options are disabled below.",
-      "collectionsLabel": "Knowledge spaces",
-      "pinnedTo": "Pinned to:",
-      "noCollectionsHint": "No Knowledge spaces exist yet. Create one first under <slash></slash> (Knowledge spaces).",
-      "incompatibleTitle": "Different embedding model — create a separate tool to search this Knowledge space",
-      "selectedCount": "{count} selected",
-      "toolNameLabel": "Tool name",
-      "optional": "(optional)",
-      "toolNamePlaceholder": "search_knowledge (auto)",
-      "toolNameHelp": "Leave empty to auto-derive. Names are unique per server — duplicates auto-suffix with <code>_2</code>, <code>_3</code>, …",
-      "renameNote": "Wire-format name is immutable (MCP clients cache by name). To rename, remove and re-add.",
-      "descriptionLabel": "Description for the LLM",
-      "descriptionPlaceholder": "e.g. Search the publicly indexed example.com content for events, opening hours, and visitor information.",
-      "creating": "Creating…",
-      "createButton": "Create tool",
-      "toastUpdated": "Tool updated",
-      "toastCreated": "Tool created",
-      "toastSelectAtLeastOne": "Select at least one Knowledge space",
-      "toastSaveFailed": "Failed to save tool"
-    },
-    "paramFields": {
-      "noCollections": "No Knowledge spaces exist yet.",
-      "incompatibleCollectionTitle": "Different embedding model — create a separate server",
-      "pinnedTo": "Pinned to:",
-      "selectedCount": "{count} selected",
-      "selectedCountMin": "{count} selected (min {minItems})",
-      "noEmbeddingModels": "No embedding models registered yet — add one under Providers first.",
-      "noCompletionModels": "No chat models registered yet — add one under Providers first.",
-      "noRerankModels": "No rerank models registered. Add one under Providers first.",
-      "noTranscriptionModels": "No transcription models registered. Add one under Providers first.",
-      "selectEmbeddingModel": "Select an embedding model…",
-      "selectCompletionModel": "Select a chat model…",
-      "selectRerankModel": "Select a rerank model…",
-      "selectTranscriptionModel": "Select a transcription model…",
-      "loadingModels": "Loading models…",
-      "rerankNone": "None (dense ranking)",
-      "unsupportedType": "Unsupported parameter type: {type}",
-      "alwaysOn": "Always on for this template.",
-      "warnings": {
-        "skipSessionCheck": "Disables per-session file isolation. Any caller holding the bearer token can list, read, and delete every file on this server. Only enable for MCP clients that cannot send a stable Mcp-Session-Id header, and pair with a trusted bearer (auth_mode=api_key)."
-      }
-    },
-    "templateConfig": {
-      "title": "Configuration",
-      "notSet": "(not set)",
-      "on": "On",
-      "off": "Off",
-      "none": "(none)",
-      "unknownId": "unknown id: {id}",
-      "dialogTitle": "Edit configuration",
-      "dialogDescription": "Update the parameter values for this template-backed server. The tool surface re-derives on the next request.",
-      "dialogSectionsAriaLabel": "Configuration sections",
-      "collectionsNavTitle": "Knowledge spaces",
-      "collectionsNavDescription": "{count} selected",
-      "settingsNavTitle": "Settings",
-      "settingsNavDescription": "Models, lifetimes, and session behavior.",
-      "toastUpdated": "Configuration updated",
-      "toastUpdateFailed": "Failed to update configuration",
-      "rerankSet": "Reranking enabled"
-    },
-    "templateParameters": {
-      "templates": {
-        "knowledge": {
-          "parameters": {
-            "collections": {
-              "label": "Knowledge spaces",
-              "description": "Knowledge spaces this server searches over. Must share an embedding model."
-            },
-            "result_ui": {
-              "label": "Interactive result cards",
-              "description": "Attach an MCP App that renders results as clickable cards in hosts that support MCP Apps. Other hosts are unaffected."
-            },
-            "rerank_model_id": {
-              "label": "Rerank model",
-              "description": "Optional reranker for search_knowledge's precise mode. When set, precise-mode results are reordered by relevance. Leave empty for plain dense ranking."
-            },
-            "authority_floor": {
-              "label": "Authority floor",
-              "description": "Minimum provenance tier this grant may read (no read down). One of: unverified, draft, reviewed, approved, contractual_or_legal. Leave empty for no floor. Callers may raise it per query but never go below it."
-            },
-            "no_mix": {
-              "label": "No mixed-tier answers",
-              "description": "When on, a result set that spans tiers is collapsed to its highest tier present (lower-tier hits dropped). Off by default: keep every hit above the floor and report the effective integrity instead."
-            },
-            "enable_deep_retrieve": {
-              "label": "Expose deep_retrieve",
-              "description": "Add a multi-hop deep_retrieve tool (retrieve → grade → refine loop) alongside search_knowledge, for hard or broad questions. Requires a judge model below."
-            },
-            "judge_model_id": {
-              "label": "Judge model",
-              "description": "Completion model that plans queries and grades passage relevance inside the deep_retrieve loop. Required when deep_retrieve is enabled."
-            },
-            "deep_retrieve_rerank_model_id": {
-              "label": "Rerank model",
-              "description": "Optional reranker for the deep_retrieve candidate pool. When set, the final candidates are reordered by relevance. Leave empty for plain dense ranking."
-            },
-            "enable_overview": {
-              "label": "Expose overview",
-              "description": "Add an overview tool that synthesizes a concise, cited 'lägesbild' across many sources for 'give me the overall picture of X' questions — a finished prose answer, not passages. Reads and summarizes multiple sources per call (slower / more costly), so it is opt-in. Requires a synthesis model below."
-            },
-            "overview_model_id": {
-              "label": "Synthesis model",
-              "description": "Completion model that summarizes each source and writes the final cited overview. Required when overview is enabled."
-            },
-            "overview_rerank_model_id": {
-              "label": "Rerank model",
-              "description": "Optional reranker for the overview's retrieved source pool. When set, the most relevant sources are selected before synthesis. Leave empty for plain dense ranking."
-            },
-            "overview_groundedness_model_id": {
-              "label": "Groundedness model",
-              "description": "Optional completion model that scores each overview answer 0..1 for how well its claims are supported by the cited sources, flagging unsupported claims and contradictions. Adds one LLM call per answer. Leave empty to skip the check."
-            },
-            "enable_deep_research": {
-              "label": "Expose research",
-              "description": "Add a research tool that writes a structured, cited report: it plans sub-questions, runs a deep_retrieve loop for each, and synthesizes the evidence into multi-section prose with [n] citations. The deepest and most costly strategy (several multi-hop retrievals plus synthesis), so it is opt-in. Requires a model below."
-            },
-            "research_model_id": {
-              "label": "Research model",
-              "description": "Completion model used to plan sub-questions, judge relevance in each deep_retrieve loop, and write the final cited report. Required when research is enabled."
-            },
-            "research_groundedness_model_id": {
-              "label": "Groundedness model",
-              "description": "Optional completion model that scores each research report 0..1 for how well its claims are supported by the cited sources, flagging unsupported claims and contradictions. Adds one LLM call per report. Leave empty to skip the check."
-            },
-            "enable_recent_changes": {
-              "label": "Expose list_recent_changes",
-              "description": "Add a list_recent_changes tool — the omvärldsbevakning 'what's new' feed. Lists documents recently added or changed across this server's knowledge spaces, ordered by change time (no query, no model). Useful for monitoring crawled sources for new or updated content."
-            },
-            "enable_file_upload": {
-              "label": "Chat file uploads",
-              "description": "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's knowledge spaces. Uploaded files use the knowledge spaces' embedding model; pick a chat model below."
-            },
-            "file_embedding_model_id": {
-              "label": "Uploaded-file embedding model",
-              "description": "Derived from the server's knowledge spaces."
-            },
-            "file_completion_model_id": {
-              "label": "Uploaded-file chat model",
-              "description": "Completion model used for qa and summarize over uploaded files."
-            },
-            "file_groundedness_model_id": {
-              "label": "Groundedness model",
-              "description": "Optional completion model that scores qa answers over uploaded files 0..1 for how well their claims are supported by the cited passages. Adds one LLM call per answer. Leave empty to skip the check."
-            },
-            "enable_feed_search": {
-              "label": "Expose search_feeds",
-              "description": "Add a search_feeds tool for RSS/Atom feed entries: topical search plus a recency listing (latest first), with publish-date and category filters and structured per-entry records. Use when the Knowledge space holds feed sources."
-            },
-            "enable_browse_documents": {
-              "label": "Expose browse_documents",
-              "description": "Add a browse_documents tool that enumerates, counts, and pages through documents by metadata (full-text term, title substring, date range, type) — answering 'list all documents about X' and 'how many documents mention Y', which ranked search can't. SQL over the document set, no model required."
-            },
-            "enable_get_document": {
-              "label": "Expose get_document",
-              "description": "Add a get_document tool that returns one document's full text by exact id or URL. Pairs with browse_documents (and search_knowledge) so the model can read a whole document after locating it. No model required."
-            },
-            "enable_get_lineage": {
-              "label": "Expose get_lineage",
-              "description": "Add a get_lineage tool that traces a search hit or document back to its origin — owning document (with content hash and index timestamps), collection, data source, crawl configuration, the crawl run that last saw it, and the recent per-URL fetch history. The provenance/trust companion to search: 'where does this information come from and how fresh is it?'. Exact lookup, no model required."
-            },
-            "enable_expand_context": {
-              "label": "Expose expand_context",
-              "description": "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required."
-            },
-            "enable_tabular": {
-              "label": "Dataset tools",
-              "description": "Add the dataset tools (list_datasets, inspect_dataset, query_dataset, assert_dataset) for tabular files (csv/xlsx) in this server's knowledge spaces — the model discovers tables, inspects their schema, and runs sandboxed DuckDB SQL against them. Tabular files never appear in text search; these tools are how structured data is reached. No model required."
-            },
-            "enable_estimate_cost": {
-              "label": "Expose estimate_cost",
-              "description": "Add an estimate_cost tool that prices one call to a retrieval/synthesis tool (search_knowledge, deep_retrieve, overview, research, qa) from this deployment's own usage history — so the model can pick the cheapest strategy that answers the question instead of recursing into the most expensive one blind. Read-only, no model required."
-            },
-            "enable_file_ingest": {
-              "label": "Expose ingest_documents",
-              "description": "Add an ingest_documents tool that durably adds files to this server's knowledge space from (signed) HTTPS URLs — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required."
-            },
-            "groundedness_sample_percent": {
-              "label": "Groundedness sampling (%)",
-              "description": "When a groundedness model is configured (overview, research, or uploaded-file qa), score only this percentage of answers, to cap the extra LLM cost. 100 scores every answer; 20 scores one in five. No effect unless a groundedness model is set."
-            }
-          }
-        },
-        "file-workbench": {
-          "parameters": {
-            "pinned_collections": {
-              "label": "Extra knowledge spaces",
-              "description": "Optional standing knowledge spaces this endpoint also searches, alongside uploaded files. Their embedding model is used for uploaded files too. An API-key grant can further narrow which of these a given integration reaches."
-            },
-            "enable_file_upload": {
-              "label": "Accept file uploads",
-              "description": "Callers ingest files into a chat session and ask about them with qa/summarize. Always on for this template."
-            },
-            "embedding_model_id": {
-              "label": "Embedding model",
-              "description": "Registered embedding model used for uploaded files. When you pin knowledge spaces it is taken from them automatically."
-            },
-            "completion_model_id": {
-              "label": "Chat model",
-              "description": "Registered completion model used for qa and summarize."
-            },
-            "file_ttl_hours": {
-              "label": "File TTL (hours)",
-              "description": "How long uploaded files live before automatic cleanup."
-            },
-            "max_files_per_session": {
-              "label": "Max concurrent files per chat session",
-              "description": "Soft cap; the REST endpoint returns HTTP 429 when reached."
-            },
-            "skip_session_check": {
-              "label": "Skip session check (unsafe)",
-              "description": "For MCP clients that cannot send a stable session header. Files become host-scoped and permanent; TTL and per-session cap are ignored."
-            }
-          }
-        },
-        "audio-transcription": {
-          "parameters": {
-            "pinned_collections": {
-              "label": "Extra knowledge spaces",
-              "description": "Optional standing knowledge spaces this endpoint also searches, alongside the transcript. Their embedding model is used for transcripts too. An API-key grant can further narrow which of these a given integration reaches."
-            },
-            "enable_file_upload": {
-              "label": "Accept file uploads",
-              "description": "Callers upload audio into a chat session; it's transcribed and indexed for transcribe/qa/summarize. Always on for this template."
-            },
-            "embedding_model_id": {
-              "label": "Embedding model",
-              "description": "Registered embedding model used to index transcripts (so qa works). When you pin knowledge spaces it is taken from them automatically."
-            },
-            "completion_model_id": {
-              "label": "Chat model",
-              "description": "Registered completion model used for qa and summarize over the transcript."
-            },
-            "transcription_model_id": {
-              "label": "Transcription model",
-              "description": "Registered transcription model that turns uploaded audio into text at ingest time (register one under Providers — e.g. KB-Whisper for Swedish audio)."
-            },
-            "file_ttl_hours": {
-              "label": "File TTL (hours)",
-              "description": "How long uploaded audio + transcripts live before automatic cleanup."
-            },
-            "max_files_per_session": {
-              "label": "Max concurrent files per chat session",
-              "description": "Soft cap; the upload endpoint returns HTTP 429 when reached."
-            },
-            "skip_session_check": {
-              "label": "Skip session check (unsafe)",
-              "description": "For MCP clients that cannot send a stable session header. Files become host-scoped and permanent; TTL and per-session cap are ignored."
-            }
-          }
-        },
-        "grounding": {
-          "parameters": {
-            "organization_name": {
-              "label": "Organization name",
-              "description": "Shown to the LLM as the deployment's organization. E.g. 'Acme Corp'."
-            },
-            "language": {
-              "label": "Language (BCP-47)",
-              "description": "Locale tag used to format the date and pick label language (sv → Swedish, otherwise English). E.g. 'sv-SE'."
-            },
-            "timezone": {
-              "label": "Timezone (IANA)",
-              "description": "IANA timezone for the day boundary. E.g. 'Europe/Stockholm'."
-            },
-            "extra_context": {
-              "label": "Extra context (markdown)",
-              "description": "Free-form markdown appended to the response. Use for deployment-specific terminology, fiscal year, primary website, or anything else the LLM should always know."
-            }
-          }
-        },
-        "open-eplatform": {
-          "parameters": {
-            "municipalityName": {
-              "label": "Municipality",
-              "description": "Municipality this Open ePlatform MCP server represents."
-            },
-            "collection": {
-              "label": "Knowledge space",
-              "description": "Knowledge space that holds the Open ePlatform crawl for this municipality. The knowledge space's sources must all use crawlType=open_eplatform."
-            }
-          }
-        }
-      },
-      "deepRetrieveNeedsModel": "Add a chat model under Providers first to use deep_retrieve.",
-      "deepRetrieveNeedsRerank": "Add a rerank model under Providers first to use deep_retrieve."
-    },
-    "setupReadiness": {
-      "title": "Data readiness",
-      "readyHint": "Indexed data is ready. The MCP tool can return real results.",
-      "pendingHint": "The MCP server exists, but the first crawl still needs to finish before results appear.",
-      "collectionLabel": "Knowledge space",
-      "sourceLabel": "Source",
-      "indexedLabel": "Indexed",
-      "indexedCount": "{count} records",
-      "latestRunLabel": "Latest run",
-      "noRun": "No run yet",
-      "missing": "Missing",
-      "state": {
-        "misconfigured": "needs attention",
-        "not_started": "not started",
-        "queued": "queued",
-        "running": "running",
-        "failed": "failed",
-        "ready": "ready"
-      }
-    },
-    "keysWithAccess": {
-      "title": "Grants using this endpoint",
-      "subtitle": "Active grants with the MCP surface whose capability scope reaches at least one tool on this endpoint. What each one sees here is narrowed by its own collection and capability scope.",
-      "emptyTitle": "No grants reach this endpoint yet",
-      "emptyDescription": "Create a grant on the Access page; pick this endpoint in its scope (or use a global grant).",
-      "manageLink": "Manage in Access →",
-      "colName": "Name",
-      "colToken": "Token",
-      "colScope": "Scope",
-      "notGovernedTitle": "Not governed by Access grants",
-      "notGovernedPublic": "This endpoint is public (no authentication) — any client can reach it, so there are no grants to manage.",
-      "notGovernedOauth": "This endpoint is OAuth-fronted — callers authenticate with an OAuth token, not an Access grant.",
-      "scopedBadge": "Scoped",
-      "unscopedBadge": "Unscoped"
-    },
-    "dcat": {
-      "title": "DCAT publishing",
-      "description": "Publish this endpoint's files as a DCAT-AP-SE catalog and a DCAT-AP Feeds change stream. The catalog URL is what you register as a harvest source at admin.dataportal.se.",
-      "enableButton": "Enable DCAT",
-      "publishButton": "Publish",
-      "saveButton": "Save",
-      "disableButton": "Disable",
-      "cancelButton": "Cancel",
-      "authWarning": "This endpoint requires authentication. dataportal.se's harvester sends no credentials, so it can only harvest endpoints with auth mode “none”. Authenticated consumers (e.g. another Ladan) still work with an access key.",
-      "catalogUrlLabel": "Catalog (RDF/XML)",
-      "catalogUrlHint": "Register this URL at admin.dataportal.se. Validate it first in DIGG's sandbox.",
-      "feedUrlLabel": "Change feed (DCAT-AP Feeds)",
-      "feedUrlHint": "Incremental LDES stream of created, updated, and deleted datasets. Draft standard.",
-      "copyAria": "Copy URL",
-      "catalogTitleLabel": "Catalog title",
-      "catalogTitlePlaceholder": "The municipality's knowledge catalog",
-      "catalogDescriptionLabel": "Catalog description",
-      "catalogDescriptionPlaceholder": "Documents and data files published by the municipality.",
-      "publisherNameLabel": "Publisher",
-      "publisherNamePlaceholder": "Example Municipality",
-      "publisherTypeLabel": "Publisher type",
-      "publisherType": {
-        "LocalAuthority": "Municipality (local authority)",
-        "RegionalAuthority": "Region (regional authority)",
-        "NationalAuthority": "National authority",
-        "Company": "Company",
-        "NonProfitOrganisation": "Non-profit organisation",
-        "Academia-ScientificOrganisation": "Academic or scientific organisation"
-      },
-      "toastSaved": "DCAT publishing saved.",
-      "toastDisabled": "DCAT publishing disabled.",
-      "toastError": "Could not update DCAT publishing."
     }
   },
   "SearchHits": {
@@ -2859,7 +1970,6 @@
       "grantsEmptyTitle": "No grants yet",
       "grantsEmpty": "No grant reaches this knowledge space yet. Create one to make it searchable from an AI tool.",
       "emptyDescription": "This knowledge space is reachable through its paired knowledge endpoint.",
-      "destinationChat": "Chat endpoint",
       "destinationNone": "No destination",
       "allSpaces": "All spaces",
       "manageLink": "Manage",
@@ -3105,8 +2215,8 @@
       "editButton": "Edit",
       "newTitle": "Add Eneo connection",
       "editTitle": "Edit Eneo connection",
-      "newDescription": "Store an Eneo instance's base URL and a service API key. The key is encrypted at rest.",
-      "editDescription": "Update the label or base URL. Leave the key blank to keep the stored one.",
+      "newDescription": "Store an Eneo instance base URL and an admin API key. Ladan tests the key against the instance before saving it. The key is encrypted at rest.",
+      "editDescription": "Update the label or base URL. Leave the key blank to keep the stored one. Changing the key or the address tests them against the instance before saving.",
       "saving": "Saving…",
       "saveButton": "Save",
       "labelLabel": "Label",
@@ -3125,19 +2235,16 @@
       "deleteConfirm": "Delete the Eneo connection “{label}”? Unprovision grants bound to its spaces first.",
       "deleteConfirmButton": "Delete",
       "toastDeleted": "Connection deleted",
-      "toastDeleteFailed": "Could not delete the connection"
+      "toastDeleteFailed": "Could not delete the connection",
+      "validationFailedTitle": "Connection not saved"
     },
     "compat": {
       "title": "Known caveats",
-      "subtitle": "A few surfaces need unreleased Eneo support. Everything else works against a released Eneo.",
+      "subtitle": "One caveat depends on how Eneo is deployed. Everything else works against a released Eneo.",
       "rows": {
-        "fileWorkbench": {
-          "name": "Ask an attached file (temporary)",
-          "note": "question, summarize, or run SQL against a file attached in chat, without saving it. Needs Eneo to stage attachments and hand file URLs to the tools."
-        },
-        "ingestFromChat": {
-          "name": "Index an attached file (durable)",
-          "note": "save a file attached in chat into the knowledge space. Needs Eneo to hand signed file URLs to the model."
+        "fileReferenceStorage": {
+          "name": "Attached files in the tools",
+          "note": "questioning, summarizing, or indexing a file attached in chat needs Eneo to have object storage configured. With no stored original Eneo passes only the extracted text, so there is no download URL to hand to the tools."
         }
       }
     }
@@ -3214,7 +2321,9 @@
       "subtitle": "Basic details and language for this instance.",
       "instanceCard": "Instance",
       "instanceName": "Instance name",
-      "instanceNameHint": "Shown in the window title and in shared chat-endpoints.",
+      "instanceNameHint": "Shown in the window title and in surfaces that read the instance profile.",
+      "groundingContext": "Context for assistants",
+      "groundingContextHint": "Free-form text (markdown) the get_chat_grounding tool always appends — terminology, fiscal year, primary website.",
       "address": "Address",
       "copyAddress": "Copy address",
       "timezone": "Time zone",
@@ -3248,7 +2357,7 @@
     },
     "branding": {
       "title": "Branding",
-      "subtitle": "How the instance looks to users and staff in chat endpoints.",
+      "subtitle": "How the instance looks to users and staff in connected tools.",
       "appearanceCard": "Appearance",
       "logo": "Logo",
       "logoHint": "SVG or PNG, at least 128×128 px. Shown in the chat header.",
@@ -3268,7 +2377,7 @@
       "accentOchre": "Ochre",
       "displayName": "Chat display name",
       "welcome": "Welcome greeting",
-      "noConsumerHint": "Branding is exposed via the API to chat-endpoints. No resident-facing surfaces in this instance render it yet."
+      "noConsumerHint": "Branding is exposed via the API to connected tools. No resident-facing surfaces in this instance render it yet."
     }
   },
   "Provisioned": {
@@ -3301,11 +2410,18 @@
       "grantLabel": "Grant",
       "serversSectionTitle": "Endpoint",
       "noServers": "No endpoint provisioned for this connection yet.",
+      "adminSurfaceSectionTitle": "Admin surface",
       "editContent": "Edit content",
       "setupButton": "Set up",
       "setupRunning": "Setting up…",
       "setupToastDone": "Connection set up.",
       "setupToastFailed": "Could not set up the connection."
+    },
+    "adminSurface": {
+      "mcpLabel": "MCP address",
+      "openapiLabel": "OpenAPI tool server",
+      "copy": "Copy",
+      "hint": "The surface answers for any key carrying the OpenWebUI administration capability. Paste the OpenAPI address as a tool server in OpenWebUI."
     },
     "content": {
       "metaTitle": "OpenWebUI content",
@@ -3420,6 +2536,7 @@
       "testUnreachable": "Could not reach OpenWebUI at that URL.",
       "testError": "OpenWebUI returned an error. Check the URL and token.",
       "autoSetupNote": "Ladan sets the connection up automatically: a callback key, the file bridge, and ready-made knowledge slash-commands. You then provision knowledge spaces to specific models from Access.",
+      "modelAdminAlwaysOn": "Model administration is always available on the connection's admin surface — no endpoint needs to be created. The address is shown on the connection card.",
       "modelAdminAdvanced": "Model administration",
       "modelAdminOn": "On",
       "modelAdminLabel": "Also let Ladan manage this instance's models",
@@ -3475,10 +2592,10 @@
     }
   },
   "Services": {
-    "metaTitle": "AI services",
-    "title": "AI services",
+    "metaTitle": "Knowledge services",
+    "title": "Knowledge services",
     "subtitle": "The full offer to your users: what the service can do, what it knows, and where it can be used.",
-    "buildService": "Build an AI service",
+    "buildService": "Build a knowledge service",
     "explainer": {
       "trigger": "How a service fits together",
       "title": "The service is the operator's unit of responsibility",
@@ -3525,11 +2642,9 @@
     "mode": {
       "direct_mcp": "Direct MCP",
       "managed_integration": "Managed integration",
-      "completion_chat": "Completion chat",
       "short": {
         "direct_mcp": "Direct MCP",
-        "managed_integration": "Integration",
-        "completion_chat": "Chat"
+        "managed_integration": "Integration"
       }
     },
     "openService": "Open the service",
@@ -3541,9 +2656,7 @@
     "channel": {
       "integration": "Available in {vendor} via {connection}",
       "integrationBare": "Available in {vendor}",
-      "chat": "Served by the chat endpoint {name}",
       "managedPending": "Managed publication is not connected yet",
-      "chatPending": "Chat channel is not connected yet",
       "mcp": "Direct MCP access"
     },
     "openGrant": "Open the grant",
@@ -3565,7 +2678,8 @@
         "attention": "Needs action",
         "draft": "Draft",
         "building": "Building",
-        "updating": "Updating"
+        "updating": "Updating",
+        "archived": "Archived"
       },
       "archivedBadge": "Archived",
       "meta": {
@@ -3573,7 +2687,8 @@
         "setPurpose": "Set purpose",
         "noAudience": "No audience",
         "setAudience": "Set audience",
-        "updated": "Updated {time}"
+        "updated": "Updated {time}",
+        "noTags": "No tags"
       },
       "testService": "Test the service",
       "openSpace": "Open {integration} space",
@@ -3582,21 +2697,23 @@
           "ready": "Ready to use",
           "attention": "Needs action",
           "draft": "Draft",
-          "building": "Building — content is indexing",
-          "updating": "Updating — new content is indexing"
+          "building": "Building, content is indexing",
+          "updating": "Updating, new content is indexing"
         },
         "metCount": "{met} of {total} requirements",
         "knowledgeTitle": "Knowledge attached",
+        "knowledgeNotNeededTitle": "No knowledge space needed",
+        "knowledgeNotNeededSub": "{path, select, ephemeral {The service works on what the caller attaches in the conversation.} external {The service searches open data portals outside Ladan.} both {The service works on caller-attached files and searches open data portals outside Ladan.} other {No capabilities that read a knowledge space are enabled.}}",
         "synced": "synced {time}",
         "noSourceProblems": "no source problems",
         "behaviorTitle": "Behavior set",
-        "behaviorSub": "{groups} enabled — applies to every channel",
+        "behaviorSub": "{groups} enabled. Applies to every channel.",
         "channelsTitle": "{count, plural, =0 {Not published in any channel} =1 {Published in 1 channel} other {Published in # channels}}",
         "purposeTitle": "Purpose missing",
-        "purposeSub": "Recommended — shown to everyone who manages the service and describes what it is for.",
+        "purposeSub": "Recommended. Shown to everyone who manages the service and describes what it is for.",
         "purposeAction": "Set",
         "audienceTitle": "Audience missing",
-        "audienceSub": "Recommended — steers insights and evaluations toward the right users.",
+        "audienceSub": "Recommended. Steers insights and evaluations toward the right users.",
         "audienceAction": "Set",
         "stateMet": "met",
         "stateUnmet": "needs attention"
@@ -3623,28 +2740,28 @@
         "readyTitle": "Service ready",
         "readyBody": "Everything looks good. This channel has no launchable user surface in Ladan.",
         "publishFailedTitle": "Publishing failed",
-        "publishFailedBody": "The channel {label} could not be published. The error is recorded on the channel — retry from there.",
+        "publishFailedBody": "The channel {label} could not be published. The error is recorded on the channel, retry from there.",
         "publishFailedCta": "Go to channels"
       },
       "followsPolicy": "follows the service policy",
       "issue": {
-        "noKnowledge": "The service has no knowledge yet — attach at least one collection.",
+        "noKnowledge": "The service has no knowledge yet. Attach at least one collection.",
         "noChannel": "The knowledge is indexed but not published to any channel.",
-        "channelOutOfSync": "The channel {label} is out of sync — the tool serves an older configuration.",
+        "channelOutOfSync": "The channel {label} is out of sync. The tool serves an older configuration.",
         "channelWaiting": "The channel {label} is not served by any tool right now.",
         "channelRevoked": "The channel {label} points at a revoked grant.",
         "channelScopeExceeded": "The channel {label} reaches {count, plural, =1 {1 collection} other {# collections}} outside this service's knowledge.",
         "channelScopeMissing": "The channel {label} is missing {count, plural, =1 {1 knowledge space} other {# knowledge spaces}} declared by the service.",
         "channelUnrestricted": "The channel {label} is unrestricted. A service channel must follow the service policy exactly.",
         "channelCapabilityMismatch": "The channel {label} has capabilities that differ from the service's behavior policy.",
-        "channelModeMismatch": "The channel {label} is connected to a tool its channel type does not declare — the service no longer controls where its knowledge is delivered.",
+        "channelModeMismatch": "The channel {label} is connected to a tool its channel type does not declare. The service no longer controls where its knowledge is delivered.",
         "grantLink": "Open the grant",
         "sourceAttention": "{collection} has {count, plural, =1 {1 source} other {# sources}} needing attention.",
         "collectionLink": "Open the collection",
-        "noDocuments": "No documents yet — upload content so the service has something to answer from",
+        "noDocuments": "No documents yet. Upload content so the service has something to answer from",
         "publishFailed": "Publishing {label} failed: {error}",
         "documentsFailed": "{count, plural, one {# document} other {# documents}} could not be indexed",
-        "migrationUnreviewed": "This service was created from an existing grant — review purpose, audience, and destination"
+        "migrationUnreviewed": "This service was created from an existing grant. Review purpose, audience, and destination"
       },
       "knowledgeTitle": "Knowledge",
       "knowledgeLede": "The collections the service answers from.",
@@ -3675,26 +2792,34 @@
       "uploadCollapsedCount": "{count, plural, =1 {1 document} other {# documents}}",
       "collectionMenuAria": "Actions for {name}",
       "detachCollection": "Detach",
-      "detachCollectionHint": "The collection is only removed from the service — no content is deleted.",
+      "detachCollectionHint": "The collection is only removed from the service. No content is deleted.",
       "behaviorTitle": "Behavior",
-      "behaviorLede": "What the service may do. The policy applies to every channel — you change it in one place.",
+      "behaviorLede": "What the service may do. The policy applies to every channel and is changed in one place.",
       "behavior": {
         "group": {
-          "knowledge": "Knowledge",
-          "dataset": "Datasets",
-          "tools": "Tools"
+          "answerFromKnowledge": "Answer from knowledge",
+          "analyzeFiles": "Analyze attached files",
+          "transcribeAudio": "Transcribe audio",
+          "queryDatasets": "Query datasets",
+          "maintainKnowledge": "Receive and maintain knowledge",
+          "monitoredSources": "Monitored sources and e-services",
+          "searchOpenData": "Search open data"
         },
         "groupDescription": {
-          "knowledge": "Answers with retrieval from attached collections, with source citations.",
-          "dataset": "Direct questions against structured data in attached datasets.",
-          "tools": "Lets the service act through connected tools — file workbench, audio, feeds, and e-services."
+          "answerFromKnowledge": "Answers by retrieving from the attached knowledge spaces, with citations.",
+          "analyzeFiles": "Reads files the caller attaches in the conversation. Nothing is retained.",
+          "transcribeAudio": "Turns speech into text in attached audio files and answers on the content.",
+          "queryDatasets": "Direct queries against structured data in attached datasets.",
+          "maintainKnowledge": "Lets the service accept new documents and add them to its knowledge durably.",
+          "monitoredSources": "Searches monitored feeds and the municipality's e-services.",
+          "searchOpenData": "Searches open data portals outside Ladan."
         },
         "lastGroupLocked": "At least one behavior must stay enabled.",
         "toastUpdated": "Behavior updated.",
         "toastErrorFallback": "Behavior could not be updated.",
         "datasetHint": {
-          "text": "{count, plural, one {# dataset or tabular file is connected} other {# datasets or tabular files are connected}} to the service's knowledge, but Datasets is off. Without the capability the service cannot query structured data directly.",
-          "cta": "Turn on Datasets"
+          "text": "{count, plural, one {# dataset or table file is attached} other {# datasets or table files are attached}} to the service's knowledge, but the \"Query datasets\" behavior is off. Without it the service cannot query structured data directly.",
+          "cta": "Turn on Query datasets"
         }
       },
       "behaviorSyncNote": "Policy changes update the channels' grants automatically.",
@@ -3704,23 +2829,51 @@
       "noChannelsBody": "The service is a draft and is not available to users yet. Create a direct MCP channel or publish it through an integration.",
       "noChannelsCta": "Publish to a chat tool via integrations",
       "revokedBadge": "Revoked",
-      "channelFunctions": "functions: {functions}",
       "moreModes": "More modes",
       "channelMenuAria": "Actions for channel {label}",
       "rotateChannel": "Rotate key",
+      "diagnoseChannel": "Diagnose access",
+      "diagnoseChannelHint": "See exactly what the channel reaches, simulate a user's access, and identify a key.",
+      "diagnosis": {
+        "title": "Diagnose access",
+        "lede": "The ceiling resolves exactly as it does on the wire. Simulate a user's roles and groups, or identify which channel a key belongs to.",
+        "revoked": "Revoked",
+        "abacActive": "ABAC active",
+        "slice": "Slice: {tags}",
+        "collections": "Knowledge spaces (machine-to-machine)",
+        "collectionsSimulated": "Knowledge spaces (simulated user)",
+        "noCollections": "The service declares no knowledge spaces.",
+        "reason": {
+          "ok": "Reachable",
+          "abacNarrowed": "ABAC-narrowed for this user",
+          "clampedEmpty": "Empty ceiling — no claims matched"
+        },
+        "simulatorLabel": "Simulate a user (roles and groups, comma-separated)",
+        "rolesPlaceholder": "Roles, e.g. hr,finance",
+        "groupsPlaceholder": "Groups",
+        "simulate": "Simulate",
+        "resetSimulation": "Show without a user",
+        "probeLabel": "Identify a key (never validated against the channel)",
+        "probeButton": "Identify",
+        "probeUnknown": "The key is not recognised — mistyped or revoked.",
+        "probeThisChannel": "The key is this channel's own.",
+        "probeOtherService": "The key belongs to another service: {slug}.",
+        "probeStandalone": "The key is valid but belongs to no service channel.",
+        "loading": "Resolving the ceiling…"
+      },
       "rotateChannelHint": "Creates a new key and shows it once. The previous one stops working immediately.",
       "rotateChannelConfirmTitle": "Rotate the key for {label}?",
-      "rotateChannelConfirmBody": "The previous key stops working immediately. The new one is shown once — store it somewhere safe.",
+      "rotateChannelConfirmBody": "The previous key stops working immediately. The new one is shown once, store it somewhere safe.",
       "rotateChannelConfirm": "Rotate",
       "detachChannel": "Detach",
       "detachChannelBlocked": "Open the grant and revoke or unpublish it first.",
-      "detachChannelHint": "The channel is removed from the service — the grant and knowledge remain.",
+      "detachChannelHint": "The channel is removed from the service. The grant and knowledge remain.",
       "detachChannelConfirmTitle": "Detach the channel {label}?",
       "detachChannelConfirmBody": "A channel can only be removed after its grant has been revoked or unpublished, so no live delivery is left behind.",
       "detachChannelConfirm": "Detach",
       "toastChannelDetached": "The channel was detached.",
       "qualityTitle": "Quality",
-      "qualityLede": "Is the service useful, grounded, and healthy — not just running.",
+      "qualityLede": "Is the service useful, grounded, and healthy, not just running.",
       "quality": {
         "queriesLabel": "Questions · 7 d",
         "groundedLabel": "Grounded answers",
@@ -3731,30 +2884,38 @@
         "noQueriesValue": "No questions yet",
         "vsPriorWeek": "vs the previous week",
         "firstWeek": "first measured week",
-        "zeroHitShare": "{pct} % without a source hit —",
         "seeEvaluations": "see evaluations",
         "healthOk": "No problems",
         "healthIssues": "{count, plural, =1 {1 source needs attention} other {# sources need attention}}",
-        "noKnowledge": "no knowledge attached yet"
+        "noKnowledge": "no knowledge attached yet",
+        "zeroHitShareNoLink": "{pct} % without a source hit",
+        "gapsLabel": "Open gaps",
+        "gapsReview": "Review the gaps",
+        "gapsNone": "no open gaps right now",
+        "gapsNeedInsightsRole": "requires the Insights permission",
+        "evalLastLabel": "Latest evaluation:",
+        "evalNever": "Never evaluated",
+        "evalCreate": "Create an evaluation",
+        "evalMetricRetrieval": "hit precision {value}",
+        "evalMetricMrr": "MRR {value}",
+        "evalMetricAnswer": "answer quality {value}",
+        "evalMetricToolflow": "tool-call rate {pct} %"
       },
       "technicalTitle": "Technical details",
       "technicalHint": "Grants & endpoints · for troubleshooting",
       "technicalAccessLabel": "grant",
       "technicalEndpointLabel": "endpoint",
-      "technicalChatEndpointLabel": "chat endpoint",
       "technicalGeneratedByService": "generated by the service",
       "technicalFootnote": "Generated grants follow the service policy and cannot be edited separately.",
       "copyEndpointAria": "Copy the endpoint URL for {name}",
       "technicalGrants": "Access",
       "technicalEndpoints": "Endpoints",
-      "technicalChat": "Chat endpoints",
       "technicalIntegrations": "Integrations",
       "technicalInsights": "Open insights",
-      "technicalEvaluations": "Open evaluations",
       "economySummary": "Serving cost across the service's channels, last 30 days:",
       "economyLink": "Open costs",
       "edit": "Edit service",
-      "editTitle": "Edit AI service",
+      "editTitle": "Edit knowledge service",
       "editBody": "Purpose, audience, and behavior belong to the service. Behavior changes are applied to every active channel.",
       "editName": "Name",
       "editPurpose": "Purpose (optional)",
@@ -3768,7 +2929,7 @@
       "unarchive": "Restore",
       "unarchiveHint": "The service appears in the list again.",
       "delete": "Delete",
-      "deleteHint": "Only drafts without channels can be deleted — no channels are left live, and knowledge and grants are never deleted.",
+      "deleteHint": "Only drafts without channels can be deleted. No channels are left live, and knowledge and grants are never deleted.",
       "deleteBlocked": "Remove every channel before deleting this draft.",
       "deleteConfirmTitle": "Delete the service?",
       "deleteConfirmBody": "Only a draft with no channels can be deleted. Knowledge spaces are kept.",
@@ -3782,12 +2943,17 @@
       "indexingChip": "Indexing {ready}/{total}",
       "testInEneo": "Test in Eneo",
       "openDestination": "Open destination",
-      "channelDestination": "Published to {space}",
+      "destinationRole": {
+        "space": "Space",
+        "assistant": "Assistant",
+        "model": "Model",
+        "generic": "Destination"
+      },
       "accessAcknowledged": "access acknowledged {time} by {actor}",
       "publishErrorLine": "The last channel operation failed: {error}",
       "unpublishChannel": "Unpublish",
       "unpublishChannelHint": "Removes the service from its destination, revokes the grant, and removes the channel.",
-      "unpublishChannelBlocked": "The channel is already revoked — detach it instead.",
+      "unpublishChannelBlocked": "The channel is already revoked. Detach it instead.",
       "unpublishChannelConfirmTitle": "Unpublish {label}?",
       "unpublishChannelConfirmBody": "The service's tools are removed from the destination, the dedicated grant is revoked, and the channel disappears. You can publish again at any time.",
       "unpublishChannelConfirm": "Unpublish",
@@ -3798,14 +2964,14 @@
         "retrySucceeded": "The channel is synchronized",
         "publishCta": "Publish the service",
         "publishTitle": "Publish the service",
-        "publishLede": "Choose a destination — direct MCP access or a connected integration. A new dedicated grant is minted, locked to exactly the service's knowledge and capabilities.",
+        "publishLede": "Choose a destination: direct MCP access or a connected integration. A new dedicated grant is minted, locked to exactly the service's knowledge and capabilities.",
         "publishConfirm": "Publish",
         "publishing": "Publishing …",
-        "publishFailed": "Publishing failed — the channel remains and can be retried",
+        "publishFailed": "Publishing failed. The channel remains and can be retried",
         "publishSucceeded": "The service is published"
       },
       "migration": {
-        "title": "Imported service — review before it counts as ready",
+        "title": "Imported service. Review before it counts as ready",
         "body": "This service was created automatically from an existing grant. Check purpose, audience, knowledge, and destination, then confirm the review.",
         "confirmCta": "Mark as reviewed",
         "confirmed": "The service is reviewed",
@@ -3817,15 +2983,82 @@
           "access": "Access boundary is acknowledged"
         }
       },
-      "editBehaviorNote": "Behaviour — what the service may do — is changed with the switches under Behaviour on the service page."
+      "editBehaviorNote": "Behaviour, meaning what the service may do, is changed with the switches under Behaviour on the service page.",
+      "syncChannel": "Sync now",
+      "syncChannelHint": "Pushes the service's knowledge and functions to the destination again. Use when the channel is out of sync.",
+      "policyTab": "Models",
+      "upstream": {
+        "checkNow": "Check",
+        "checkDone": "Checked.",
+        "checkedAt": "checked {time}",
+        "neverChecked": "never checked",
+        "failed": "That did not work.",
+        "resync": "Re-sync",
+        "synced": "Channel synced.",
+        "unpublish": "Unpublish",
+        "unpublishConfirm": "Remove Ladan's record?",
+        "unpublished": "Channel unpublished.",
+        "cancel": "Cancel",
+        "state": {
+          "ok": "Present at the destination",
+          "target_missing": "Target missing",
+          "tools_detached": "Tools detached",
+          "surface_missing": "Assistant missing",
+          "extra_attachments": "Also enabled elsewhere",
+          "unauthorized": "Key refused",
+          "unreachable": "Unreachable",
+          "unknown": "Unknown"
+        },
+        "fault": {
+          "target_missing": {
+            "title": "The target no longer exists",
+            "body": "The knowledge space or model this service was published to has been deleted at the destination. Re-sync to recreate it, or unpublish to drop Ladan's record."
+          },
+          "tools_detached": {
+            "title": "Ladan's tools are detached",
+            "body": "The target is still there, but the MCP server Ladan registered has been removed from it. The service no longer answers with its knowledge. If that was a mistake, a re-sync reattaches it; if it was deliberate, unpublishing drops Ladan's record without touching the destination."
+          },
+          "surface_missing": {
+            "title": "The assistant is missing",
+            "body": "The knowledge space is still there, but the assistant this service was attached to has been deleted. Nobody can reach the service until one exists. Re-sync to create one, or unpublish."
+          },
+          "extra_attachments": {
+            "title": "The channel reaches further than what was published",
+            "body": "The service's MCP server is enabled in more places than the recorded destination — someone at the receiving end added it themselves. Access is still governed by the channel's key, but more users can reach the service than was confirmed at publication. Approve the reach if it is intended, or remove the attachment at the destination."
+          },
+          "unauthorized": {
+            "body": "The connection's key was refused, so we cannot read the destination. That says nothing about the provisioning — check the key on the integration page."
+          },
+          "unreachable": {
+            "body": "The destination did not answer, so the status is unknown. That says nothing about the provisioning."
+          }
+        },
+        "extraKind": {
+          "space": "Space",
+          "server_duplicate": "Copied server entry",
+          "assistant": "Assistant"
+        },
+        "extraOpen": "Open at the destination",
+        "extraAcknowledge": "Approve reach",
+        "extraAcknowledgeConfirm": "Approve that the channel also reaches the places above?",
+        "extraAcknowledged": "Reach approved.",
+        "extraScope": "swept {count, plural, one {# other space} other {# other spaces}}",
+        "extraTruncated": "not all spaces could be checked",
+        "enabledOn": "Enabled on",
+        "enablement": {
+          "active": "Active",
+          "detached": "Detached",
+          "discovered": "Enabled at the destination — not by Ladan"
+        }
+      }
     },
     "builder": {
       "eyebrow": "Service builder",
-      "newMetaTitle": "New AI service",
+      "newMetaTitle": "New knowledge service",
       "setupMetaTitle": "Service builder",
-      "newTitle": "New AI service",
+      "newTitle": "New knowledge service",
       "newLede": "Describe what the service should do. The draft is saved immediately — you can continue at any time.",
-      "backToServices": "AI services",
+      "backToServices": "Knowledge services",
       "draftPersists": "Everything you do here is saved as you go. You can leave the page and continue later.",
       "back": "Back",
       "purpose": {
@@ -3839,16 +3072,16 @@
         "audiencePlaceholder": "Employees across the municipality",
         "owner": "Owner: {name}",
         "explainerEyebrow": "How a service fits together",
-        "explainerKnowledge": "Knowledge — the documents and sources the service answers from.",
+        "explainerKnowledge": "Inputs — how content reaches the service: attached files, a knowledge space, datasets, or external sources.",
         "explainerBehavior": "Behaviour — the service's capabilities, the minimum by default.",
         "explainerPublication": "Publication — where users meet the service, e.g. an Eneo assistant.",
         "createCta": "Create draft and continue",
         "creating": "Creating …"
       },
       "steps": {
-        "knowledge": {
-          "title": "Knowledge",
-          "description": "Knowledge space and documents"
+        "inputs": {
+          "title": "Inputs",
+          "description": "How content reaches the service"
         },
         "behavior": {
           "title": "Behaviour",
@@ -3933,25 +3166,32 @@
       },
       "behavior": {
         "title": "Behaviour",
-        "lede": "The service starts with the minimum capabilities: searching and answering from its knowledge. Enable more only when the service needs it.",
-        "attachmentsNote": "Temporary chat attachments are a separate capability (Tools) and are off by default.",
+        "lede": "Capabilities follow what you picked under Inputs. Turn on more only when the service needs it — every capability applies to all channels.",
+        "attachmentsNote": "Ephemeral attachments in the chat are the \"Analyze attached files\" capability and need no knowledge space.",
         "continue": "Continue to destination"
       },
       "destination": {
         "title": "Destination",
-        "lede": "Choose where users meet the service. Direct MCP access always works; connected integrations are optional destinations.",
+        "lede": "Choose where users meet the service. Direct MCP access is preselected and always works; connected integrations are optional destinations.",
         "notConfigured": "No connection is configured yet — an optional destination.",
         "configureCta": "Connect {vendor}",
         "kindLabel": "Destination",
         "noPermission": "Publishing requires administrator rights. Ask an administrator to publish the service, or keep the draft for now.",
         "draftSurvives": "The draft is saved — you can return here once the connection exists.",
         "continue": "Continue to review",
-        "unreachable": "The integration at {baseUrl} cannot be reached right now. Check the connection and try again.",
         "directMcp": {
           "title": "Direct MCP access",
           "body": "Publishes the service as an MCP channel: a dedicated key and an endpoint URL any AI client can connect to. Nothing is provisioned downstream.",
           "membershipNote": "Anyone holding the key reaches the service's knowledge. The key is shown once at publish and can be rotated from the service page.",
           "acknowledgeLabel": "I understand that anyone holding the key reaches the service."
+        },
+        "publicMcp": {
+          "title": "Public MCP (no sign-in)",
+          "body": "Publishes an anonymous endpoint URL that answers without any key. Requires all content to be classified public and the service to carry no upload capabilities.",
+          "warning": "Anyone on the internet can call the channel — no key, no sign-in.",
+          "acknowledge": "I understand the channel becomes open to anyone on the internet.",
+          "membershipNote": "No access control happens per call. Unpublishing the channel is the only way to close it.",
+          "acknowledgeLabel": "I understand where user access is controlled."
         },
         "eneo": {
           "body": "Publish to an Eneo space and assistant.",
@@ -3967,8 +3207,8 @@
           "spaceOnlyDisable": "Require an assistant",
           "spaceOnlyWarning": "A space-level target has no direct user test surface. Ladan can only open the destination, not start a test.",
           "loadingAssistants": "Fetching assistants …",
-          "membershipNote": "Which users reach the service is controlled by the Eneo space's membership — Ladan cannot see or control it.",
-          "acknowledgeLabel": "I understand that user access is controlled by the space's membership in Eneo.",
+          "membershipNote": "Which users reach the service is governed by the Eneo space's membership — Ladan can neither see nor control it. The effective boundary is the Eneo instance's admins: they can enable the service's tools on other spaces too. The channel's check detects that, but after the fact.",
+          "acknowledgeLabel": "I understand that user access is governed on the Eneo side — by the space's membership and by what Eneo's admins enable.",
           "spaceOnlyHint": "Without an assistant no person reaches the service through Eneo — only the system querying the space."
         },
         "openwebui": {
@@ -3987,6 +3227,18 @@
           "membershipNote": "Which users reach the service is controlled by the model's access in OpenWebUI — Ladan cannot see or control it.",
           "acknowledgeLabel": "I understand that user access is controlled by the model's access in OpenWebUI.",
           "modelModeLabel": "Model choice"
+        },
+        "checklist": {
+          "ready": "All set — you can continue.",
+          "progress": "{done} of {total} steps done",
+          "steps": {
+            "destination": "Destination chosen",
+            "connection": "Connection chosen",
+            "space": "Space chosen",
+            "assistant": "Assistant chosen",
+            "model": "Model chosen",
+            "acknowledged": "Access acknowledged"
+          }
         }
       },
       "review": {
@@ -4001,6 +3253,7 @@
         "rowBehavior": "Behaviour",
         "rowDestination": "Destination",
         "rowDestinationDirectMcp": "Direct MCP access",
+        "rowDestinationPublicMcp": "Public MCP (no sign-in)",
         "rowAccess": "Access",
         "rowAccessScope": "Dedicated grant with exactly the service's knowledge and capabilities",
         "rowEmpty": "Not chosen yet",
@@ -4022,7 +3275,71 @@
         "credentialAcknowledge": "I have saved the key somewhere safe.",
         "noDocumentsFix": "Go to the knowledge step",
         "rowIndexingCost": "Indexing cost",
-        "rowIndexingCostNone": "Nothing recorded yet"
+        "rowIndexingCostNone": "Nothing recorded yet",
+        "rowInputs": "Inputs",
+        "rowInputsDurable": "{count, plural, one {# knowledge space} other {# knowledge spaces}}",
+        "rowInputsCallerSupplied": "What the caller sends in",
+        "rowPolicy": "Runtime policy",
+        "rowPolicyDeploymentDefaults": "The deployment's default models and limits",
+        "publishNoteNoCorpus": "Publication starts immediately. The service is usable as soon as its channel is up.",
+        "rowPolicyOverrides": "{count, plural, one {# override from defaults} other {# overrides from defaults}}"
+      },
+      "inputs": {
+        "title": "How does content reach this service?",
+        "lede": "Pick one or more paths. Some services work only on what the caller sends in and need no knowledge space at all.",
+        "pickOne": "Pick at least one path to continue.",
+        "card": {
+          "ephemeralFiles": {
+            "title": "Attached files",
+            "body": "The caller uploads files in the conversation. The service reads them and retains nothing."
+          },
+          "durableKnowledge": {
+            "title": "Durable knowledge",
+            "body": "A knowledge space Ladan owns and indexes. Answers are retrieved from it, with citations."
+          },
+          "datasets": {
+            "title": "Datasets",
+            "body": "Datasets and table files queried directly with SQL, rather than searched as text."
+          },
+          "externalSources": {
+            "title": "External sources",
+            "body": "Open data portals and monitored sources outside Ladan."
+          }
+        }
+      },
+      "presets": {
+        "choiceLabel": "Template",
+        "scratch": {
+          "title": "Build from scratch",
+          "body": "Attach knowledge spaces, pick capabilities, and publish to any channel — step by step."
+        },
+        "nameHint": "The name follows into the audit log, the cost rollup, and the destination. Give each recipient its own service so access can be revoked separately.",
+        "createCta": "Create and pick destination",
+        "creating": "Creating…",
+        "missingModels": "Needs a default model that is not registered: {models}.",
+        "missingModelsCta": "Register under Models",
+        "model": {
+          "completion": "completion model",
+          "transcription": "transcription model",
+          "embedding": "embedding model"
+        },
+        "card": {
+          "fileAnalysis": {
+            "title": "File analysis",
+            "body": "The caller attaches spreadsheets or documents in the conversation, the service reads them and retains nothing.",
+            "namePlaceholder": "Building permit file analysis"
+          },
+          "audioTranscription": {
+            "title": "Audio transcription",
+            "body": "Turns speech into text in attached audio files and answers on the content. Nothing is retained.",
+            "namePlaceholder": "Meeting notes"
+          },
+          "openData": {
+            "title": "Open data",
+            "body": "Searches open data portals outside Ladan. No knowledge space needed.",
+            "namePlaceholder": "Municipal open data"
+          }
+        }
       }
     },
     "knowledgeSources": {
@@ -4051,44 +3368,73 @@
       },
       "detectedDeliveries": "Detected deliveries: {deliveries}",
       "directMcp": "Direct MCP"
-    }
-  },
-  "ApiKeys": {
-    "pushScope": {
-      "title": "Push source access",
-      "description": "Choose which push sources this restricted key may upsert documents to. Leave empty to deny all. Keys with full access reach every push source and ignore this list.",
-      "empty": "No push sources exist yet.",
-      "save": "Save access",
-      "saved": "Push source access updated",
-      "error": "Could not update push source access"
     },
-    "page": {
-      "metaTitle": "Access",
-      "title": "Access",
-      "newButton": "+ New grant"
-    },
-    "panel": {
-      "newButton": "New grant",
-      "allCollections": "All knowledge spaces",
-      "allCapabilities": "All capabilities",
-      "loadMore": "Show more ({count} left)",
-      "placeholderTitle": "Select a grant",
-      "placeholderBody": "Pick a grant in the list on the left to see its details.",
-      "destination": {
-        "label": "Destination",
-        "chat": "Chat endpoint",
-        "none": "No destination"
+    "zones": {
+      "attention": {
+        "title": "Needs you ({count})",
+        "lede": "Services where something failed or is waiting on a decision."
       },
-      "service": {
-        "label": "Service",
-        "none": "Standalone",
-        "archived": "(archived)"
+      "registry": {
+        "title": "All services ({count})",
+        "lede": "The full registry — search, filter and group to find the right service.",
+        "allHealthy": "Nothing needs your attention right now."
       }
+    },
+    "filters": {
+      "searchLabel": "Search services",
+      "searchPlaceholder": "Search name, purpose, audience or knowledge space…",
+      "reset": "Clear",
+      "resultSummary": "{count, plural, =1 {1 service} other {# services}}",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "knowledge": "Knowledge space",
+      "channel": "Channel",
+      "tag": "Tag"
+    },
+    "sort": {
+      "nameAsc": "Name (A–Z)",
+      "updatedDesc": "Recently changed",
+      "queriesDesc": "Most questions (7 d)"
+    },
+    "groupBy": {
+      "label": "Group by",
+      "none": "No grouping",
+      "status": "Status",
+      "tag": "Tag"
+    },
+    "table": {
+      "columns": {
+        "name": "Name",
+        "knowledge": "Knowledge",
+        "channels": "Channels",
+        "audience": "Audience",
+        "tags": "Tags",
+        "queries7d": "Questions 7 d"
+      },
+      "knowledgeCount": "{count, plural, =1 {1 knowledge space} other {# knowledge spaces}}",
+      "noKnowledge": "No knowledge",
+      "noChannels": "No channel",
+      "noAudience": "Not specified",
+      "untagged": "Untagged"
+    },
+    "emptyFiltered": {
+      "title": "No service matches the filter",
+      "body": "Try a broader search, or clear the filters to see the whole registry again."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Go to page {page}"
+    },
+    "knowledgeSlice": {
+      "title": "Narrow content",
+      "lede": "The service only reaches content carrying any of these tags. Changes apply immediately to every published channel.",
+      "inactive": "All content is reachable"
     },
     "matrix": {
       "metaTitle": "Access matrix",
       "title": "Access matrix",
-      "subtitle": "Who reaches what: every grant against every knowledge space. A marked cell means the space is inside the grant's reach; click to edit under Reach.",
+      "subtitle": "Who can reach what, through which channel, and under which restrictions. A tick means the space is inside the channel's ceiling — the row on the left says what narrows it.",
       "openLink": "Open the access matrix",
       "deliveryColumn": "Grant",
       "emptyTitle": "Nothing to show yet",
@@ -4098,81 +3444,108 @@
       "clearanceBlocked": "The space's embedding model fails the sensitivity gate — see the space page.",
       "legendExplicit": "Inside the reach",
       "legendUnrestricted": "Unrestricted (the grant reaches every space)",
-      "legendClearance": "Sensitivity warning on the space"
-    },
-    "reach": {
-      "title": "Reach",
-      "subtitle": "what this key reaches",
-      "editLink": "Edit under Reach",
-      "surfacesLabel": "Knowledge spaces",
-      "surfacesCount": "{selected} of {total}",
-      "moreSelected": "+{count} more",
-      "outside": "+ {count} outside",
-      "capabilitiesLabel": "Capabilities",
-      "endpointsLabel": "Endpoints",
-      "mcpChip": "MCP · {count, plural, one {# tool} other {# tools}}",
-      "restChip": "REST",
-      "linkedChip": "{label} · linked",
-      "emptyWarning": "No space reachable — this key reaches nothing"
-    },
-    "knowledge": {
-      "title": "Knowledge",
-      "subtitle": "the knowledge spaces this grant reaches",
-      "unrestrictedBadge": "Unrestricted · all {total} spaces",
-      "sources": "{count, plural, one {# source} other {# sources}}",
-      "files": "{count, plural, one {# file} other {# files}}",
-      "lastCrawl": "Last fetched {time}",
-      "neverCrawled": "Never fetched",
-      "noSources": "No sources yet",
-      "addSource": "Add source",
-      "addSourceTo": "Add source to {name}",
-      "showAll": "Show all {count} spaces",
-      "emptyTitle": "No knowledge spaces yet.",
-      "emptyLink": "Create one under Knowledge spaces"
-    },
-    "createMenu": {
-      "label": "Create grant",
-      "blankTitle": "Blank grant",
-      "blankDescription": "Start from a blank form"
-    },
-    "emptyView": {
-      "title": "A grant makes a knowledge space searchable in a tool",
-      "body": "The space by itself is just an index. The grant publishes it on an endpoint and connects it to the chat or MCP client where your team asks the questions.",
-      "diagramLabel": "The source → knowledge space → access → tools chain",
-      "diagramSourceDetail": "Web · files · open data",
-      "diagramSpaceFallback": "Your knowledge space",
-      "diagramDeliveryDetail": "endpoint + key",
-      "diagramToolDetail": "Eneo · OpenWebUI · MCP",
-      "ctaDeliver": "Make a space searchable",
-      "ctaCreateService": "Create a service",
-      "ctaStandalone": "Create standalone access",
-      "ctaConnectTool": "Connect a tool first",
-      "pendingLine": "{count, plural, one {# space is waiting for grant:} other {# spaces are waiting for grant:}}",
-      "pendingMore": "+{count} more"
-    },
-    "list": {
-      "preview": "…{token}",
-      "lastUsed": "Last used {date}",
-      "lastUsedNever": "Never used",
-      "revoked": "Revoked",
-      "statusActive": "Active",
-      "searchLabel": "Search",
-      "searchPlaceholder": "Search by name or token…",
-      "statusLabel": "Status",
-      "filterAll": "All grants",
-      "filterActive": "Active",
-      "filterRevoked": "Revoked",
-      "noMatches": "No grants match your search.",
-      "originLabel": "Origin",
-      "tagLabel": "Tags",
-      "totalCount": "{count, plural, one {# grant} other {# grants}}",
-      "surface": {
-        "mcp": "MCP",
-        "rest": "REST",
-        "chat": "Chat"
+      "legendClearance": "Sensitivity warning on the space",
+      "standalone": "Standalone",
+      "standaloneHint": "This grant belongs to no service. An exception — ordinary access is administered on the service.",
+      "externallyManaged": "This space is managed by an integration.",
+      "stateRevoked": "Revoked",
+      "stateOutOfSync": "Out of sync",
+      "stateWaiting": "Waiting for a tool",
+      "credentialMode": {
+        "api_key": "Key: the integration installs the channel's bearer.",
+        "enterprise_oauth": "SSO: the destination exchanges per-user tokens against Ladan's authorization server.",
+        "none": "Public: the channel serves without any credential."
       },
-      "cost30dNone": "No cost (30 d)",
-      "per30d": "/ 30 d"
+      "capabilitiesAll": "All capabilities",
+      "capabilitiesCount": "{count, plural, one {# capability} other {# capabilities}}",
+      "sliceHint": "Content-tag slice: retrieval reaches only content carrying one of these tags, within the spaces above.",
+      "abacCount": "{count, plural, one {# user mapping} other {# user mappings}}",
+      "unmappedNone": "unmapped get nothing",
+      "cellReachesPartly": "{delivery} reaches part of {space}",
+      "legendNarrowed": "Narrowed by a tag slice or user mappings",
+      "driftUnknown": "The out-of-sync check was skipped (too many bindings)."
+    },
+    "runtimePolicy": {
+      "title": "Models and retrieval policy",
+      "summaryDefaults": "Deployment defaults",
+      "summaryOverrides": "{count, plural, one {# override} other {# overrides}}",
+      "lede": "Which models and retrieval settings this service's channels run on. The service inherits the deployment defaults unless you say otherwise — and a change here takes effect on every published channel immediately.",
+      "modeInheritNamed": "Inherit default ({model})",
+      "modeInheritNone": "Inherit default (none registered)",
+      "modeDisabled": "Off for this service",
+      "modeUnknown": "Unknown model",
+      "badgePinned": "Pinned",
+      "badgeOff": "Off",
+      "floorNone": "No floor",
+      "floor": {
+        "unverified": "Unverified and above",
+        "draft": "Draft and above",
+        "reviewed": "Reviewed and above",
+        "approved": "Approved and above",
+        "contractual_or_legal": "Contracts and statutes only"
+      },
+      "axis": {
+        "completion": {
+          "label": "Synthesis model",
+          "hint": "Drives deep retrieval, overview, research, and questions about uploaded files."
+        },
+        "groundedness": {
+          "label": "Groundedness model",
+          "hint": "Scores a written answer against its sources. Off means answers run unscored."
+        },
+        "rerank": {
+          "label": "Reranking",
+          "hint": "Reorders search hits by relevance before they are returned."
+        },
+        "transcription": {
+          "label": "Transcription",
+          "hint": "Speech to text. Off removes the audio tools from this service's surface."
+        },
+        "authorityFloor": {
+          "label": "Authority floor",
+          "hint": "Search returns only content at this tier or above. A caller may raise the floor, never lower it."
+        },
+        "noMix": {
+          "label": "Do not mix tiers",
+          "hint": "Collapse a tier-spanning result set to the highest tier present."
+        }
+      },
+      "liveWarning": "This service has published channels. What you change here applies on the next call.",
+      "reset": "Back to deployment defaults"
+    },
+    "channelTest": {
+      "trigger": "Test",
+      "title": "Test {channel}",
+      "lede": "The tools this channel actually serves — the service's model policy over the channel's own ceiling. A tool missing here is one the integration will not see either.",
+      "empty": "This channel serves no tools. Check the service's behaviour and knowledge.",
+      "footnote": "{count, plural, one {# tool} other {# tools}} on this surface. Calls run as the operator, against the channel's scope."
+    },
+    "accessPolicy": {
+      "sectionLabel": "Access policy",
+      "title": "Access policy · {channel}",
+      "lede": "What a signed-in user on this channel sees. A rule maps a role or group to a knowledge-space tag; the user reaches the intersection of those tags and the channel's ceiling. Rules only narrow, never widen.",
+      "emptyTitle": "No rules",
+      "emptyDescription": "With no rules, every verified user sees the channel's full ceiling.",
+      "claimType": {
+        "role": "Role",
+        "group": "Group"
+      },
+      "claimValuePlaceholder": "e.g. building-permits",
+      "claimValueLabel": "Value in the user's token",
+      "pickTag": "Pick a tag",
+      "add": "Add rule",
+      "remove": "Remove this rule",
+      "unmappedLabel": "No match:",
+      "unmapped": {
+        "none": "reaches nothing",
+        "ceiling": "reaches the full ceiling"
+      },
+      "noTags": "No knowledge-space tags exist. Tag the spaces first — rules point at those."
+    }
+  },
+  "ApiKeys": {
+    "page": {
+      "newButton": "+ New grant"
     },
     "scope": {
       "fullAccess": "Full access",
@@ -4258,72 +3631,16 @@
       "surfaceHelp": {
         "mcp": "The MCP endpoints (/mcp/…) and their OpenAPI tool projection — the grant's tool surface.",
         "rest": "The REST data plane: upload staging and push data sources."
-      }
-    },
-    "tabs": {
-      "connect": "Overview",
-      "access": "Reach",
-      "quality": "Quality",
-      "economy": "Economy",
-      "tools": "Tools",
-      "sessions": "Sessions",
-      "settings": "Settings"
-    },
-    "quality": {
-      "gapsTitle": "Knowledge gaps",
-      "gapsSubtitle": "Open gaps inside the knowledge spaces this grant reaches — questions that got weak answers.",
-      "gapsSubtitleUnrestricted": "This grant has no knowledge-space ceiling, so every open gap in the instance counts.",
-      "gapsEmpty": "No open knowledge gaps within this grant's reach.",
-      "gapsLink": "Open Insights",
-      "queryCount": "{count, plural, one {# query} other {# queries}}",
-      "lastSeen": "last {when}",
-      "evalsTitle": "Evaluations",
-      "evalsSubtitle": "Runs where this grant was an arm.",
-      "evalsEmpty": "No evaluation runs have exercised this grant yet.",
-      "evalsLink": "Open Evaluation",
-      "status": {
-        "queued": "Queued",
-        "running": "Running",
-        "completed": "Done",
-        "failed": "Failed",
-        "cancelled": "Cancelled"
-      }
-    },
-    "economy": {
-      "title": "Cost, trailing 30 days",
-      "subtitle": "Serving cost attributed to this grant, by feature.",
-      "empty": "No cost attributed to this grant in the last 30 days.",
-      "total": "Total",
-      "noPricedCost": "—",
-      "colFeature": "Feature",
-      "colCalls": "Calls",
-      "colCost": "Cost",
-      "other": "Other",
-      "capsLink": "Cost caps and instance-wide spend live under Costs"
-    },
-    "access": {
-      "title": "End-user identity & access",
-      "subtitle": "Give the verified end-users behind this grant different knowledge spaces by their role or group. Applies on OAuth-mode endpoints that use this grant as their backing scope; the user need not have a Ladan account.",
-      "lead": "By default this grant is one shared scope — every caller sees the collections chosen under Scope. The mappings below take effect on an OAuth-mode endpoint backed by this grant: each verified user's role and group claims narrow which of those collections they see.",
-      "notAttachedTitle": "Not backing an OAuth endpoint yet",
-      "notAttachedBody": "These mappings have no effect until this grant backs an OAuth-mode endpoint. Set it as the endpoint's backing scope in the endpoint's authentication section.",
-      "attachedTo": "Active on OAuth endpoint(s): {endpoints}.",
-      "bindingsLabel": "Role & group access",
-      "bindingsHelp": "Give the people behind this shared grant different knowledge spaces based on their role or group. Tag your knowledge spaces, then map a role or group to a tag: matching users get every space with that tag (the union if several match).",
-      "narrowOnlyNote": "Mappings can only narrow the collections chosen under Scope above — never add to them.",
-      "bindingArrow": "→",
-      "claimType": {
-        "role": "Role",
-        "group": "Group"
       },
-      "claimValuePlaceholder": "e.g. hr-admin",
-      "addBinding": "Add mapping",
-      "removeBinding": "Remove mapping",
-      "noTags": "No knowledge space tags yet. Tag your knowledge spaces first, then map roles and groups to those tags here.",
-      "unmappedLabel": "Users without a mapping",
-      "unmapped": {
-        "none": "Get no knowledge spaces",
-        "ceiling": "Get the grant's knowledge spaces"
+      "knowledgeSlice": {
+        "label": "Narrow content",
+        "hint": "The grant only reaches content carrying any of these tags — on the document or its source. With none selected it reaches everything.",
+        "everything": "All content",
+        "counting": "Counting matching documents…",
+        "matchCount": "≈ {matched} of {total} documents match",
+        "zeroMatch": "No documents carry these tags yet — the service will return empty results.",
+        "noVocabulary": "No approved tags exist yet.",
+        "noVocabularyLink": "Build the vocabulary under Tags"
       }
     },
     "wizard": {
@@ -4353,7 +3670,7 @@
       "step3Title": "Review",
       "step3Description": "The token is shown once after creation — you'll get it, plus a ready-to-paste client config, on the next screen.",
       "reviewNextHint": "After you create the grant, the next screen shows a paste-ready MCP client config and the one-time token to hand to the client.",
-      "unrestrictedWarning": "No knowledge space selected — the grant becomes unrestricted and reaches ALL knowledge spaces, including future ones. An unrestricted grant cannot be attached to an AI service.",
+      "unrestrictedWarning": "No knowledge space selected — the grant becomes unrestricted and reaches ALL knowledge spaces, including future ones. An unrestricted grant cannot be attached to a knowledge service.",
       "unrestrictedConfirm": "I understand the grant reaches all knowledge spaces and want to create it anyway."
     },
     "provision": {
@@ -4442,7 +3759,7 @@
         "loading": "Working out what changed…",
         "none": "No changes.",
         "snapshotMissing": "This grant was provisioned before change details were recorded. Sync once and Ladan will start tracking exactly what changes.",
-        "sectionEndpoints": "Endpoints",
+        "sectionCollections": "Knowledge spaces",
         "sectionTools": "Tools",
         "sectionChips": "Starter questions",
         "sectionSteering": "Steering prompt",
@@ -4513,142 +3830,15 @@
       "create": "Create grant",
       "creating": "Creating…"
     },
-    "connect": {
-      "title": "Connect",
-      "subtitle": "Hand the integration one of these endpoint URLs, or paste the ready-made MCP client config below.",
-      "reachesAll": "This grant reaches all api_key-mode endpoints.",
-      "reachesCount": "Reaches {count, plural, one {# endpoint} other {# endpoints}}",
-      "mcpUrlLabel": "MCP endpoint",
-      "openapiUrlLabel": "OpenAPI tool-server URL",
-      "tokenLabel": "Bearer token",
-      "tokenHintReveal": "Shown once, just now — copy it before you leave this page.",
-      "copyAriaLabel": "Copy {label}",
-      "toastCopied": "{label} copied",
-      "noEndpoints": "This grant reaches no endpoints yet. Add one in Scope below.",
-      "viewEndpoint": "Open endpoint",
-      "showEndpoints": "Show endpoints ({count})",
-      "hideEndpoints": "Hide endpoints",
-      "configLabel": "MCP client config",
-      "configHintReveal": "Paste into any MCP client (Claude Code, opencode, a custom agent). The token is filled in — copy it before you leave.",
-      "configHintGone": "Paste into any MCP client (Claude Code, opencode, a custom agent), then replace the token placeholder. Rotate the grant to mint a fresh token."
-    },
-    "steeringPrompt": {
-      "title": "Assistant steering prompt",
-      "subtitle": "Paste into the assistant's system prompt to steer the model to use this grant's tools. Built from the grant's capabilities; the same text is sent automatically as the server's MCP instructions.",
-      "copy": "Copy",
-      "copied": "Copied",
-      "show": "Show prompt",
-      "toastCopied": "Steering prompt copied"
-    },
-    "launchKit": {
-      "title": "Launch kit",
-      "subtitle": "Ready-made texts to send out when the assistant goes live — a one-pager for the intranet or email plus a short banner, built from the grant's knowledge spaces in the organization's language.",
-      "copyOnePager": "Copy one-pager",
-      "copyBanner": "Copy banner",
-      "copied": "Copied",
-      "show": "Show content",
-      "toastCopied": "Text copied",
-      "bannerTitle": "Banner",
-      "bannerSubtitle": "Short announcement text for the chat platform's banner or welcome message."
-    },
-    "effectiveTools": {
-      "title": "Effective tools",
-      "subtitle": "What this grant actually exposes — its capabilities over its knowledge spaces, per endpoint it reaches. Test any tool to see its real, scoped result.",
-      "noEndpoints": "This grant reaches no endpoints yet.",
-      "endpointEmpty": "No tools — its capability scope excludes everything this endpoint offers.",
-      "toolCount": "{count, plural, one {# tool} other {# tools}}",
-      "capability": {
-        "knowledge": "Knowledge",
-        "deep_retrieve": "Deep retrieve",
-        "overview": "Overview",
-        "deep_research": "Deep research",
-        "file_workbench": "Files in chat",
-        "audio": "Audio",
-        "ingest": "Add documents",
-        "feeds": "Feeds",
-        "eservices": "E-services",
-        "dataportal": "Sveriges dataportal",
-        "introspection": "Introspection",
-        "tabular": "Datasets",
-        "management": "Management",
-        "openwebui_admin": "OpenWebUI admin",
-        "general": "General"
-      }
-    },
-    "playground": {
-      "title": "Playground",
-      "subtitle": "Chat against an endpoint as this grant — the model only sees the grant's tools and knowledge spaces, exactly as the integration would on the wire.",
-      "endpointPlaceholder": "Pick an endpoint"
-    },
-    "detail": {
-      "sessions": {
-        "emptyTitle": "No sessions yet",
-        "emptyDescription": "Sessions appear here once a client uses this grant to ask a knowledge tool."
-      },
-      "scopeSectionTitle": "Scope",
-      "scopeSectionSubtitle": "Decide which endpoints this grant may reach.",
-      "renameSectionTitle": "Name",
-      "renameSubtitle": "What this grant is called in the UI.",
-      "editNameAria": "Rename grant",
-      "saveNameButton": "Save name",
-      "savingName": "Saving…",
-      "saveScopeButton": "Save scope",
-      "savingScope": "Saving…",
-      "duplicateSectionTitle": "Duplicate grant",
-      "duplicateSubtitle": "Create a copy of this grant's configuration with its own new token — to give another destination or teammate the same access without rotating (and breaking) this grant's existing token.",
-      "duplicateButton": "Duplicate",
-      "duplicating": "Duplicating…",
-      "duplicateDialogTitle": "Duplicate grant",
-      "duplicateDialogBody": "The copy gets the same collections, capabilities and surfaces, plus its own fresh token. It starts unprovisioned.",
-      "duplicateNameLabel": "Name",
-      "duplicateNameDefault": "{name} (copy)",
-      "relationTitle": "Related grants",
-      "relationSubtitle": "Grants linked to this one by duplication.",
-      "relationCopiedFrom": "Copied from",
-      "relationCopies": "{count, plural, one {# copy made from this grant} other {# copies made from this grant}}",
-      "rotateSectionTitle": "Rotate token",
-      "rotateSubtitle": "Mint a fresh cleartext token. The previous token stops working immediately.",
-      "rotateReactivateSubtitle": "Mint a fresh cleartext token. This reactivates the revoked grant and keeps its access.",
-      "rotateButton": "Rotate",
-      "reactivateButton": "Regenerate token",
-      "rotating": "Rotating…",
-      "rotateConfirm": "Rotate this key? The previous token will stop working immediately.",
-      "serviceOwned": {
-        "duplicateSubtitle": "The copy becomes a standalone access outside the service, with its own token.",
-        "rotateManagedSubtitle": "The key is installed in the destination. Rotating re-provisions the destination so the new key is installed automatically.",
-        "rotateManagedConfirm": "Rotate and re-install this channel's key? The destination is re-provisioned with the new key in one step.",
-        "lifecycleTitle": "Lifecycle is owned by the service",
-        "lifecycleBody": "This access is a channel of the service {service}. Revoke or remove it by unpublishing the channel from the service page.",
-        "openService": "Open the service"
-      },
-      "revokeSectionTitle": "Revoke",
-      "revokeSubtitle": "Mark this grant as revoked. Existing requests fail; the row is kept for audit history.",
-      "revokeButton": "Revoke grant",
-      "revoking": "Revoking…",
-      "revokeConfirm": "Revoke this grant? Integrations using it will stop working.",
-      "revokedAlready": "This grant has been revoked.",
-      "deleteSectionTitle": "Delete",
-      "deleteSubtitle": "Remove this grant entirely. Audit rows pointing at it stay; the row no longer exists.",
-      "deleteButton": "Delete grant",
-      "deleting": "Deleting…",
-      "deleteConfirm": "Delete this grant? This is permanent.",
-      "dangerZoneTitle": "Danger zone",
-      "dangerZoneSubtitle": "Irreversible actions. Proceed with care.",
-      "groupingSectionTitle": "Grouping & tags",
-      "groupingSectionSubtitle": "Organize this grant in the list — its group and tags. The origin is set by whoever minted it.",
-      "originLabel": "Origin",
-      "groupLabel": "Group",
-      "groupPlaceholder": "e.g. Sales 2024 assistant",
-      "groupHelp": "The parent this grant belongs to. Leave blank for Ungrouped.",
-      "tagsLabel": "Tags",
-      "tagsPlaceholder": "Add a tag and press Enter",
-      "savingGrouping": "Saving…",
-      "saveGroupingButton": "Save grouping",
-      "groupEmpty": "No matching groups. Type to create one.",
-      "tagsCreate": "Create \"{query}\"",
-      "tagsEmpty": "No matching tags. Type to create one.",
-      "buildSpaceHint": "Build a new knowledge space from a goal and add it to this grant.",
-      "buildSpaceButton": "Build new space"
+    "reveal": {
+      "title": "Save the key now",
+      "lede": "This key is shown once. Copy it and install it where it will be used before you close.",
+      "keyLabel": "Key",
+      "copyAria": "Copy the key",
+      "shownOnce": "The key cannot be shown again. If you lose it, rotate to mint a new one.",
+      "manageHint": "A grant has no page of its own — find it and its reach in the <link>access matrix</link>.",
+      "acknowledge": "I have saved the key somewhere safe.",
+      "done": "Done"
     },
     "errors": {
       "nameRequired": "Name is required.",
@@ -4671,17 +3861,6 @@
       "scopeSaved": "Scope saved",
       "renamed": "Name saved",
       "groupingSaved": "Grouping saved."
-    },
-    "groups": {
-      "ungrouped": "Ungrouped",
-      "manual": "Manual",
-      "eneo": "Eneo",
-      "openwebui": "OpenWebUI"
-    },
-    "chatGrant": {
-      "title": "Owned by a chat endpoint",
-      "body": "This grant scopes a published chat endpoint. Its bearer is unusable on every API surface, and its knowledge/capability scope is edited from the endpoint itself.",
-      "link": "Manage chat endpoints"
     }
   },
   "Providers": {
@@ -4936,7 +4115,7 @@
         "toastSetHelperDefault": "Default helper model: {name}",
         "toastSetHelperDefaultFailed": "Failed to set helper default",
         "deleteTooltip": "Delete chat model",
-        "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
+        "deleteInUse": "In use by {count, plural, one {# service} other {# services}} — change their model policy before deleting it.",
         "deleteConfirm": "Delete chat model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Chat model removed",
         "toastDeleteFailed": "Failed to delete",
@@ -4976,7 +4155,7 @@
         "toastSetDefault": "Default rerank model: {name}",
         "toastSetDefaultFailed": "Failed to set default",
         "deleteTooltip": "Delete rerank model",
-        "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
+        "deleteInUse": "In use by {count, plural, one {# service} other {# services}} — change their model policy before deleting it.",
         "deleteConfirm": "Delete rerank model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Rerank model removed",
         "toastDeleteFailed": "Failed to delete",
@@ -5016,7 +4195,8 @@
         "deleteConfirm": "Delete transcription model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Transcription model removed",
         "toastDeleteFailed": "Failed to delete",
-        "actions": "Actions"
+        "actions": "Actions",
+        "deleteInUse": "In use by {count, plural, one {# service} other {# services}} — change their model policy before deleting it."
       }
     }
   },
@@ -6127,7 +5307,6 @@
       "grantRevoked": "Grant “{grant}” is revoked.",
       "grantAlreadyAttached": "Grant “{grant}” is already a channel of service “{service}”.",
       "grantAdminCapabilities": "Grant “{grant}” contains administrative capabilities and cannot become a service channel.",
-      "serviceKnowledgeRequired": "Add knowledge to the service before attaching a channel.",
       "grantUnrestricted": "Grant “{grant}” is unrestricted. Restrict it to the service's knowledge first.",
       "channelScopeMismatch": "Grant “{grant}” does not match the service's knowledge ({outside} outside and {missing} missing).",
       "channelCapabilityMismatch": "Grant “{grant}” does not match the service's behavior policy.",
@@ -6135,12 +5314,16 @@
       "channelActive": "Channel “{channel}” is still active. Unpublish it before detaching it.",
       "channelRevoked": "Channel “{channel}” is revoked. Publish a new channel instead.",
       "channelTargetMissing": "Channel “{channel}” has no saved destination to synchronize.",
-      "integrationKnowledgeConflict": "Knowledge ({collections}) is already published to this integration by another grant. Unpublish or adopt that delivery first, or use a dedicated knowledge space.",
       "migrationNotApplicable": "Service “{service}” was not imported and does not need migration confirmation.",
-      "noKnowledge": "Add a knowledge space before publishing the service.",
+      "noInputPath": "This service's behavior reads a knowledge base. Attach at least one knowledge space, or switch to a behavior that works on what the caller brings.",
+      "runtimePrereqMissing": "This service's behavior needs a default model that is not registered on the deployment ({models}). Register it under Models first.",
       "noDocuments": "Upload at least one document before publishing the service.",
       "noUsableDocuments": "Every uploaded document has failed. Retry at least one document before publishing.",
       "accessAckRequired": "Acknowledge where user access is controlled before publishing the service.",
+      "publicChannelCapability": "A public channel cannot carry upload capabilities ({capabilities}) — anyone on the internet could upload.",
+      "publicChannelSensitivity": "Knowledge space \"{collection}\" carries content classified {level}. A public channel can only serve content classified public.",
+      "restIntakeRequiresIngest": "REST intake requires the service to have the Maintain knowledge (ingest) capability enabled.",
+      "restIntakeSourceOutOfScope": "Push source \"{source}\" does not feed any of the service's knowledge spaces.",
       "assistantRequired": "Choose an Eneo assistant, or explicitly enable the advanced space-only option.",
       "migrationPurposeRequired": "Replace the imported placeholder with the service's real purpose.",
       "migrationAudienceRequired": "Specify who the service is for before confirming the migration.",
@@ -6149,14 +5332,16 @@
       "migrationAmbiguousDelivery": "The service has multiple or missing deliveries. Resolve them before confirming the migration.",
       "grantServiceOwned": "This access is a channel of the service \"{service}\" — manage it from the service page.",
       "collectionServiceAttached": "{count, plural, one {This knowledge space belongs to the service {services} — detach it from the service before deleting.} other {This knowledge space belongs to {count} services ({services}) — detach it from the services before deleting.}}",
-      "endpointServiceChannel": "This chat endpoint is a channel of the service \"{service}\" — its knowledge scope and deletion are managed from the service page.",
       "connectionHasBindings": "{count, plural, one {The connection still has one provisioned access.} other {The connection still has {count} provisioned accesses.}} Unpublish the affected services and unprovision standalone accesses first.",
       "rotationUnavailable": "This channel's key is internal and never leaves the server — there is nothing to rotate.",
+      "grantProvisionedRotation": "This key is installed at an integration. Run a sync instead — it rotates and installs the new key in one step.",
       "channelModeIncompatible": "Grant “{channel}” is incompatible with channel mode {mode}.",
       "channelOperationFailed": "Channel “{channel}” could not be rotated and re-installed: {error}",
-      "noReachableEndpoint": "The service's knowledge is not wired into any MCP endpoint. Check the knowledge spaces' paired endpoints.",
-      "endpointAuthUnsupported": "The destination cannot authenticate against the service's endpoints ({endpoints}). Their OAuth mode needs a destination with per-user SSO support — or switch the endpoint's authentication to API key.",
-      "operationFailed": "The operation could not be completed. Try again or check the system log."
+      "operationFailed": "The operation could not be completed. Try again or check the system log.",
+      "runtimePolicyModelMissing": "The selected {kind} model is not registered. Pick another model, or register it under Providers.",
+      "runtimePolicyModelClearance": "The model \"{model}\" runs on a {locality} credential, cleared for content up to {clearance}, but this service's knowledge holds {sensitivity}. Pick a model with the right data residency.",
+      "runtimePolicyFloorLowered": "You may raise the authority floor, never lower it below {floor}.",
+      "evalArmNotServiceOwned": "This arm ran on a standalone grant, so there is no service to write the result into. Run the arm against a service channel's grant."
     },
     "invalidPiiSafeValue": "{kind, select, email {Not a valid email address.} personnummer {Not a valid personnummer.} samordningsnummer {Not a valid samordningsnummer.} other {Not a valid value.}}",
     "templateNotFound": "Template not found.",
@@ -6176,7 +5361,12 @@
     "audienceGenerationTimedOut": "Description suggestion generation timed out. Try again, or choose a faster helper model under Providers.",
     "audienceGenerationNoContent": "The knowledge space has no content to draw from yet — add sources or documents first.",
     "toolDescriptionGenerationDisabled": "This tool does not support generated descriptions.",
-    "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized."
+    "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized.",
+    "integrations": {
+      "unauthorized": "{integration} at {url} rejected the key. Check that it is a valid admin key and has not been revoked.",
+      "unreachable": "{integration} at {url} could not be reached. Check that the instance is running and the address is reachable from here.",
+      "error": "{integration} at {url} returned something Ladan could not read. Check the address and the instance version."
+    }
   },
   "Audit": {
     "metaTitle": "Logs",
@@ -6352,7 +5542,7 @@
   "Insights": {
     "trackingOff": {
       "title": "Tracking is off",
-      "body": "No new questions are being logged — this list only grows while tracking is on.",
+      "body": "No new questions are being logged. This list only grows while tracking is on.",
       "cta": "Turn it on under Settings →"
     },
     "index": {
@@ -6369,7 +5559,9 @@
         "status": "Status",
         "results": "{count} of {total}",
         "emptyTitle": "No matching gaps",
-        "emptyDescription": "No gap clusters match your filters."
+        "emptyDescription": "No gap clusters match your filters.",
+        "service": "Service",
+        "serviceAll": "All services"
       },
       "status": {
         "all": "All",
@@ -6416,7 +5608,6 @@
         "actionLabel": {
           "install_catalog_source": "Add source to {target}",
           "tune_crawl": "Tune crawl",
-          "tune_retrieval": "Enable rerank",
           "create_space": "New knowledge space"
         },
         "suggest": "Suggest a fix",
@@ -6430,14 +5621,17 @@
         "kind": {
           "install_catalog_source": "Install source",
           "tune_crawl": "Tune crawl",
-          "tune_retrieval": "Enable rerank",
           "create_space": "Create space"
         },
         "reason": {
           "no_helper_model": "No helper model is configured. Set one under Models before suggesting actions.",
           "cluster_not_found": "This gap no longer exists.",
           "no_collection": "This gap is not bound to a knowledge space."
-        }
+        },
+        "confirmPrompt": "“{label}” will be applied to {target} and the gap marked addressed.",
+        "confirmApply": "Apply",
+        "suggestFailed": "Could not suggest an action",
+        "applyFailed": "The action could not be applied"
       },
       "actions": {
         "label": "Actions",
@@ -6451,6 +5645,11 @@
         "previous": "Previous",
         "next": "Next",
         "page": "Page {page}"
+      },
+      "announce": {
+        "open": "Gap reopened",
+        "addressed": "Gap marked as addressed",
+        "dismissed": "Gap dismissed"
       }
     },
     "queries": {
@@ -6498,7 +5697,7 @@
       },
       "metaTitle": "Evaluation",
       "title": "Evaluation",
-      "subtitle": "Golden Q&A sets that score what a grant or endpoint actually returns — ranked-hit metrics for search tools, answer quality for synthesis tools.",
+      "subtitle": "Golden questions that score what your services actually answer. Run them against a service's channel and follow hit precision and answer quality over time.",
       "newSet": "New eval set",
       "emptyTitle": "No eval sets yet",
       "emptyDescription": "Create an eval set to author golden questions and measure quality for the knowledge spaces you choose.",
@@ -6508,18 +5707,17 @@
         "reset": "Clear",
         "results": "Showing {count} of {total}",
         "emptyTitle": "No eval sets match",
-        "emptyDescription": "Adjust your search to see more eval sets."
+        "emptyDescription": "Adjust your search to see more eval sets.",
+        "service": "Service",
+        "serviceAll": "All services"
       },
       "columns": {
         "name": "Name",
         "collections": "Knowledge spaces",
-        "grain": "Match grain",
+        "service": "Service",
+        "serviceNoneTitle": "Manually scoped, no linked service",
         "questions": "Questions",
         "runs": "Runs"
-      },
-      "grain": {
-        "document": "Document",
-        "chunk": "Chunk"
       }
     },
     "tools": {
@@ -6537,29 +5735,34 @@
       "toastError": "Could not create the eval set",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Citizen FAQ retrieval",
-      "grantLabel": "Test a grant",
+      "grantLabel": "What should be evaluated?",
       "grantManual": "Choose knowledge spaces manually",
-      "serviceOptionLabel": "Service · {service}",
-      "grantHint": "Pick the grant (integration) you want to test — it fills the knowledge spaces it can reach below, and runs default to it. Or choose knowledge spaces manually.",
-      "newGrant": "New grant",
+      "grantHint": "Pick the service to evaluate. Its knowledge spaces are filled in automatically and runs go through the service's channel.",
       "collectionsLabel": "Knowledge spaces",
-      "collectionsFromGrantLabel": "Knowledge spaces (from grant — editable)",
+      "collectionsFromGrantLabel": "Knowledge spaces (derived, editable)",
       "collectionsSearchPlaceholder": "Filter knowledge spaces…",
       "collectionsSelected": "{count} selected",
-      "noCollections": "No knowledge spaces yet — create one first.",
+      "noCollections": "No knowledge spaces yet. Create one first.",
       "collectionsHint": "The questions score over exactly these knowledge spaces. They must share one embedding model, so picking one greys out knowledge spaces on other models.",
-      "collectionsFromGrantHint": "Snapshotted from the grant. Narrow it if you want to test a smaller scope — the run still defaults to the grant.",
+      "collectionsFromGrantHint": "Snapshot from the service's channel. Narrow it to measure a smaller scope. The run still goes through the channel's grant.",
       "grainLabel": "Match grain",
       "grain": {
         "document": "Document",
         "chunk": "Chunk"
       },
       "grainHint": {
-        "document": "Expected sources are matched at document level — survives re-indexing. Recommended.",
-        "chunk": "Expected sources are matched at exact passage (chunk) level — precise but brittle to re-embedding."
+        "document": "Expected sources are matched at document level and survive re-indexing. Recommended.",
+        "chunk": "Expected sources are matched at exact passage (chunk) level. Precise but brittle to re-embedding."
       },
       "descriptionLabel": "Description",
-      "descriptionPlaceholder": "Optional notes about what this set covers"
+      "descriptionPlaceholder": "Optional notes about what this set covers",
+      "noServicesHint": "No published service can be evaluated yet. Publish a service to a channel, or pick knowledge spaces manually.",
+      "technicalGroup": "Technical: grants and manual scope",
+      "changeSelection": "Change",
+      "collectionsDerivedHint": "Derived from the service's channel. Narrow the selection to measure a smaller scope.",
+      "advanced": "Advanced",
+      "namePrefill": "Evaluation of {service}",
+      "serviceChannelLabel": "{service} · channel {channel}"
     },
     "detail": {
       "backLabel": "Evaluation",
@@ -6568,7 +5771,7 @@
         "runs": "Runs ({count})"
       },
       "readiness": {
-        "incomplete": "Reference set incomplete — {count, plural, one {# question lacks} other {# questions lack}} expected sources.",
+        "incomplete": "Reference set incomplete: {count, plural, one {# question lacks} other {# questions lack}} expected sources.",
         "fix": "Complete the reference set"
       },
       "config": {
@@ -6577,14 +5780,14 @@
         "grant": "Grant",
         "grain": "Match grain",
         "noGrant": "None (manual knowledge spaces)",
-        "noCollections": "No knowledge spaces — this set can't be scored.",
+        "noCollections": "No knowledge spaces. This set can't be scored.",
         "grainValue": {
           "document": "Document",
           "chunk": "Chunk"
         }
       },
       "questions": {
-        "intro": "Golden questions for this set. Each question pairs a query with the sources you expect retrieval to surface — runs score how well the retrieved hits match those expectations.",
+        "intro": "Golden questions for this set. Each question pairs a query with the sources you expect retrieval to surface. Runs score how well the retrieved hits match those expectations.",
         "add": "Add question",
         "emptyTitle": "No questions yet",
         "emptyDescription": "Add a golden question and pick the sources you expect retrieval to surface.",
@@ -6596,12 +5799,12 @@
         "referenceLabel": "Reference answer (optional)",
         "referencePlaceholder": "A gold answer the synthesis tools should agree with",
         "referenceHint": "Used only by the answer-quality judge for synthesis arms (overview / deep research). Leave blank to judge on the answer and its citations alone.",
-        "advanced": "Advanced — paste ids",
+        "advanced": "Advanced: paste ids",
         "addIds": "Add ids",
         "expectedPlaceholder": "One id per line, or comma-separated",
         "expectedHint": {
           "document": "Document ids (source_document.id for crawl pages, file id for uploaded files).",
-          "chunk": "Chunk ids — the exact passages you expect to match."
+          "chunk": "Chunk ids, the exact passages you expect to match."
         },
         "noneExpected": "No expected sources",
         "moreCount": "+{count}",
@@ -6623,10 +5826,10 @@
           "section": "Assistant expectations",
           "intro": "Applies to runs that test the assistant. Direct search runs only use the question text and the expected sources.",
           "expectedToolsLabel": "Which tools count as right?",
-          "expectedToolsHint": "Leave empty if any lookup is fine — the question then only counts toward overall tool use.",
+          "expectedToolsHint": "Leave empty if any lookup is fine. The question then only counts toward overall tool use.",
           "recipeLabel": "Ask via a command (optional)",
-          "recipeNone": "None — send the question text",
-          "recipeHint": "Tests that the command steers the assistant right — like when a user types the /command in chat. The question text above is still what grading compares against.",
+          "recipeNone": "None (send the question text)",
+          "recipeHint": "Tests that the command steers the assistant right, like when a user types the /command in chat. The question text above is still what grading compares against.",
           "recipeRequires": "Works with: {tools}",
           "recipePreview": "This is sent to the assistant",
           "noToolBadge": "No tool expected",
@@ -6640,16 +5843,16 @@
           "behaviorHint": {
             "none": "The question still counts toward answer quality and overall tool use.",
             "lookup": "Choose which tools count as the right choice.",
-            "noTool": "For small talk and greetings — calling a knowledge tool counts as a miss."
+            "noTool": "For small talk and greetings. Calling a knowledge tool counts as a miss."
           },
           "toolScopeGrant": "Showing the tools the access \"{grant}\" exposes.",
-          "toolScopeAll": "Showing all lookup tools — connect the set to an access to narrow the list.",
+          "toolScopeAll": "Showing all lookup tools. Connect the set to an access to narrow the list.",
           "toolInfoAria": "What does {tool} do?",
           "noToolsAvailable": "The access exposes no lookup tools."
         }
       },
       "runs": {
-        "intro": "Each run scores this set through a real grant or endpoint, driving the tool you pick. Add a second arm to compare two side by side (A/B) — e.g. search vs deep retrieve, or the same grant on two endpoints.",
+        "intro": "Each run sends the set's questions through a service or grant and scores the answers. Add a second arm to compare two configurations side by side (A/B), for example two steering prompts or two models.",
         "newRun": "New run",
         "live": {
           "resultsLabel": "results evaluated",
@@ -6660,7 +5863,7 @@
         "emptyTitle": "No runs yet",
         "emptyDescription": "Start a run to score this set through a grant or endpoint.",
         "emptyNoQuestions": "Add at least one question before running.",
-        "emptyNoSources": "No grant or endpoint exposes a retrieval tool yet — create one under Access first.",
+        "emptyNoSources": "No service or grant exposes a retrieval tool yet. Publish a service or create a grant first.",
         "emptyIncompleteFacit": "Complete the answer key (expected sources) first.",
         "emptyMetricsAria": "Metrics a run computes",
         "mrr": "MRR",
@@ -6689,14 +5892,15 @@
         "sourcePlaceholder": "Select a grant or endpoint",
         "sourceKind": {
           "grant": "Grant",
-          "endpoint": "Endpoint"
+          "endpoint": "Endpoint",
+          "service": "Service"
         },
         "toolLabel": "Tool",
         "toolPlaceholder": "Select a tool",
         "modeLabel": "Mode",
         "mode": {
-          "broad": "Broad — full-page context, more results",
-          "precise": "Precise — tight chunk-level snippets"
+          "broad": "Broad: full-page context, more results",
+          "precise": "Precise: tight chunk-level snippets"
         },
         "topKLabel": "Results (top K)",
         "armA": "Arm A",
@@ -6726,7 +5930,7 @@
           "assistant": {
             "title": "Test the assistant",
             "description": "Simulates the chat your users meet (e.g. OpenWebUI or Eneo): does the assistant use the tools, and does it answer correctly?",
-            "needsGrant": "Requires an access — connect the set to one, or create an access first."
+            "needsGrant": "Requires a service or grant. Connect the set to one, or create one first."
           },
           "direct": {
             "title": "Test search directly",
@@ -6734,24 +5938,32 @@
           }
         },
         "purposeDescription": {
-          "assistant": "The set's questions are sent to a simulated assistant with the access's real steering prompt and tools — exactly what your integration gets.",
+          "assistant": "The set's questions are sent to a simulated assistant with the service's real steering prompt and tools, exactly what your integration gets.",
           "direct": "The set's questions are run through the tool exactly as the chosen access or endpoint would serve it."
         },
         "abHint": {
-          "assistant": "For example an edited steering prompt or a different model — the same questions run through both and the difference is shown per metric.",
+          "assistant": "For example an edited steering prompt or a different model. The same questions run through both and the difference is shown per metric.",
           "direct": "For example with and without rerank, or two different tools."
         },
         "sourceGrantLabel": "Access",
-        "sourceGrantHint": "The integration's access — the test sees exactly the tools and content it sees.",
+        "sourceGrantHint": "The service's channel (grant). The test sees exactly the tools and content it sees.",
         "advanced": "Advanced",
         "exposureHint": "How the tools are presented to the assistant. Keep Flat unless your integration connects with discovery.",
         "maxStepsHint": "How many tool rounds the assistant gets per question before it must answer.",
-        "targetEndpointDetail": "Endpoint · {endpoint}"
+        "targetEndpointDetail": "Endpoint · {endpoint}",
+        "scaleLine": "{questions, plural, one {# question} other {# questions}} × {arms, plural, one {# arm} other {# arms}} = {calls} calls.",
+        "scaleJudge": "The judge scores all {calls}.",
+        "scaleBilled": "Billed per call.",
+        "failedNoDetail": "Unknown error, no failure detail recorded",
+        "noMetricsYet": "No metrics yet",
+        "sourceEndpointGroup": "Technical: raw endpoints",
+        "targetGrantDetail": "Channel · {grant}"
       },
       "editNameAria": "Rename evaluation",
       "saveNameButton": "Save name",
       "nameRenamed": "Evaluation renamed",
-      "renameFailed": "Failed to rename evaluation"
+      "renameFailed": "Failed to rename evaluation",
+      "metaFallback": "Evaluation"
     },
     "run": {
       "metaTitle": "Eval run",
@@ -6809,13 +6021,13 @@
         "citeRec": "Cite R",
         "answer": "Answer",
         "explain": {
-          "pAt1": "Precision@1 — the share of questions whose top-ranked result was an expected source. 1.00 means the #1 hit was always relevant.",
-          "mrr": "Mean Reciprocal Rank — the average of 1/rank of the first expected source. 1.00 = it was always ranked #1; 0.50 = on average #2.",
-          "ndcg": "Normalized Discounted Cumulative Gain — overall ranking quality from 0 to 1 that rewards placing expected sources higher. 1.00 = the ideal ordering.",
-          "judge": "LLM judge faithfulness from 0 to 1 — how well the retrieved passages actually answer each question, graded by the judge model. Independent of the expected-source metrics.",
-          "citePrec": "Citation precision — of the sources the answer cited, the share that were expected sources (matched by URL). 1.00 = every citation was relevant.",
-          "citeRec": "Citation recall — of the expected sources, the share the answer actually cited. 1.00 = the answer grounded in all of them.",
-          "answer": "Answer-quality judge from 0 to 1 — how correct, complete and grounded the generated answer is, graded by the judge model (weighted toward the reference answer when one is set).",
+          "pAt1": "Precision@1: the share of questions whose top-ranked result was an expected source. 1.00 means the #1 hit was always relevant.",
+          "mrr": "Mean Reciprocal Rank: the average of 1/rank of the first expected source. 1.00 = it was always ranked #1, 0.50 = on average #2.",
+          "ndcg": "Normalized Discounted Cumulative Gain: overall ranking quality from 0 to 1 that rewards placing expected sources higher. 1.00 = the ideal ordering.",
+          "judge": "LLM judge faithfulness from 0 to 1: how well the retrieved passages actually answer each question, graded by the judge model. Independent of the expected-source metrics.",
+          "citePrec": "Citation precision: of the sources the answer cited, the share that were expected sources (matched by URL). 1.00 = every citation was relevant.",
+          "citeRec": "Citation recall: of the expected sources, the share the answer actually cited. 1.00 = the answer grounded in all of them.",
+          "answer": "Answer-quality judge from 0 to 1: how correct, complete and grounded the generated answer is, graded by the judge model (weighted toward the reference answer when one is set).",
           "toolCallRate": "Of the questions that should use tools, the share where the assistant made at least one knowledge-tool call instead of answering from memory.",
           "routing": "The share of routing-scored questions where the assistant's first knowledge-tool call was one of the question's expected tools.",
           "noToolCompliance": "Of the questions marked as needing no tool, the share where the assistant correctly made no knowledge-tool call.",
@@ -6845,7 +6057,7 @@
         "extraneous": "Extraneous",
         "steps": "Steps"
       },
-      "emptyResults": "No results yet — the run may still be queued or running.",
+      "emptyResults": "No results yet. The run may still be queued or running.",
       "routingCell": {
         "hit": "Hit",
         "late": "Late",
@@ -7247,6 +6459,164 @@
           "dimensionsHint": "An empty selection for a dimension fetches all of its values."
         }
       }
+    }
+  },
+  "Integrations": {
+    "health": {
+      "ok": "{vendor} responded. The key can see {count, plural, =0 {no destinations} one {# destination} other {# destinations}}.",
+      "okPlain": "{vendor} responded and accepted the key.",
+      "unauthorized": {
+        "title": "{vendor} rejected the key",
+        "fix": "The address answered, but the stored key was refused. It may be revoked, expired, or lack admin rights. Edit the connection and paste a new key."
+      },
+      "unreachable": {
+        "title": "{vendor} cannot be reached",
+        "fix": "Nothing answered at that address. Check that the instance is running and the base URL is reachable from here."
+      },
+      "error": {
+        "title": "{vendor} responded unexpectedly",
+        "fix": "The instance returned something Ladan could not read. Check the base URL and the instance version."
+      },
+      "retry": "Try again",
+      "checkConnection": "Check the connection"
+    }
+  },
+  "Bundles": {
+    "metaTitle": "Bundles",
+    "title": "Bundles",
+    "subtitle": "Signed packages that configure this instance for a sector. A bundle produces raw material — knowledge spaces, catalog entries, recipes, curated knowledge — but never creates an access grant, publishes a channel, or connects an integration.",
+    "publisher": "Publisher: {name}",
+    "installedAt": "Installed {date}",
+    "empty": {
+      "title": "No bundles installed",
+      "description": "Import a .ladanbundle file to add a ready-made set of knowledge spaces, catalog entries, and recipes."
+    },
+    "signature": {
+      "verified": "Signature verified",
+      "unverified": "Unverified",
+      "unverifiedInstalled": "Installed without a verified signature"
+    },
+    "status": {
+      "upToDate": "Up to date",
+      "updateAvailable": "Update {version} waiting",
+      "needsReview": "{count, plural, =1 {1 resource needs review} other {# resources need review}}"
+    },
+    "import": {
+      "trigger": "Import bundle",
+      "title": "Import bundle",
+      "description": "Choose a .ladanbundle file. You see exactly what it would do before anything is written.",
+      "chooseFile": "Choose file",
+      "noFile": "No file chosen",
+      "readFailed": "That file could not be read as a bundle.",
+      "failed": "The import failed.",
+      "cancel": "Cancel",
+      "install": "Install",
+      "stage": "Stage update",
+      "installed": "{count, plural, =1 {1 resource installed} other {# resources installed}}",
+      "staged": "Update staged: {clean} clean, {conflicts} to review.",
+      "verifiedTitle": "The signature checks out",
+      "verifiedBody": "Signed by {publisher} with a key you trust.",
+      "unverifiedTitle": "The signature could not be verified",
+      "incompatibleTitle": "This bundle needs a different Ladan version",
+      "updateNeedsSignature": "An update requires a verified signature. Add the publisher's key to the keyring first.",
+      "acknowledge": "Install anyway (air-gapped import). The bundle stays marked unverified.",
+      "signature": {
+        "missing_signature": "The bundle carries no signature.",
+        "unknown_publisher": "The publisher's key is not in the keyring. Add it if you recognise the fingerprint.",
+        "bad_signature": "The signature does not match the manifest. This bundle has been tampered with — do not install it.",
+        "verified": "The signature checks out."
+      },
+      "unsupportedTitle": "Parts need a newer Ladan",
+      "unsupportedBody": "Resources of kind {kinds} are skipped. Everything else installs normally.",
+      "updateTitle": "This is an update",
+      "updateBody": "{from} is installed. {to} is staged for review rather than written straight in — content changes answers.",
+      "groupsLabel": "What to install",
+      "groupsHelp": "A group you leave unticked is recorded as declined. Future members of that group are then not added automatically by an update.",
+      "resourceCount": "{count, plural, =1 {1 resource} other {# resources}}"
+    },
+    "update": {
+      "title": "Update",
+      "failed": "That did not work.",
+      "cleanTitle": "{count, plural, =1 {1 resource updates cleanly} other {# resources update cleanly}}",
+      "cleanBody": "The publisher changed them and you have not touched them. No local work can be lost.",
+      "applyClean": "Update all",
+      "cleanApplied": "{count, plural, =1 {1 resource updated} other {# resources updated}}",
+      "queuePosition": "{remaining, plural, =1 {last one to review} other {# left to review}}",
+      "conflictExplainer": "The publisher changed this resource and so did you. Choose which version stands.",
+      "yours": "Your version",
+      "publishers": "The publisher's version",
+      "adopt": "Use the publisher's version",
+      "keep": "Keep your version",
+      "detach": "Keep permanently",
+      "keepExplainer": "Keeping your version still advances the baseline — you are asked again only if the publisher changes it again. Keep permanently leaves bundle management for good.",
+      "adopted": "The publisher's version is in use.",
+      "kept": "Your version stays. The baseline has advanced.",
+      "detached": "The resource is no longer managed by the bundle.",
+      "obsoleteTitle": "{count, plural, =1 {1 resource is gone upstream} other {# resources are gone upstream}}",
+      "obsoleteBody": "Untouched resources are removed. Anything you edited is kept and leaves bundle management.",
+      "restorableTitle": "{count, plural, =1 {1 removed resource} other {# removed resources}}",
+      "restorableBody": "You deleted them locally. The bundle never quietly reinstalls them."
+    },
+    "resources": {
+      "title": "Resources",
+      "name": "Resource",
+      "kind": "Kind",
+      "group": "Group",
+      "state": "State",
+      "version": "Version",
+      "states": {
+        "managed": "Managed",
+        "modified": "Edited locally",
+        "declined": "Declined",
+        "removed": "Removed",
+        "detached": "Detached"
+      },
+      "kinds": {
+        "source-entry": "{count, plural, =1 {1 catalog entry} other {# catalog entries}}",
+        "curated-set": "{count, plural, =1 {1 curated set} other {# curated sets}}",
+        "curated-doc": "{count, plural, =1 {1 document} other {# documents}}",
+        "space-blueprint": "{count, plural, =1 {1 knowledge space} other {# knowledge spaces}}",
+        "eval-pack": "{count, plural, =1 {1 eval pack} other {# eval packs}}",
+        "recipe": "{count, plural, =1 {1 recipe} other {# recipes}}",
+        "tag-vocab": "{count, plural, =1 {1 tag} other {# tags}}"
+      }
+    },
+    "remove": {
+      "trigger": "Remove bundle",
+      "title": "Remove {name}",
+      "description": "Here is what it looks like afterwards. Nothing is deleted until you confirm.",
+      "deleted": "{count, plural, =1 {1 resource is deleted} other {# resources are deleted}}",
+      "keptModified": "{count, plural, =1 {1 resource is kept (you edited it)} other {# resources are kept (you edited them)}}",
+      "keptContainers": "{count, plural, =1 {1 knowledge space or curated set is kept} other {# knowledge spaces and curated sets are kept}}",
+      "installedSources": "{count, plural, =1 {Also delete 1 installed source} other {Also delete # installed sources}}",
+      "installedSourcesHelp": "Sources you installed from the bundle's catalog entries are yours, not the bundle's. The default is to keep them.",
+      "cancel": "Cancel",
+      "confirm": "Remove",
+      "done": "Bundle removed: {deleted} deleted, {kept} kept.",
+      "failed": "The removal failed."
+    },
+    "keyring": {
+      "title": "Trust keyring",
+      "subtitle": "Publishers whose signatures are accepted. The root key ships with the build and cannot be removed — a trust root that arrives the same way the bundle does is not a trust root.",
+      "add": "Add publisher",
+      "pinned": "Ships with the build",
+      "remove": "Remove",
+      "cancel": "Cancel",
+      "confirmRemove": "Remove this key?",
+      "added": "Publisher added.",
+      "removed": "Publisher removed.",
+      "failed": "That did not work.",
+      "dialogTitle": "Add publisher",
+      "dialogDescription": "Confirm the fingerprint out of band first. The key is rejected unless it hashes to exactly what you enter.",
+      "nameLabel": "Name",
+      "namePlaceholder": "Publisher name",
+      "keyLabel": "Public key (Ed25519, base64)",
+      "fingerprintLabel": "Fingerprint (sha256)",
+      "fingerprintHelp": "64 hex characters. Compare it against the publisher's own published fingerprint."
+    },
+    "content": {
+      "title": "Contents",
+      "declined": "Declined"
     }
   }
 }

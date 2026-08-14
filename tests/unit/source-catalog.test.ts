@@ -1,13 +1,16 @@
+/**
+ * The BUILTIN source catalog as authored in the repo — pure array invariants.
+ * The DB-backed readers (`listCatalogEntries`, `listFeedTemplates`) and the
+ * array → `catalog_entry` reconcile live in tests/integration/catalog-entry.test.ts.
+ */
 import { describe, expect, it } from "vitest";
-import {
-  CATALOG_SECTORS,
-  listCatalogEntries,
-  listFeedTemplates,
-  SOURCE_CATALOG,
-} from "@/lib/source-catalog";
+import { CATALOG_SECTORS, SOURCE_CATALOG } from "@/lib/source-catalog";
 import { buildDatasetProviderConfig } from "@/lib/source-catalog/providers/config";
+import type { CatalogEntry } from "@/lib/source-catalog";
 
-describe("source catalog", () => {
+const byKind = (kind: CatalogEntry["kind"]) => SOURCE_CATALOG.filter((e) => e.kind === kind);
+
+describe("source catalog (builtin arrays)", () => {
   it("ships a non-empty registry with unique ids, valid URLs, and known sectors", () => {
     expect(SOURCE_CATALOG.length).toBeGreaterThan(0);
 
@@ -24,30 +27,18 @@ describe("source catalog", () => {
     }
   });
 
-  it("filters by kind and sector", () => {
-    const feeds = listCatalogEntries({ kind: "feed" });
-    const crawls = listCatalogEntries({ kind: "crawl" });
-    const datasets = listCatalogEntries({ kind: "dataset" });
+  it("covers all three kinds", () => {
+    const feeds = byKind("feed");
+    const crawls = byKind("crawl");
+    const datasets = byKind("dataset");
     expect(feeds.length).toBeGreaterThan(0);
     expect(crawls.length).toBeGreaterThan(0);
     expect(datasets.length).toBeGreaterThan(0);
     expect(feeds.length + crawls.length + datasets.length).toBe(SOURCE_CATALOG.length);
-
-    const bygg = listCatalogEntries({ sector: "bygg" });
-    expect(bygg.length).toBeGreaterThan(0);
-    for (const e of bygg) expect(e.sectors).toContain("bygg");
-
-    const byggCrawls = listCatalogEntries({ kind: "crawl", sector: "utbildning" });
-    for (const e of byggCrawls) {
-      expect(e.kind).toBe("crawl");
-      expect(e.sectors).toContain("utbildning");
-    }
   });
 
   it("builds Riksdagen entries as utformat=rss feed URLs", () => {
-    const riksdagen = listCatalogEntries({ kind: "feed" }).filter(
-      (e) => e.provider === "Riksdagen",
-    );
+    const riksdagen = byKind("feed").filter((e) => e.provider === "Riksdagen");
     expect(riksdagen.length).toBeGreaterThan(0);
     for (const e of riksdagen) {
       expect(
@@ -104,13 +95,5 @@ describe("source catalog", () => {
     expect(() =>
       buildDatasetProviderConfig("kolada", { municipalityCodes: ["1480"], kpiGroupIds: [] }),
     ).toThrow();
-  });
-
-  it("keeps the legacy FeedTemplate projection wire-compatible", () => {
-    const templates = listFeedTemplates();
-    expect(templates.length).toBe(listCatalogEntries({ kind: "feed" }).length);
-    for (const t of templates) {
-      expect(Object.keys(t).sort()).toEqual(["description", "feedUrl", "id", "label", "provider"]);
-    }
   });
 });

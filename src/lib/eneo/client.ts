@@ -19,7 +19,11 @@
  * Source: live Eneo OpenAPI at `/openapi.json` (paths + request/response
  * schemas verified against a running instance).
  */
-import { asIntegrationUnreachable } from "@/lib/net/integration-fetch";
+import {
+  asIntegrationUnreachable,
+  IntegrationAuthError,
+  isAuthStatus,
+} from "@/lib/net/integration-fetch";
 
 /** A registered MCP server as Eneo returns it (Eneo's `MCPServerPublic`). Loose. */
 export type EneoMcpServer = {
@@ -148,8 +152,13 @@ export type EneoSpace = {
 
 /**
  * An Eneo assistant (`AssistantPublic`). Loose — we read id, name, the MCP wiring,
- * and the current system prompt (`prompt.text`) so we can refresh only Ladan's
- * fenced section without clobbering the operator's prompt.
+ * the current system prompt (`prompt.text`) so we can refresh only Ladan's fenced
+ * section without clobbering the operator's prompt, and the assistant's OWN
+ * knowledge (so the steering prompt can defer to it — see `steering-host.ts`).
+ *
+ * The knowledge fields are optional: an Eneo predating on-demand knowledge
+ * retrieval omits `knowledge_mode`, and we degrade to "the host retrieves its own
+ * knowledge by injection" rather than failing.
  */
 export type EneoAssistant = {
   id: string;
@@ -158,6 +167,14 @@ export type EneoAssistant = {
   mcp_tools?: EneoMcpToolSetting[];
   /** The assistant's current system prompt (`PromptPublic`); we read `.text`. */
   prompt?: { text?: string; [key: string]: unknown } | null;
+  /** Eneo collections attached to the assistant (`AssistantPublic.groups`). */
+  groups?: { id?: string; name?: string }[];
+  /** Crawled websites attached to the assistant. */
+  websites?: { id?: string; name?: string | null; url?: string }[];
+  /** Integration-sourced knowledge (SharePoint, Confluence, …) attached to it. */
+  integration_knowledge_list?: { id?: string; name?: string }[];
+  /** `tool` = on-demand knowledge tools; `inject` = passages packed per turn. */
+  knowledge_mode?: "tool" | "inject";
   [key: string]: unknown;
 };
 
@@ -263,7 +280,16 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
       throw err;
     }
     const text = await res.text();
-    if (!res.ok) throw new EneoApiError(res.status, text, path);
+    if (!res.ok) {
+      const apiError = new EneoApiError(res.status, text, path);
+      // A refused credential is not a generic API fault: it has its own
+      // remediation ("re-paste the admin key"), so it gets its own vendor-neutral
+      // error type. The `EneoApiError` rides along as `cause` for logs.
+      if (isAuthStatus(res.status)) {
+        throw new IntegrationAuthError("Eneo", base, res.status, { cause: apiError });
+      }
+      throw apiError;
+    }
     if (!text) return null;
     try {
       return JSON.parse(text);
