@@ -36,7 +36,10 @@ export async function GET() {
     codeChallenge,
   });
 
-  const stateBlob = encryptString(JSON.stringify({ state, codeVerifier }));
+  // The issuer is stashed with the round-trip state so the callback validates
+  // the RFC 9207 `iss` response parameter against the issuer this flow was
+  // actually started against, not whatever the env says at callback time.
+  const stateBlob = encryptString(JSON.stringify({ state, codeVerifier, issuer: config.issuer }));
   const res = NextResponse.redirect(authorizeUrl, { status: 302 });
   res.cookies.set({
     name: OIDC_STATE_COOKIE,

@@ -26,16 +26,17 @@ import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
-function redirectToLogin(reason: string): NextResponse {
-  const url = new URL("/login", "http://localhost");
+function redirectToLogin(requestUrl: string, reason: string): NextResponse {
+  // Resolve against the inbound request URL so the redirect keeps the
+  // deployment's own host (NextResponse.redirect refuses relative URLs).
+  const url = new URL("/login", requestUrl);
   url.searchParams.set("error", reason);
-  // Use a relative URL so the response respects the deployment's host.
-  return NextResponse.redirect(url.pathname + url.search, { status: 302 });
+  return NextResponse.redirect(url, { status: 302 });
 }
 
 export async function GET(request: Request) {
   const config = loadOperatorIdpConfig();
-  if (!config) return redirectToLogin("idp_not_configured");
+  if (!config) return redirectToLogin(request.url, "idp_not_configured");
 
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
@@ -43,23 +44,31 @@ export async function GET(request: Request) {
   const idpError = url.searchParams.get("error");
   if (idpError) {
     logger.warn({ idpError }, "oidc: IdP redirected with error");
-    return redirectToLogin("idp_callback_failed");
+    return redirectToLogin(request.url, "idp_callback_failed");
   }
-  if (!code || !state) return redirectToLogin("idp_callback_failed");
+  if (!code || !state) return redirectToLogin(request.url, "idp_callback_failed");
 
   const jar = await cookies();
   const stateCookie = jar.get(OIDC_STATE_COOKIE);
-  if (!stateCookie) return redirectToLogin("idp_callback_failed");
+  if (!stateCookie) return redirectToLogin(request.url, "idp_callback_failed");
 
-  let stashed: { state: string; codeVerifier: string };
+  let stashed: { state: string; codeVerifier: string; issuer: string };
   try {
     const json = decryptString(Buffer.from(stateCookie.value, "base64url"));
-    stashed = JSON.parse(json) as { state: string; codeVerifier: string };
+    stashed = JSON.parse(json) as { state: string; codeVerifier: string; issuer: string };
   } catch {
-    return redirectToLogin("idp_callback_failed");
+    return redirectToLogin(request.url, "idp_callback_failed");
   }
   if (stashed.state !== state) {
-    return redirectToLogin("idp_callback_failed");
+    return redirectToLogin(request.url, "idp_callback_failed");
+  }
+  // RFC 9207: the authorization response carries `iss`; it must match the
+  // issuer the flow was started against. Required unconditionally — an IdP
+  // that omits it is unsupported (mix-up-attack surface otherwise).
+  const issParam = url.searchParams.get("iss");
+  if (issParam !== stashed.issuer) {
+    logger.warn({ issParam, expected: stashed.issuer }, "oidc: iss mismatch on callback");
+    return redirectToLogin(request.url, "idp_callback_failed");
   }
 
   let userPublic: Awaited<ReturnType<typeof upsertIdpUser>>;
@@ -81,13 +90,13 @@ export async function GET(request: Request) {
   } catch (err) {
     if (err instanceof OperatorScopeMissingError) {
       logger.warn({ scopes: err.scopes }, "oidc: missing ladan:admin scope");
-      const res = redirectToLogin("scope_missing");
+      const res = redirectToLogin(request.url, "scope_missing");
       // Clear the state cookie so a retry doesn't get stuck.
       res.cookies.delete(OIDC_STATE_COOKIE);
       return res;
     }
     logger.warn({ err }, "oidc: callback failed");
-    const res = redirectToLogin("idp_callback_failed");
+    const res = redirectToLogin(request.url, "idp_callback_failed");
     res.cookies.delete(OIDC_STATE_COOKIE);
     return res;
   }
@@ -99,7 +108,7 @@ export async function GET(request: Request) {
     issuer: "oidc",
     mustChangeCredentials: false,
   });
-  const res = NextResponse.redirect("/", { status: 302 });
+  const res = NextResponse.redirect(new URL("/", request.url), { status: 302 });
   res.cookies.set({
     name: SESSION_COOKIE,
     value: session.value,
