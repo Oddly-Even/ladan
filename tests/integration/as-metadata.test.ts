@@ -17,6 +17,7 @@ import { sql } from "drizzle-orm";
 import { GET as asMetadata } from "@/app/api/oauth-authorization-server/route";
 import { GET as asJwks } from "@/app/api/oauth/jwks/route";
 import { GET as prmRuntime } from "@/app/api/oauth-protected-resource/mcp/runtime/[channelRef]/route";
+import { GET as prmRoot } from "@/app/api/oauth-protected-resource/route";
 import { _resetSigningKeyCache } from "@/lib/auth/as/keys";
 import { _resetDiscoveryCache } from "@/lib/auth/oauth/discovery";
 import { _resetConfigCache } from "@/lib/config";
@@ -98,6 +99,31 @@ describe("authorization server metadata", () => {
     expect(typeof key.kid).toBe("string");
     // Public half only — never the private scalar.
     expect(key.d).toBeUndefined();
+  });
+});
+
+describe("root PRM (deployment-level)", () => {
+  it("serves RFC 9728 metadata pointing at the embedded AS", async () => {
+    process.env.OAUTH_DEFAULT_SCOPES = "ladan:read ladan:search";
+    _resetConfigCache();
+    const res = await prmRoot();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.resource).toBe(BASE_URL);
+    expect(body.authorization_servers).toEqual([BASE_URL]);
+    expect(body.bearer_methods_supported).toEqual(["header"]);
+    expect(body.scopes_supported).toEqual(["ladan:read", "ladan:search"]);
+    delete process.env.OAUTH_DEFAULT_SCOPES;
+    _resetConfigCache();
+  });
+
+  it("404s when enterprise-managed authorization is not configured", async () => {
+    delete process.env.IDJAG_TRUSTED_ISSUER;
+    delete process.env.OAUTH_ISSUER;
+    _resetConfigCache();
+    const res = await prmRoot();
+    expect(res.status).toBe(404);
   });
 });
 

@@ -486,20 +486,18 @@ function wwwAuthenticateError(failure: McpSurfaceFailure): Response {
   if (failure.missingScopes && failure.missingScopes.length > 0) {
     pieces.push(`scope="${escapeAuthParam(failure.missingScopes.join(" "))}"`);
   }
-  const prm = failure.resourceMetadataUrl ?? prmUrlForSlug(failure.slug);
-  if (prm) pieces.push(`resource_metadata="${prm}"`);
+  // Only surfaces that actually speak OAuth supply a resourceMetadataUrl
+  // (the runtime channel PRM). api_key-only surfaces advertise none — a
+  // resource_metadata hint pointing at a 404 misleads OAuth clients.
+  if (failure.resourceMetadataUrl) {
+    pieces.push(`resource_metadata="${failure.resourceMetadataUrl}"`);
+  }
   if (pieces.length > 0) parts.push(pieces.join(", "));
   return mcpJsonError(
     status,
     { error: failure.code, ...(failure.message ? { error_description: failure.message } : {}) },
     { "WWW-Authenticate": parts.join(" ") },
   );
-}
-
-function prmUrlForSlug(slug: string | null): string | null {
-  if (!slug) return null;
-  const base = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
-  return `${base}/.well-known/oauth-protected-resource/mcp/${slug}`;
 }
 
 function escapeAuthParam(s: string): string {

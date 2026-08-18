@@ -122,6 +122,9 @@ describe("the management mount", () => {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...INITIALIZE }),
     });
     expect(res.status).toBe(401);
+    // api_key-only surfaces advertise no resource_metadata — the hint is
+    // reserved for OAuth surfaces whose PRM document actually exists.
+    expect(res.headers.get("www-authenticate") ?? "").not.toContain("resource_metadata");
   });
 });
 

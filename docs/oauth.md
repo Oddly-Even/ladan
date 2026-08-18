@@ -209,6 +209,10 @@ curl -s $BASE/api/oauth/jwks | jq
 #    404 for api_key channels and unknown refs.
 curl -s $BASE/.well-known/oauth-protected-resource/mcp/runtime/<channelRef> | jq
 
+# 3b. The deployment-root PRM doc generic clients probe first: the embedded
+#     AS and the deployment-default scopes. Same 404 gate as the AS metadata.
+curl -s $BASE/.well-known/oauth-protected-resource | jq
+
 # 4. Exchange an ID-JAG for an access token
 curl -s -X POST $BASE/api/oauth/token \
   -d grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \

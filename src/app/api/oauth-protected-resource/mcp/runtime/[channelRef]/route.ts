@@ -7,8 +7,8 @@
  *
  * Returns 404 when the ref is unknown, the channel is `api_key` mode (no OAuth
  * metadata to publish), or enterprise-managed authorization is unconfigured.
- * The sibling for configured endpoints is
- * `/.well-known/oauth-protected-resource/mcp/{slug}`.
+ * The deployment-level document lives at
+ * `/.well-known/oauth-protected-resource` (root PRM route).
  */
 import { loadConfig } from "@/lib/config";
 import { asIssuer } from "@/lib/auth/as/issuer";
