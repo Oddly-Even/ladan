@@ -79,8 +79,7 @@ export const GRANT_CHAT_SERVER_ID = "00000000-0000-0000-0000-000000000000";
  * collection-less service (dataportal, file workbench, audio) still serves its
  * declared activity: `ask_user` and `grounding` always (capability-exempt),
  * the dataportal trio always (dropped downstream for channels without the
- * `dataportal` capability). Parity with the template surface is pinned by
- * tests/integration/runtime-surface-parity.test.ts.
+ * `dataportal` capability).
  */
 async function runtimeToolDefs(
   collectionIds: string[] | null,

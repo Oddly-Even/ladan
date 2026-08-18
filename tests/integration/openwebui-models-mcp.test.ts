@@ -18,6 +18,7 @@ import { createConnection } from "@/lib/openwebui/connection";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
+import { TEST_MCP_PROTOCOL_VERSION } from "../helpers/mcp-protocol";
 import "@/mcp-templates";
 
 let httpServer: McpRouteServer;
@@ -117,7 +118,7 @@ async function rpc(
 const INITIALIZE: JsonRpcCall = {
   method: "initialize",
   params: {
-    protocolVersion: "2025-06-18",
+    protocolVersion: TEST_MCP_PROTOCOL_VERSION,
     capabilities: {},
     clientInfo: { name: "owui-admin-test", version: "1.0.0" },
   },

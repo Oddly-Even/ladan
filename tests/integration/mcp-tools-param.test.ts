@@ -21,6 +21,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
+import { TEST_MCP_PROTOCOL_VERSION } from "../helpers/mcp-protocol";
 import { runInspector, type ToolsListResult } from "../helpers/mcp-inspector";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { seedWorkbenchChannel } from "../helpers/seed-collection";
@@ -77,7 +78,7 @@ const INITIALIZE = {
   id: 1,
   method: "initialize",
   params: {
-    protocolVersion: "2025-03-26",
+    protocolVersion: TEST_MCP_PROTOCOL_VERSION,
     capabilities: {},
     clientInfo: { name: "tools-param-test", version: "0.0.0" },
   },

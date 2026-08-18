@@ -21,6 +21,7 @@ import { MANAGEMENT_OPS } from "@/lib/mcp/tools/management/registry";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { mintApiKeyForServer, mintGlobalApiKey } from "../helpers/api-key";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
+import { TEST_MCP_PROTOCOL_VERSION } from "../helpers/mcp-protocol";
 import { runInspector, type ToolsListResult } from "../helpers/mcp-inspector";
 import "@/mcp-templates";
 
@@ -84,7 +85,7 @@ describe("management bearer gate (HTTP)", () => {
         id: 1,
         method: "initialize",
         params: {
-          protocolVersion: "2025-06-18",
+          protocolVersion: TEST_MCP_PROTOCOL_VERSION,
           capabilities: {},
           clientInfo: { name: "gate-test", version: "1.0.0" },
         },

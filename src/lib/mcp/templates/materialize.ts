@@ -1548,7 +1548,12 @@ export function buildToolDefinitions(
     overrideFor: (baseName: string) => string | undefined;
   },
 ): ToolDefinition[] {
-  return toolDefs.map((td) => {
+  // Pin catalog order by wire name: `tools/list` must be byte-identical across
+  // calls (client prompt caching; MCP 2026-07-28 deterministic-order SHOULD).
+  const ordered = [...toolDefs].sort((a, b) =>
+    toolNameForTemplateTool(a) < toolNameForTemplateTool(b) ? -1 : 1,
+  );
+  return ordered.map((td) => {
     const baseName = toolNameForTemplateTool(td);
     const wireName = baseName;
     const policy = resolveToolDescriptionOverridePolicy(td);

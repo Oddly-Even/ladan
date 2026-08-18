@@ -42,6 +42,7 @@ import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
+import { TEST_MCP_PROTOCOL_VERSION } from "../helpers/mcp-protocol";
 import { mintApiKeyForServer } from "../helpers/api-key";
 import { startMockIdp, type MockIdp } from "../helpers/mock-idp";
 import "@/mcp-templates";
@@ -166,7 +167,7 @@ async function rpc(
 const INITIALIZE: JsonRpcCall = {
   method: "initialize",
   params: {
-    protocolVersion: "2025-06-18",
+    protocolVersion: TEST_MCP_PROTOCOL_VERSION,
     capabilities: {},
     clientInfo: { name: "runtime-test", version: "1.0.0" },
   },

@@ -114,9 +114,12 @@ export async function createCollection(input: CreateCollectionInput): Promise<Co
   });
 }
 
-/** All collections. */
+/** All collections, in stable name order (tool descriptions embed this order). */
 export async function listCollections(): Promise<CollectionPublic[]> {
-  return db.select().from(collection);
+  return db
+    .select()
+    .from(collection)
+    .orderBy(sql`lower(${collection.name})`, collection.id);
 }
 
 export type CollectionTabularState = "pending" | "ready";
@@ -195,9 +198,14 @@ export async function listCollectionsByIds(
           eq(resourceTag.key, opts.tagKey),
         ),
       )
-      .where(inArray(collection.id, ids));
+      .where(inArray(collection.id, ids))
+      .orderBy(sql`lower(${collection.name})`, collection.id);
   }
-  return db.select(fields).from(collection).where(inArray(collection.id, ids));
+  return db
+    .select(fields)
+    .from(collection)
+    .where(inArray(collection.id, ids))
+    .orderBy(sql`lower(${collection.name})`, collection.id);
 }
 
 export type CollectionWithStats = CollectionRow & {
