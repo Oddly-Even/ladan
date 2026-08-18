@@ -331,7 +331,7 @@ describe("enforcement at the choke points", () => {
     await createMcpUploadedFile({
       id: fileId,
       mcpServerId: serverId,
-      mcpSessionId: "sess-cap-1",
+      workspaceId: "sess-cap-1",
       name: "meeting.mp3",
       mimeType: "audio/mpeg",
       sizeBytes: 1024,

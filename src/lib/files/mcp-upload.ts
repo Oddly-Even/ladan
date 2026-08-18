@@ -1,18 +1,17 @@
 /**
  * Upload pipeline for the `file-workbench` MCP template's REST endpoint.
  * Mirrors `performUpload` in `./upload.ts` but binds the file row to an MCP
- * server + session rather than a Collection, and stamps an `expires_at` so
+ * server + workspace rather than a Collection, and stamps an `expires_at` so
  * the cleanup job (Phase 4) can purge stale rows automatically.
  *
  * Authorization model:
  *   - The bearer token gates the route (verified in route.ts before this
  *     function runs).
- *   - The `Mcp-Session-Id` header is a client-supplied opaque scoping label
- *     — REQUIRED on every request to this endpoint. The host's chat backend
- *     injects it derived from the chat session's public token. See memory:
- *     project-mcp-session-header.
- *   - Cross-server / cross-session reads of uploaded files happen via tool
- *     calls in later phases — they re-check `(mcp_server_id, mcp_session_id)`
+ *   - The workspace handle is resolved by the calling tool (explicit
+ *     `workspace_id` argument, forwarded identity, or transport-session
+ *     continuity — see session-files/workspace.ts).
+ *   - Cross-server / cross-workspace reads of uploaded files happen via tool
+ *     calls in later phases — they re-check `(mcp_server_id, workspace_id)`
  *     server-side.
  */
 import { eq, and, gt, sql } from "drizzle-orm";
@@ -76,23 +75,23 @@ export type McpUploadResult = {
   name: string;
   mime_type: string;
   size_bytes: number;
-  /** ISO timestamp for session-scoped uploads; `null` for host-scoped (permanent). */
+  /** ISO timestamp for workspace-scoped uploads; `null` for host-scoped (permanent). */
   expires_at: string | null;
 };
 
 /**
  * File-object upload into MCP scope (tests + future direct callers — the
  * production entry points are the `ingest_urls` tool's staging/URL siblings
- * below). `sessionId` chooses the scoping:
- *   - present ⇒ session-scoped, ephemeral (TTL from template params)
+ * below). `workspaceId` chooses the scoping:
+ *   - present ⇒ workspace-scoped, ephemeral (TTL from template params)
  *   - undefined ⇒ host-scoped, permanent (storage-less hosts persist the URL
- *     and reference the file across many chat sessions)
+ *     and reference the file across many conversations)
  *
  * Throws `McpUploadError` whose `status` maps directly to an HTTP response code.
  */
 export async function performMcpUpload(
   target: McpUploadTarget,
-  sessionId: string | undefined,
+  workspaceId: string | undefined,
   file: File,
   opts: { transcriptionModelId?: string } = {},
 ): Promise<McpUploadResult> {
@@ -100,7 +99,7 @@ export async function performMcpUpload(
   const mime = (file.type || "application/octet-stream").toLowerCase();
   return persistMcpUpload({
     target,
-    sessionId,
+    workspaceId,
     bytes,
     mime,
     filename: file.name,
@@ -122,7 +121,7 @@ export async function performMcpUpload(
  */
 export async function performMcpUploadFromStaging(
   target: McpUploadTarget,
-  sessionId: string | undefined,
+  workspaceId: string | undefined,
   stagedId: string,
   opts: { transcriptionModelId?: string } = {},
 ): Promise<McpUploadResult> {
@@ -142,7 +141,7 @@ export async function performMcpUploadFromStaging(
   }
   const result = await persistMcpUpload({
     target,
-    sessionId,
+    workspaceId,
     bytes,
     mime: staged.mimeType,
     filename: staged.name,
@@ -158,12 +157,12 @@ export async function performMcpUploadFromStaging(
  * URL-driven sibling of `performMcpUpload`. The MCP `ingest_urls` tool
  * goes through here for *external* URLs. Fetch + SSRF live in
  * `fetchFileFromUrl`; this function shares the validation + persistence
- * tail with `performMcpUpload`. `sessionId` is undefined when the template
+ * tail with `performMcpUpload`. `workspaceId` is undefined when the template
  * has `skip_session_check` enabled — files persist as host-scoped.
  */
 export async function performMcpUploadFromUrl(
   target: McpUploadTarget,
-  sessionId: string | undefined,
+  workspaceId: string | undefined,
   url: string,
   opts: { filename?: string; headers?: Record<string, string>; transcriptionModelId?: string } = {},
 ): Promise<McpUploadResult> {
@@ -181,7 +180,7 @@ export async function performMcpUploadFromUrl(
   }
   return persistMcpUpload({
     target,
-    sessionId,
+    workspaceId,
     bytes: fetched.bytes,
     mime: fetched.mimeType,
     filename: fetched.filename,
@@ -191,7 +190,7 @@ export async function performMcpUploadFromUrl(
 
 async function persistMcpUpload(input: {
   target: McpUploadTarget;
-  sessionId: string | undefined;
+  workspaceId: string | undefined;
   bytes: Buffer;
   mime: string;
   filename: string;
@@ -204,10 +203,10 @@ async function persistMcpUpload(input: {
    */
   transcriptionModelId?: string;
 }): Promise<McpUploadResult> {
-  const { target, sessionId, bytes, filename } = input;
+  const { target, workspaceId, bytes, filename } = input;
   const { slug } = target;
   const mime = input.mime.toLowerCase();
-  const hostScoped = !sessionId;
+  const hostScoped = !workspaceId;
   // 1. Resolve the surface by the caller's scoping id: a published service
   //    channel's derived runtime endpoint (`service_channel.id`) — the only
   //    file-intake surface. Mirror `runtimeToolDefs`' intake gating: the file
@@ -268,7 +267,7 @@ async function persistMcpUpload(input: {
     throw new McpUploadError("empty file", 400);
   }
 
-  // 3. Enforce per-session cap (only for session-scoped uploads; host-scoped
+  // 3. Enforce per-workspace cap (only for workspace-scoped uploads; host-scoped
   //    uploads bypass the cap — operators manage retention manually).
   if (!hostScoped) {
     const cap = intake.maxFilesPerSession ?? 20;
@@ -278,13 +277,13 @@ async function persistMcpUpload(input: {
       .where(
         and(
           eq(uploadedFile.mcpServerId, target.id),
-          eq(uploadedFile.mcpSessionId, sessionId!),
+          eq(uploadedFile.workspaceId, workspaceId!),
           gt(uploadedFile.expiresAt, new Date()),
         ),
       );
     if (countRow && countRow.n >= cap) {
       throw new McpUploadError(
-        `max ${cap} concurrent files per session reached; delete some before uploading more`,
+        `max ${cap} concurrent files per workspace reached; delete some before uploading more`,
         429,
       );
     }
@@ -292,7 +291,7 @@ async function persistMcpUpload(input: {
 
   // 4. S3 upload (pre-mint file id so the storage key + DB row align).
   const fileId = crypto.randomUUID();
-  const storageKey = storageKeyForMcpFile(target.id, sessionId ?? "_host", fileId, filename);
+  const storageKey = storageKeyForMcpFile(target.id, workspaceId ?? "_host", fileId, filename);
 
   try {
     await s3Storage().put(storageKey, bytes, mime);
@@ -313,7 +312,7 @@ async function persistMcpUpload(input: {
     row = await createMcpUploadedFile({
       id: fileId,
       mcpServerId: target.id,
-      mcpSessionId: sessionId,
+      workspaceId: workspaceId,
       name: filename,
       mimeType: mime,
       sizeBytes: bytes.length,

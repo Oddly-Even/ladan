@@ -43,6 +43,7 @@ import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
 
 import { buildFileRef, parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
+import { mintTestWorkspace } from "../helpers/workspace";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { deterministicChatModel } from "../helpers/deterministic-chat";
 
@@ -67,9 +68,26 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file, workspace RESTART IDENTITY CASCADE`,
   );
 });
+
+/**
+ * Mint a workspace bound to the transport session (origin-session
+ * continuity), then upload into it — the file becomes visible to tools
+ * called with that `Mcp-Session-Id`.
+ */
+async function uploadForSession(
+  server: { id: string; slug: string },
+  sessionId: string,
+  file: File,
+) {
+  const workspaceId = await mintTestWorkspace({
+    mcpServerId: server.id,
+    originMcpSessionId: sessionId,
+  });
+  return performMcpUpload(server, workspaceId, file);
+}
 
 async function setupServer(slug: string) {
   const cred = await createProviderCredential({
@@ -338,18 +356,41 @@ describe("file-workbench Phase 1", () => {
     }
   });
 
-  it("ingest_urls: refuses when the session header is missing", async () => {
-    const fixture = await startTextFileServer("anything");
+  it("ingest_urls: mints a fresh workspace when no session is present", async () => {
+    const fixture = await startTextFileServer("no-session mint fixture\n");
     try {
       const { server } = await setupServer("workbench-url-no-session");
-      const { client } = await connectedClient(server.id, server.slug, undefined);
+      const { client } = await connectedClient(server.id, server.slug, undefined, {
+        ingestUrlDeps: {
+          waitForFileReady: async (fileId) => {
+            await processFileIngest(fileId, {
+              embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+            });
+            const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId));
+            if (!row) throw new Error(`file ${fileId} vanished mid-test`);
+            return row;
+          },
+        },
+      });
       const result = await client.callTool({
         name: "ingest_urls",
         arguments: { urls: [`${fixture.url}/file.txt`] },
       });
       const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
-      expect(errored.isError).toBe(true);
-      expect(errored.content[0]?.text ?? "").toMatch(/Mcp-Session-Id/);
+      expect(errored.isError).toBeFalsy();
+      const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
+        files: Array<{ file_id: string; status: string }>;
+        workspace_id?: string;
+      };
+      expect(payload.files).toHaveLength(1);
+      expect(payload.files[0]!.status).toBe("ready");
+      // No session, no explicit handle — the state-creating tool minted one.
+      expect(payload.workspace_id).toMatch(/^ws_[0-9a-f-]{36}$/);
+      const [row] = await db
+        .select()
+        .from(uploadedFile)
+        .where(eq(uploadedFile.id, uuidOf(payload.files[0]!.file_id)));
+      expect(row?.workspaceId).toBe(payload.workspace_id);
     } finally {
       await fixture.close();
     }
@@ -357,14 +398,17 @@ describe("file-workbench Phase 1", () => {
 
   it("performs a REST upload and the worker indexes it end-to-end", async () => {
     const { server, model, cred } = await setupServer("workbench-3");
-    const sessionId = "session-end-to-end";
+    const workspaceId = await mintTestWorkspace({
+      mcpServerId: server.id,
+      originMcpSessionId: "session-end-to-end",
+    });
 
     // Synthesize a small text/plain File. Three short lines so the
     // token-aware chunker produces at least one chunk.
     const text = "The quick brown fox jumps over the lazy dog.\nFile workbench test fixture.\n";
     const file = new File([text], "fixture.txt", { type: "text/plain" });
 
-    const result = await performMcpUpload(server, sessionId, file);
+    const result = await performMcpUpload(server, workspaceId, file);
     expect(result.status).toBe("queued");
     expect(result.name).toBe("fixture.txt");
     // The File constructor appends `;charset=utf-8` to text/plain — the
@@ -391,7 +435,7 @@ describe("file-workbench Phase 1", () => {
     const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, uuid));
     expect(row?.status).toBe("ready");
     expect(row?.mcpServerId).toBe(server.id);
-    expect(row?.mcpSessionId).toBe(sessionId);
+    expect(row?.workspaceId).toBe(workspaceId);
     expect(row?.collectionId).toBeNull();
     expect(row?.expiresAt).toBeInstanceOf(Date);
 
@@ -421,7 +465,7 @@ describe("file-workbench Phase 1", () => {
     const text =
       "The capital of France is Paris.\nWater boils at 100 degrees Celsius at sea level.";
     const file = new File([text], "facts.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -464,7 +508,7 @@ describe("file-workbench Phase 1", () => {
     // Markdown with an embedded image → rehosted to /api/assets at ingest.
     const md = `# Reset guide\n\nPress the button shown below.\n\n![the reset button](data:image/png;base64,${PNG_1PX_B64})`;
     const file = new File([md], "guide.md", { type: "text/markdown" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -510,7 +554,7 @@ describe("file-workbench Phase 1", () => {
 
     const text = "Confidential data for session A.";
     const file = new File([text], "secret.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionA, file);
+    const upload = await uploadForSession(server, sessionA, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -536,15 +580,18 @@ describe("file-workbench Phase 1", () => {
     expect(errored.content[0]?.text ?? "").toMatch(/forbidden|expired|not-yet-ready/);
   });
 
-  it("qa: refuses when the session header is missing", async () => {
+  it("qa: without a session, a workspace-scoped file_id is invisible (forbidden)", async () => {
     const { server } = await setupServer("workbench-no-session");
     const text = "anything";
     const file = new File([text], "x.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, "any-session", file);
+    const upload = await uploadForSession(server, "any-session", file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
 
+    // No transport session, no workspace_id argument ⇒ no workspace resolves;
+    // only host-scoped files are visible, so the workspace file reads as
+    // forbidden/unknown — not a "session required" transport error.
     const { client } = await connectedClient(server.id, server.slug, undefined, {
       qaGraphDeps: { buildChatModel: () => deterministicChatModel() },
     });
@@ -555,7 +602,7 @@ describe("file-workbench Phase 1", () => {
     });
     const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
     expect(errored.isError).toBe(true);
-    expect(errored.content[0]?.text ?? "").toMatch(/Mcp-Session-Id/);
+    expect(errored.content[0]?.text ?? "").toMatch(/forbidden, expired, or unknown file/);
   });
 
   it("summarize: returns a non-empty summary against an uploaded file (map-reduce)", async () => {
@@ -570,7 +617,7 @@ describe("file-workbench Phase 1", () => {
       "Earth is the only known planet with abundant liquid water. " +
       "Mars has the largest volcano in the Solar System.";
     const file = new File([text], "planets.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -613,7 +660,7 @@ describe("file-workbench Phase 1", () => {
 
     const md = `# Reset guide\n\nPress the button shown below.\n\n![the reset button](data:image/png;base64,${PNG_1PX_B64})`;
     const file = new File([md], "guide.md", { type: "text/markdown" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -649,7 +696,7 @@ describe("file-workbench Phase 1", () => {
     const sessionB = "session-B";
 
     const file = new File(["confidential"], "x.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionA, file);
+    const upload = await uploadForSession(server, sessionA, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -674,8 +721,8 @@ describe("file-workbench Phase 1", () => {
 
     const fileA = new File(["alpha"], "a.txt", { type: "text/plain" });
     const fileB = new File(["beta"], "b.txt", { type: "text/plain" });
-    const uploadA = await performMcpUpload(server, sessionA, fileA);
-    const uploadB = await performMcpUpload(server, sessionB, fileB);
+    const uploadA = await uploadForSession(server, sessionA, fileA);
+    const uploadB = await uploadForSession(server, sessionB, fileB);
 
     const { client: clientA } = await connectedClient(server.id, server.slug, sessionA);
     const resultA = (await clientA.callTool({ name: "list_files", arguments: {} })) as {
@@ -699,20 +746,29 @@ describe("file-workbench Phase 1", () => {
     expect(parsedB.files[0]!.file_id).toBe(uploadB.file_id);
   });
 
-  it("list_files: refuses without an Mcp-Session-Id header", async () => {
+  it("list_files: without a session lists host-scoped files only (empty here)", async () => {
     const { server } = await setupServer("workbench-list-no-session");
+    // A workspace-scoped file exists, but with no resolvable workspace it
+    // must NOT be listed — and the call is a plain result, not an error.
+    const hidden = new File(["hidden"], "hidden.txt", { type: "text/plain" });
+    await uploadForSession(server, "session-elsewhere", hidden);
+
     const { client } = await connectedClient(server.id, server.slug, undefined);
-    const result = await client.callTool({ name: "list_files", arguments: {} });
-    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
-    expect(errored.isError).toBe(true);
-    expect(errored.content[0]?.text ?? "").toMatch(/Mcp-Session-Id/);
+    const result = (await client.callTool({ name: "list_files", arguments: {} })) as {
+      isError?: boolean;
+      structuredContent?: { files: unknown[]; workspace_id?: string };
+    };
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent?.files).toHaveLength(0);
+    // No workspace resolved ⇒ no handle echoed.
+    expect(result.structuredContent?.workspace_id).toBeUndefined();
   });
 
   it("delete_file: removes the file row + chunks for the calling session", async () => {
     const { server } = await setupServer("workbench-del");
     const sessionId = "session-del";
     const file = new File(["delete me"], "del.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -749,7 +805,7 @@ describe("file-workbench Phase 1", () => {
     const sessionA = "session-A";
     const sessionB = "session-B";
     const file = new File(["dont delete me"], "x.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionA, file);
+    const upload = await uploadForSession(server, sessionA, file);
 
     const { client } = await connectedClient(server.id, server.slug, sessionB);
     const result = await client.callTool({
@@ -771,7 +827,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-cleanup");
     const sessionId = "session-cleanup";
     const file = new File(["stale content"], "stale.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -806,7 +862,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-bare-uuid");
     const sessionId = "session-bare-uuid";
     const file = new File(["bare-uuid fixture"], "bare.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -828,7 +884,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-name-mismatch");
     const sessionId = "session-name-mismatch";
     const file = new File(["truth"], "employees.docx", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -850,7 +906,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-del-mismatch");
     const sessionId = "session-del-mismatch";
     const file = new File(["leave me"], "truth.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const tampered = composite(uuidOf(upload.file_id), "wrong.txt");
     const result = await client.callTool({
@@ -875,7 +931,7 @@ describe("file-workbench Phase 1", () => {
     // The string "översikt.pdf" in NFC (precomposed) is what gets stored.
     const nfcName = "översikt.pdf".normalize("NFC");
     const file = new File(["overview"], nfcName, { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -906,7 +962,7 @@ describe("file-workbench Phase 1", () => {
     // Real-world-ish filename: Swedish, spaces, mixed case, an extension.
     const oddName = "Stöd för OpenTelemetry-loggning.md";
     const file = new File(["slugify fixture"], oddName, { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, file);
+    const upload = await uploadForSession(server, sessionId, file);
     // The composite slug-portion is lowercase ASCII with dashes — no spaces,
     // no diacritics, but `.md` extension preserved.
     expect(upload.file_id).toMatch(/^stod-for-opentelemetry-loggning\.md#[0-9a-f-]{36}$/);
@@ -1042,16 +1098,19 @@ describe("file-workbench Phase 1", () => {
     expect(errored.isError).toBeFalsy();
     const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
       files: Array<{ file_id: string; status: string }>;
+      workspace_id?: string;
     };
     expect(payload.files).toHaveLength(1);
     expect(payload.files[0]!.status).toBe("ready");
     expect(payload.files[0]!.file_id).toMatch(/^stage\.txt#[0-9a-f-]{36}$/);
+    // The tool minted (or resumed) a workspace and returned its handle.
+    expect(payload.workspace_id).toMatch(/^ws_[0-9a-f-]{36}$/);
 
-    // MCP-scoped row exists + has chunks.
+    // MCP-scoped row exists + has chunks, scoped to the minted workspace.
     const newUuid = uuidOf(payload.files[0]!.file_id);
     const [mcpRow] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, newUuid));
     expect(mcpRow?.mcpServerId).toBe(server.id);
-    expect(mcpRow?.mcpSessionId).toBe(sessionId);
+    expect(mcpRow?.workspaceId).toBe(payload.workspace_id);
     expect(mcpRow?.status).toBe("ready");
     const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, newUuid));
     expect(chunks.length).toBeGreaterThan(0);
@@ -1163,7 +1222,7 @@ describe("file-workbench: multi-server disambiguation", () => {
 
     // Ingest a file on server A.
     const file = new File(["Cross-server routing fixture."], "memo.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(serverA, session, file);
+    const upload = await uploadForSession(serverA, session, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });

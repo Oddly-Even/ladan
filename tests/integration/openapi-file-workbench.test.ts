@@ -26,6 +26,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
+import { mintTestWorkspace } from "../helpers/workspace";
 import { restSessionKey } from "@/lib/mcp/rest-projection";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { seedWorkbenchChannel } from "../helpers/seed-collection";
@@ -99,7 +100,7 @@ async function fileWorkbenchChannel(
 describe("OpenAPI file-workbench projection (session continuity)", () => {
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE service, service_channel, service_collection, collection, embedding_model, completion_model, embedding_cache, provider_credential, uploaded_file, staged_file, api_key, api_key_collection, audit_log RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE service, service_channel, service_collection, collection, embedding_model, completion_model, embedding_cache, provider_credential, uploaded_file, staged_file, workspace, api_key, api_key_collection, audit_log RESTART IDENTITY CASCADE`,
     );
   });
   afterAll(async () => {
@@ -130,11 +131,15 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
     const chA = await fileWorkbenchChannel("fw-cont-a");
     const chB = await fileWorkbenchChannel("fw-cont-b", undefined, { skipModels: true });
 
-    // Seed a file under chat A's derived session — exactly what the route computes.
-    const sessionA = restSessionKey(chA.grant.id, "chatA");
+    // Seed a file in a workspace bound to chat A's derived session — the
+    // origin-session lookup is what the projection's threaded session resolves.
+    const wsA = await mintTestWorkspace({
+      mcpServerId: chA.surface.id,
+      originMcpSessionId: restSessionKey(chA.grant.id, "chatA"),
+    });
     await performMcpUpload(
       chA.surface,
-      sessionA,
+      wsA,
       new File(["hello phase2"], "phase2-doc.txt", { type: "text/plain" }),
     );
 
@@ -164,10 +169,13 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
     // chat id keys the same per-chat session, so a file seeded under it is visible.
     const ch = await fileWorkbenchChannel("fw-chatid");
 
-    const session = restSessionKey(ch.grant.id, "chat-xyz");
+    const ws = await mintTestWorkspace({
+      mcpServerId: ch.surface.id,
+      originMcpSessionId: restSessionKey(ch.grant.id, "chat-xyz"),
+    });
     await performMcpUpload(
       ch.surface,
-      session,
+      ws,
       new File(["server-side"], "serverside-doc.txt", { type: "text/plain" }),
     );
 

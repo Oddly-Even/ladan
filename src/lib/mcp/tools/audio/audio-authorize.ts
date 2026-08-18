@@ -14,16 +14,16 @@ import type { FileRef } from "../session-files/file-ref";
 export async function assertNoUntranscribedAudio(
   refs: FileRef[],
   mcpServerId: string,
-  sessionId: string | undefined,
+  workspaceId: string | undefined,
 ): Promise<void> {
   if (refs.length === 0) return;
   const now = new Date();
-  const scopeFilter = sessionId
+  const scopeFilter = workspaceId
     ? or(
-        and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
-        isNull(uploadedFile.mcpSessionId),
+        and(eq(uploadedFile.workspaceId, workspaceId), gt(uploadedFile.expiresAt, now)),
+        isNull(uploadedFile.workspaceId),
       )
-    : isNull(uploadedFile.mcpSessionId);
+    : isNull(uploadedFile.workspaceId);
   const rows = await db
     .select({ id: uploadedFile.id, name: uploadedFile.name })
     .from(uploadedFile)

@@ -14,11 +14,8 @@ import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { recordQuerySignal, type RetrievedSource } from "@/lib/analytics/query-signal";
 import { createGroundednessScorer } from "@/lib/llm/groundedness";
-import {
-  assertSessionId,
-  assertSessionOwnsFiles,
-  FileWorkbenchAuthError,
-} from "../session-files/authorize";
+import { assertWorkspaceOwnsFiles, FileWorkbenchAuthError } from "../session-files/authorize";
+import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "../session-files/workspace";
 import { assertNoTabularFiles } from "./tabular-authorize";
 import { assertNoUntranscribedAudio } from "../audio/audio-authorize";
 import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
@@ -64,6 +61,7 @@ export const QaInputSchema = z.object({
     .max(25)
     .default(8)
     .describe("Number of source passages to retrieve before synthesis (1-25, default 8)."),
+  workspace_id: WorkspaceIdInputSchema,
 });
 
 export type BuildFileWorkbenchQaArgs = {
@@ -103,19 +101,24 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
           let retrieved: RetrievedSource[] | null = null;
           let outcome: "ok" | "error" = "ok";
           try {
-            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
+            const workspaceId = await resolveWorkspaceForCall({
+              requested: input.workspace_id,
+              extra,
+              ctx: args.ctx,
+              skipSessionCheck: args.skipSessionCheck,
+            });
             const refs = input.file_ids.map(parseFileRef);
-            await assertSessionOwnsFiles(
+            await assertWorkspaceOwnsFiles(
               refs,
               args.ctx.mcpServerId,
-              sessionId,
+              workspaceId,
               args.ctx.mcpServerSlug,
             );
-            await assertNoTabularFiles(refs, args.ctx.mcpServerId, sessionId);
-            await assertNoUntranscribedAudio(refs, args.ctx.mcpServerId, sessionId);
+            await assertNoTabularFiles(refs, args.ctx.mcpServerId, workspaceId);
+            await assertNoUntranscribedAudio(refs, args.ctx.mcpServerId, workspaceId);
             const attribution = {
               mcpServerId: args.ctx.mcpServerId,
-              mcpSessionId: sessionId,
+              mcpSessionId,
               toolName: args.toolName,
               apiKeyId: args.ctx.apiKeyId,
             };
@@ -163,6 +166,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               structuredContent: {
                 answer: result.answer,
                 citations: result.citations,
+                ...(workspaceId ? { workspace_id: workspaceId } : {}),
                 ...(result.groundedness ? { groundedness: result.groundedness } : {}),
               },
             };

@@ -13,10 +13,10 @@ A channel whose service declares `audio` (the preset pairs it with `file_workben
 | `get_transcript`       | Free read of the finished transcript (timestamps, SRT/VTT). `wait=true` waits for a running transcription, bounded.           |
 | `transcription_status` | Free poll companion: not_started / transcribing / ready / failed (with the error) + the cost estimate. Never starts anything. |
 | `audio_metadata`       | Free read: container, codec, bitrate, sample rate, channels, tags, duration, and the estimated transcription cost.            |
-| `list_files`           | List the audio files in the current MCP session.                                                                              |
+| `list_files`           | List the audio files in the current workspace.                                                                                |
 | `qa` / `summarize`     | Q&A and summarization over the transcript, optionally blended with pinned Collections.                                        |
 
-There are no per-surface parameters. The transcription model is the **deployment default**, transcripts are indexed with the default embedding model, and `qa` / `summarize` run on the default completion model (with none registered, they are not emitted). File TTL (24 hours) and the per-session cap (20 files) are pipeline defaults with no knobs. The channel's collection ceiling blends into `qa` retrieval alongside the transcripts.
+There are no per-surface parameters. The transcription model is the **deployment default**, transcripts are indexed with the default embedding model, and `qa` / `summarize` run on the default completion model (with none registered, they are not emitted). File TTL (24 hours) and the per-workspace cap (20 files) are pipeline defaults with no knobs. The channel's collection ceiling blends into `qa` retrieval alongside the transcripts.
 
 ## The flow: ingest → transcribe → get_transcript → qa
 
@@ -56,7 +56,7 @@ Register and edit transcription models from the **Providers** page (`new-transcr
 
 ## What the tools return
 
-`transcribe` takes an optional `file_id` (defaults to the latest audio in the session). Structured content is `{ file_id, name, status, duration_seconds, estimated_cost }` where `status` is `"started"` (the job was just kicked off) or `"already_transcribed"` (nothing started, fetch via `get_transcript`).
+`transcribe` takes an optional `file_id` (defaults to the latest audio in the workspace). Structured content is `{ file_id, name, status, duration_seconds, estimated_cost }` where `status` is `"started"` (the job was just kicked off) or `"already_transcribed"` (nothing started, fetch via `get_transcript`).
 
 `get_transcript` takes an optional `file_id`, an optional `format`, and an optional `wait`:
 
@@ -75,7 +75,7 @@ The operator playground mirrors the real wire flow:
 
 1. **Temp uploads panel**: `POST /api/uploads` stages bytes and returns a signed `/api/uploads/{id}` URL. It never ingests. The operator copies the URL into a tool that accepts one.
 2. Call `ingest_urls` with that URL. The server stores + probes and returns a `file_id`.
-3. Call `transcribe` to start the billed transcription. The **Files-in-session panel** (the channel's `list_files` output) auto-polls every 2 s while the file is `queued`/`processing`, so the operator watches it flip to `ready` exactly as a real client would. Call `get_transcript` for the transcript — its Test form has a `wait` checkbox to exercise the bounded long-poll.
+3. Call `transcribe` to start the billed transcription. The **Files-in-workspace panel** (the channel's `list_files` output) auto-polls every 2 s while the file is `queued`/`processing`, so the operator watches it flip to `ready` exactly as a real client would. Call `get_transcript` for the transcript — its Test form has a `wait` checkbox to exercise the bounded long-poll.
 
 This intentionally avoids any server-side shortcut that a real MCP client wouldn't have. Upload is staging-only. Ingest stores; transcription is the transcribe tool's job.
 

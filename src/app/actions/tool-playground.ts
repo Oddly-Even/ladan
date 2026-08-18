@@ -22,8 +22,8 @@ import {
   type StagedUploadPublic,
 } from "@/lib/files/staged-files";
 import {
-  listMcpFilesForSession,
-  deleteMcpFileScopedToSession,
+  listMcpFilesForWorkspace,
+  deleteMcpFileScopedToWorkspace,
   type McpFilePublic,
 } from "@/lib/files/uploaded-files";
 import { getSystemMount } from "@/lib/mcp/system-mounts";
@@ -76,7 +76,7 @@ export async function uploadToStagingAction(
 /**
  * List visible files for the current playground session. With the staging
  * tier in place, every file in `uploaded_file` is session-scoped (host-scoped
- * is retired), but `listMcpFilesForSession` still handles the case
+ * is retired), but `listMcpFilesForWorkspace` still handles the case
  * defensively.
  */
 export async function listFilesInPlaygroundAction(
@@ -87,7 +87,7 @@ export async function listFilesInPlaygroundAction(
   await requireCan("manage", apiKeyId ? "ApiKey" : "McpServer");
   const mount = getSystemMount(serverSlug);
   if (!mount) throw new Error(`MCP server "${serverSlug}" not found`);
-  return listMcpFilesForSession(mount.surfaceId, sessionId);
+  return listMcpFilesForWorkspace(mount.surfaceId, sessionId);
 }
 
 export async function deleteFileInPlaygroundAction(
@@ -99,5 +99,5 @@ export async function deleteFileInPlaygroundAction(
   await requireCan("manage", apiKeyId ? "ApiKey" : "McpServer");
   const mount = getSystemMount(serverSlug);
   if (!mount) throw new Error(`MCP server "${serverSlug}" not found`);
-  return deleteMcpFileScopedToSession(fileId, mount.surfaceId, sessionId);
+  return deleteMcpFileScopedToWorkspace(fileId, mount.surfaceId, sessionId);
 }

@@ -114,7 +114,7 @@ describe("deleteEmbeddingModel", () => {
     await db.insert(uploadedFile).values({
       collectionId: col.id,
       mcpServerId: null,
-      mcpSessionId: null,
+      workspaceId: null,
       name: "doc.txt",
       mimeType: "text/plain",
       sizeBytes: 10,

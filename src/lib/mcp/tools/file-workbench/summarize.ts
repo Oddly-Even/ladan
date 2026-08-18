@@ -13,11 +13,8 @@ import {
   type SummarizeStyle,
 } from "@/lib/llm/graphs/summarize";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
-import {
-  assertSessionId,
-  assertSessionOwnsFiles,
-  FileWorkbenchAuthError,
-} from "../session-files/authorize";
+import { assertWorkspaceOwnsFiles, FileWorkbenchAuthError } from "../session-files/authorize";
+import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "../session-files/workspace";
 import { assertNoTabularFiles } from "./tabular-authorize";
 import { assertNoUntranscribedAudio } from "../audio/audio-authorize";
 import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
@@ -43,6 +40,7 @@ export const SummarizeInputSchema = z.object({
     .enum(STYLES)
     .default("executive")
     .describe("Output shape — executive (default), bullets, or section_by_section."),
+  workspace_id: WorkspaceIdInputSchema,
 });
 
 export type BuildFileWorkbenchSummarizeArgs = {
@@ -78,16 +76,21 @@ export function buildFileWorkbenchSummarizeTool(
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
+            const workspaceId = await resolveWorkspaceForCall({
+              requested: input.workspace_id,
+              extra,
+              ctx: args.ctx,
+              skipSessionCheck: args.skipSessionCheck,
+            });
             const ref = parseFileRef(input.file_id);
-            await assertSessionOwnsFiles(
+            await assertWorkspaceOwnsFiles(
               [ref],
               args.ctx.mcpServerId,
-              sessionId,
+              workspaceId,
               args.ctx.mcpServerSlug,
             );
-            await assertNoTabularFiles([ref], args.ctx.mcpServerId, sessionId);
-            await assertNoUntranscribedAudio([ref], args.ctx.mcpServerId, sessionId);
+            await assertNoTabularFiles([ref], args.ctx.mcpServerId, workspaceId);
+            await assertNoUntranscribedAudio([ref], args.ctx.mcpServerId, workspaceId);
             const result = await runSummarize(
               {
                 fileId: ref.uuid,
@@ -95,7 +98,7 @@ export function buildFileWorkbenchSummarizeTool(
                 style: input.style,
                 attribution: {
                   mcpServerId: args.ctx.mcpServerId,
-                  mcpSessionId: sessionId,
+                  mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
                   toolName: args.toolName,
                   uploadedFileId: ref.uuid,
                   apiKeyId: args.ctx.apiKeyId,
@@ -118,6 +121,7 @@ export function buildFileWorkbenchSummarizeTool(
                 chunkCount: result.chunkCount,
                 images: result.images,
                 name: ref.name,
+                ...(workspaceId ? { workspace_id: workspaceId } : {}),
               },
             };
           } catch (err) {

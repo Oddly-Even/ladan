@@ -23,6 +23,7 @@ import {
   transcriptionModel,
   uploadedFile,
   usageEvent,
+  workspace,
 } from "@/lib/db/schema";
 import { encryptString } from "@/lib/crypto/encryption";
 import { buildToolDefinitions } from "@/lib/mcp/templates/materialize";
@@ -44,6 +45,7 @@ import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { processAudioTranscription } from "@/lib/files/process-audio-transcription";
 import { closeFileIngestQueueConnections } from "@/lib/queue/file-ingest-queue";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
+import { mintTestWorkspace } from "../helpers/workspace";
 // Side-effect: register the bundled templates (incl. audio-transcription).
 import "@/mcp-templates";
 
@@ -212,6 +214,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.delete(usageEvent).where(eq(usageEvent.modelId, transcriptionModelId));
   await db.delete(uploadedFile).where(eq(uploadedFile.mcpServerId, serverId));
+  await db.delete(workspace).where(eq(workspace.mcpServerId, serverId));
   await db.delete(transcriptionModel).where(eq(transcriptionModel.id, transcriptionModelId));
   await db.delete(embeddingModel).where(eq(embeddingModel.id, embeddingModelId));
   await db.delete(completionModel).where(eq(completionModel.id, completionModelId));
@@ -220,21 +223,37 @@ afterAll(async () => {
   await closeFileIngestQueueConnections();
 });
 
+/**
+ * One workspace per transport session id, memoized — files ingested under the
+ * same session must share a workspace so "latest audio in this workspace"
+ * behaves like the old per-session lookup.
+ */
+const workspaceBySession = new Map<string, string>();
+async function workspaceForSession(sessionId: string): Promise<string> {
+  let wsId = workspaceBySession.get(sessionId);
+  if (!wsId) {
+    wsId = await mintTestWorkspace({ mcpServerId: serverId, originMcpSessionId: sessionId });
+    workspaceBySession.set(sessionId, wsId);
+  }
+  return wsId;
+}
+
 /** Ingest (store + probe only — no transcription happens here anymore). */
 async function ingestAudio(opts: { sessionId?: string; bytes?: Buffer; name?: string } = {}) {
   const fileId = randomUUID();
   const sessionId = opts.sessionId ?? SESSION_ID;
+  const workspaceId = await workspaceForSession(sessionId);
   const name = opts.name ?? "council-meeting.mp3";
   await createMcpUploadedFile({
     id: fileId,
     mcpServerId: serverId,
-    mcpSessionId: sessionId,
+    workspaceId,
     name,
     mimeType: name.endsWith(".wav") ? "audio/wav" : "audio/mpeg",
     sizeBytes: opts.bytes?.length ?? 1024,
     embeddingModelId,
     transcriptionModelId,
-    storageKey: `mcp/${serverId}/${sessionId}/${fileId}/${name}`,
+    storageKey: `mcp/${serverId}/${workspaceId}/${fileId}/${name}`,
     contentHash: Buffer.from(`hash-${fileId}`),
     expiresAt: new Date(Date.now() + 60 * 60 * 1000),
   });
@@ -448,15 +467,16 @@ describe("audio-transcription template", () => {
     // otherwise transcribe would try to start a billed job for a file that
     // was never audio in the first place.
     const docId = randomUUID();
+    const workspaceId = await workspaceForSession(SESSION_ID);
     await createMcpUploadedFile({
       id: docId,
       mcpServerId: serverId,
-      mcpSessionId: SESSION_ID,
+      workspaceId,
       name: "report.pdf",
       mimeType: "application/pdf",
       sizeBytes: 512,
       embeddingModelId,
-      storageKey: `mcp/${serverId}/${SESSION_ID}/${docId}/report.pdf`,
+      storageKey: `mcp/${serverId}/${workspaceId}/${docId}/report.pdf`,
       contentHash: Buffer.from("pdfhash"),
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
     });
@@ -502,16 +522,17 @@ describe("audio-transcription template", () => {
     // poll-again path must be isError.
     const sessionId = "sess-audio-processing";
     const fileId = randomUUID();
+    const workspaceId = await workspaceForSession(sessionId);
     await createMcpUploadedFile({
       id: fileId,
       mcpServerId: serverId,
-      mcpSessionId: sessionId,
+      workspaceId,
       name: "pending.mp3",
       mimeType: "audio/mpeg",
       sizeBytes: 1024,
       embeddingModelId,
       transcriptionModelId,
-      storageKey: `mcp/${serverId}/${sessionId}/${fileId}/pending.mp3`,
+      storageKey: `mcp/${serverId}/${workspaceId}/${fileId}/pending.mp3`,
       contentHash: Buffer.from("pendinghash"),
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
     });

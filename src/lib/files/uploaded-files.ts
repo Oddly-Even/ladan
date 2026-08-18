@@ -110,7 +110,7 @@ export type CreateMcpUploadedFileInput = {
   id?: string;
   mcpServerId: string;
   /** Set ⇒ session-scoped ephemeral. Undefined ⇒ host-scoped permanent. */
-  mcpSessionId: string | undefined;
+  workspaceId: string | undefined;
   name: string;
   mimeType: string;
   sizeBytes: number;
@@ -124,7 +124,7 @@ export type CreateMcpUploadedFileInput = {
 };
 
 /**
- * MCP-owned upload — either session-scoped + ephemeral (`mcpSessionId` +
+ * MCP-owned upload — either workspace-scoped + ephemeral (`workspaceId` +
  * `expiresAt` set) OR host-scoped + permanent (both null). Sibling of
  * `createUploadedFile` for Collection-owned files. The CHECK constraint on
  * `uploaded_file` enforces the XOR at the DB level as defense in depth.
@@ -137,7 +137,7 @@ export async function createMcpUploadedFile(
     .values({
       ...(input.id ? { id: input.id } : {}),
       mcpServerId: input.mcpServerId,
-      mcpSessionId: input.mcpSessionId ?? null,
+      workspaceId: input.workspaceId ?? null,
       name: input.name,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
@@ -194,7 +194,7 @@ export async function listUploadedFilesForCollection(
       id: uploadedFile.id,
       collectionId: uploadedFile.collectionId,
       mcpServerId: uploadedFile.mcpServerId,
-      mcpSessionId: uploadedFile.mcpSessionId,
+      workspaceId: uploadedFile.workspaceId,
       expiresAt: uploadedFile.expiresAt,
       name: uploadedFile.name,
       mimeType: uploadedFile.mimeType,
@@ -252,7 +252,7 @@ export async function loadUploadedFilePreview(
       id: uploadedFile.id,
       collectionId: uploadedFile.collectionId,
       mcpServerId: uploadedFile.mcpServerId,
-      mcpSessionId: uploadedFile.mcpSessionId,
+      workspaceId: uploadedFile.workspaceId,
       expiresAt: uploadedFile.expiresAt,
       name: uploadedFile.name,
       mimeType: uploadedFile.mimeType,
@@ -416,21 +416,21 @@ export type McpFilePublic = {
   status: UploadedFileStatus;
   /** Null for host-scoped (permanent) files. */
   expires_at: Date | null;
-  /** "session" when bound to the current chat session; "host" when permanent. */
-  scope: "session" | "host";
+  /** "workspace" when bound to a workspace handle; "host" when permanent. */
+  scope: "workspace" | "host";
   created_at: Date;
 };
 
 /**
  * Files visible from a (server, session) pair: session-scoped rows for that
- * exact session AND all host-scoped (`mcpSessionId IS NULL`) rows for the
+ * exact workspace AND all host-scoped (`workspaceId IS NULL`) rows for the
  * server. Filters out expired rows defensively — a query landing during the
  * cleanup interval still doesn't surface stale files. Host-scoped rows have
  * `expires_at = NULL` and are returned unconditionally.
  */
-export async function listMcpFilesForSession(
+export async function listMcpFilesForWorkspace(
   mcpServerId: string,
-  mcpSessionId: string,
+  workspaceId: string,
 ): Promise<McpFilePublic[]> {
   const rows = await db
     .select({
@@ -439,7 +439,7 @@ export async function listMcpFilesForSession(
       mimeType: uploadedFile.mimeType,
       sizeBytes: uploadedFile.sizeBytes,
       status: uploadedFile.status,
-      mcpSessionId: uploadedFile.mcpSessionId,
+      workspaceId: uploadedFile.workspaceId,
       expiresAt: uploadedFile.expiresAt,
       createdAt: uploadedFile.createdAt,
     })
@@ -449,9 +449,9 @@ export async function listMcpFilesForSession(
         eq(uploadedFile.mcpServerId, mcpServerId),
         or(
           // session-scoped: must match session AND not expired
-          and(eq(uploadedFile.mcpSessionId, mcpSessionId), gt(uploadedFile.expiresAt, new Date())),
+          and(eq(uploadedFile.workspaceId, workspaceId), gt(uploadedFile.expiresAt, new Date())),
           // host-scoped: session id is NULL, no expiry
-          isNull(uploadedFile.mcpSessionId),
+          isNull(uploadedFile.workspaceId),
         ),
       ),
     )
@@ -463,14 +463,14 @@ export async function listMcpFilesForSession(
     size_bytes: r.sizeBytes,
     status: r.status,
     expires_at: r.expiresAt,
-    scope: r.mcpSessionId === null ? "host" : "session",
+    scope: r.workspaceId === null ? "host" : "workspace",
     created_at: r.createdAt,
   }));
 }
 
 /**
  * Files visible at the server level alone: host-scoped rows only
- * (`mcpSessionId IS NULL`). Used by file-workbench tools when the operator
+ * (`workspaceId IS NULL`). Used by file-workbench tools when the operator
  * has enabled `skip_session_check` — files are stored host-scoped under
  * that config so this is the only pool to surface.
  */
@@ -482,12 +482,12 @@ export async function listMcpFilesForServer(mcpServerId: string): Promise<McpFil
       mimeType: uploadedFile.mimeType,
       sizeBytes: uploadedFile.sizeBytes,
       status: uploadedFile.status,
-      mcpSessionId: uploadedFile.mcpSessionId,
+      workspaceId: uploadedFile.workspaceId,
       expiresAt: uploadedFile.expiresAt,
       createdAt: uploadedFile.createdAt,
     })
     .from(uploadedFile)
-    .where(and(eq(uploadedFile.mcpServerId, mcpServerId), isNull(uploadedFile.mcpSessionId)))
+    .where(and(eq(uploadedFile.mcpServerId, mcpServerId), isNull(uploadedFile.workspaceId)))
     .orderBy(desc(uploadedFile.createdAt));
   return rows.map((r) => ({
     file_id: buildFileRef(r.id, r.name),
@@ -496,7 +496,7 @@ export async function listMcpFilesForServer(mcpServerId: string): Promise<McpFil
     size_bytes: r.sizeBytes,
     status: r.status,
     expires_at: r.expiresAt,
-    scope: r.mcpSessionId === null ? "host" : "session",
+    scope: r.workspaceId === null ? "host" : "workspace",
     created_at: r.createdAt,
   }));
 }
@@ -545,18 +545,18 @@ const TRANSCRIPT_COLUMNS = {
 /**
  * (server, session) visibility filter shared by the transcript loaders:
  * session-scoped rows for this exact session (not expired) OR host-scoped rows
- * under the server. When `sessionId` is undefined (skip_session_check), only
+ * under the server. When `workspaceId` is undefined (skip_session_check), only
  * host-scoped rows match.
  */
-function transcriptScopeFilter(mcpServerId: string, mcpSessionId: string | undefined) {
-  return and(eq(uploadedFile.mcpServerId, mcpServerId), sessionId(mcpSessionId));
-  function sessionId(sid: string | undefined) {
+function transcriptScopeFilter(mcpServerId: string, workspaceId: string | undefined) {
+  return and(eq(uploadedFile.mcpServerId, mcpServerId), workspaceScope(workspaceId));
+  function workspaceScope(sid: string | undefined) {
     return sid
       ? or(
-          and(eq(uploadedFile.mcpSessionId, sid), gt(uploadedFile.expiresAt, new Date())),
-          isNull(uploadedFile.mcpSessionId),
+          and(eq(uploadedFile.workspaceId, sid), gt(uploadedFile.expiresAt, new Date())),
+          isNull(uploadedFile.workspaceId),
         )
-      : isNull(uploadedFile.mcpSessionId);
+      : isNull(uploadedFile.workspaceId);
   }
 }
 
@@ -566,9 +566,9 @@ function transcriptScopeFilter(mcpServerId: string, mcpSessionId: string | undef
  * miss here so `transcribe` rejects it as "not found" rather than answering
  * with an empty transcript for a file that was never transcribed.
  */
-export async function loadMcpAudioFileForSession(
+export async function loadMcpAudioFileForWorkspace(
   mcpServerId: string,
-  mcpSessionId: string | undefined,
+  workspaceId: string | undefined,
   fileUuid: string,
 ): Promise<McpTranscriptFile | null> {
   const [row] = await db
@@ -578,7 +578,7 @@ export async function loadMcpAudioFileForSession(
       and(
         eq(uploadedFile.id, fileUuid),
         like(uploadedFile.mimeType, "audio/%"),
-        transcriptScopeFilter(mcpServerId, mcpSessionId),
+        transcriptScopeFilter(mcpServerId, workspaceId),
       ),
     )
     .limit(1);
@@ -590,15 +590,15 @@ export async function loadMcpAudioFileForSession(
  * the default target when an audio tool is called without a file_id. Audio is
  * identified by an `audio/*` MIME type.
  */
-export async function loadLatestMcpAudioFileForSession(
+export async function loadLatestMcpAudioFileForWorkspace(
   mcpServerId: string,
-  mcpSessionId: string | undefined,
+  workspaceId: string | undefined,
 ): Promise<McpTranscriptFile | null> {
   const [row] = await db
     .select(TRANSCRIPT_COLUMNS)
     .from(uploadedFile)
     .where(
-      and(like(uploadedFile.mimeType, "audio/%"), transcriptScopeFilter(mcpServerId, mcpSessionId)),
+      and(like(uploadedFile.mimeType, "audio/%"), transcriptScopeFilter(mcpServerId, workspaceId)),
     )
     .orderBy(desc(uploadedFile.createdAt))
     .limit(1);
@@ -607,11 +607,11 @@ export async function loadLatestMcpAudioFileForSession(
 
 /**
  * Delete an MCP-owned file iff visible from the (server, session) pair:
- *   - session-scoped rows owned by `mcpSessionId`, OR
+ *   - workspace-scoped rows owned by `workspaceId`, OR
  *   - host-scoped rows under `mcpServerId` (any session can delete; they're
  *     long-lived storage the operator/host manages).
  *
- * When `mcpSessionId` is undefined (skip_session_check mode), only host-scoped
+ * When `workspaceId` is undefined (skip_session_check mode), only host-scoped
  * rows are matched.
  *
  * When `expectedName` is supplied (called from the file-workbench
@@ -623,15 +623,15 @@ export async function loadLatestMcpAudioFileForSession(
  * Returns `false` when not found — same surface as "exists but you don't own
  * it" so we don't leak id existence.
  */
-export async function deleteMcpFileScopedToSession(
+export async function deleteMcpFileScopedToWorkspace(
   fileId: string,
   mcpServerId: string,
-  mcpSessionId: string | undefined,
+  workspaceId: string | undefined,
   expectedName?: string,
 ): Promise<{ deleted: boolean }> {
-  const scopeFilter = mcpSessionId
-    ? or(eq(uploadedFile.mcpSessionId, mcpSessionId), isNull(uploadedFile.mcpSessionId))
-    : isNull(uploadedFile.mcpSessionId);
+  const scopeFilter = workspaceId
+    ? or(eq(uploadedFile.workspaceId, workspaceId), isNull(uploadedFile.workspaceId))
+    : isNull(uploadedFile.workspaceId);
   if (expectedName !== undefined) {
     // Pre-flight name match: pull the row's name (still gated by server +
     // session scoping) and bail if it doesn't match. No row → silent miss.

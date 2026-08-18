@@ -124,7 +124,6 @@ export type ExtractorAttribution = {
   uploadedFileId?: string | null;
   collectionId?: string | null;
   mcpServerId?: string | null;
-  mcpSessionId?: string | null;
   crawlRunId?: string | null;
 };
 

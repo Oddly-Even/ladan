@@ -30,6 +30,7 @@ import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
 import { runtimeToolResolver } from "@/lib/runtime/surface";
 import { seedWorkbenchChannel } from "../helpers/seed-collection";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
+import { mintTestWorkspace } from "../helpers/workspace";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
@@ -68,7 +69,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file, workspace RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -123,8 +124,12 @@ async function codeModeClient(serverId: string, slug: string, sessionId: string 
 }
 
 async function uploadCsv(server: { id: string; slug: string }, sessionId: string) {
+  const workspaceId = await mintTestWorkspace({
+    mcpServerId: server.id,
+    originMcpSessionId: sessionId,
+  });
   const file = new File([CSV_FIXTURE], "people.csv", { type: "text/csv" });
-  const upload = await performMcpUpload(server, sessionId, file);
+  const upload = await performMcpUpload(server, workspaceId, file);
   await processFileIngest(uuidOf(upload.file_id));
   return upload;
 }

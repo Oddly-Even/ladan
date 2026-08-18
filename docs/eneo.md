@@ -286,7 +286,7 @@ The copy-paste prompt and the MCP `instructions` field are unchanged by this. Th
 
 ### From a published channel
 
-A service whose capability scope includes `ingest` exposes `ingest_documents` on its runtime channel. The model passes one or more URLs, typically the signed download URLs Eneo mints for attached files, and Ladan fetches the bytes server-side (SSRF-guarded), stores them, and indexes them into the channel's collection so they become searchable through `search_knowledge`. This is the file-drop ingest path for a published service, and it needs no extra registration. The `file_workbench` capability's `ingest_urls` does the same for ephemeral, session-scoped analysis instead of durable knowledge.
+A service whose capability scope includes `ingest` exposes `ingest_documents` on its runtime channel. The model passes one or more URLs, typically the signed download URLs Eneo mints for attached files, and Ladan fetches the bytes server-side (SSRF-guarded), stores them, and indexes them into the channel's collection so they become searchable through `search_knowledge`. This is the file-drop ingest path for a published service, and it needs no extra registration. The `file_workbench` capability's `ingest_urls` does the same for ephemeral, workspace-scoped analysis instead of durable knowledge (the tools mint and echo a `workspace_id` handle that survives fresh per-completion connections).
 
 Both depend on Eneo minting a download URL, which requires object storage configured on the Eneo side. With no stored original Eneo passes extracted text only.
 

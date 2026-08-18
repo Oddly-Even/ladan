@@ -46,7 +46,8 @@ import {
   waitForFileReady as defaultWaitForFileReady,
   type UploadedFileRow,
 } from "@/lib/files/uploaded-files";
-import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
+import { FileWorkbenchAuthError } from "./authorize";
+import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "./workspace";
 import { buildFileRef, parseFileRef } from "./file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 import { findConnectionSecretForUrl } from "@/lib/openwebui/connection";
@@ -54,7 +55,7 @@ import { findConnectionSecretForUrl } from "@/lib/openwebui/connection";
 export const INGEST_URL_KIND = "ingest_url" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — into this chat session from URLs, including the signed URLs the host provides for attached files. Use this whenever the user attaches or links a file to work with. Returns a file_id per URL (the composite '{name}#{uuid}') to pass verbatim to the follow-up tools: qa/summarize for documents; for tabular files (CSV, XLSX) ingest first, then analyze with inspect_table/query_table. Multiple URLs ingest in parallel; bytes never travel over MCP — only URLs do.";
+  "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — into the current workspace from URLs, including the signed URLs the host provides for attached files. Use this whenever the user attaches or links a file to work with. Returns a workspace_id plus a file_id per URL (the composite '{name}#{uuid}') to pass verbatim to the follow-up tools: qa/summarize for documents; for tabular files (CSV, XLSX) ingest first, then analyze with inspect_table/query_table. Multiple URLs ingest in parallel; bytes never travel over MCP — only URLs do.";
 
 const MAX_URLS_PER_CALL = 20;
 const DEFAULT_FANOUT_CONCURRENCY = 4;
@@ -73,6 +74,7 @@ export const IngestUrlsInputSchema = z.object({
     .describe(
       `URLs to ingest (signed host URLs for attached files, or self-URLs). Up to ${MAX_URLS_PER_CALL} per call. Self-URLs short-circuit. Order is preserved in the response.`,
     ),
+  workspace_id: WorkspaceIdInputSchema,
 });
 
 /**
@@ -97,7 +99,7 @@ export type BuildFileWorkbenchIngestUrlArgs = {
   scopeSuffix?: string;
   ctx: ToolContext;
   deps?: IngestUrlDeps;
-  /** When true, store uploaded files as host-scoped (no session binding). */
+  /** When true, store uploaded files as host-scoped (no workspace binding). */
   skipSessionCheck?: boolean;
   /**
    * The request-effective transcription model this tool was materialized with
@@ -132,7 +134,7 @@ type FileResult = FileResultOk | FileResultErr;
  * Match URLs of the form `{publicBaseUrl}/api/uploads/{id}` minted by our
  * own staging endpoint (`POST /api/uploads`). The staging tier is a
  * generic, MCP-scope-less byte store — `ingest_urls` is what brings the
- * bytes into a specific MCP session. Returns the staged file's id; the
+ * bytes into a specific workspace. Returns the staged file's id; the
  * caller dispatches to `performMcpUploadFromStaging`.
  *
  * Anyone holding the per-MCP-server bearer + a valid staging id can
@@ -155,7 +157,7 @@ function resolveStagedUrlId(rawUrl: string, ctx: ToolContext): string | null {
 async function ingestOne(
   rawUrl: string,
   ctx: ToolContext,
-  sessionId: string | undefined,
+  workspaceId: string | undefined,
   waitForFileReady: typeof defaultWaitForFileReady,
   waitTimeoutMs: number | undefined,
   transcriptionModelId: string | undefined,
@@ -173,7 +175,7 @@ async function ingestOne(
       // (an mcp_server row, or the service_channel id on a runtime channel).
       const uploaded = await performMcpUploadFromStaging(
         { id: ctx.mcpServerId, slug: ctx.mcpServerSlug },
-        sessionId,
+        workspaceId,
         stagedId,
         { ...(transcriptionModelId ? { transcriptionModelId } : {}) },
       );
@@ -188,7 +190,7 @@ async function ingestOne(
       const owui = await findConnectionSecretForUrl(rawUrl);
       const uploaded = await performMcpUploadFromUrl(
         { id: ctx.mcpServerId, slug: ctx.mcpServerSlug },
-        sessionId,
+        workspaceId,
         rawUrl,
         {
           ...(owui ? { headers: { authorization: `Bearer ${owui.token}` } } : {}),
@@ -289,12 +291,20 @@ export function buildFileWorkbenchIngestUrlTool(
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
+            // The one state-creating tool: mints the workspace when nothing
+            // resolves, so the handle exists before any file lands.
+            const workspaceId = await resolveWorkspaceForCall({
+              requested: input.workspace_id,
+              extra,
+              ctx: args.ctx,
+              skipSessionCheck: args.skipSessionCheck,
+              create: true,
+            });
             const results = await runWithConcurrency(input.urls, concurrency, (rawUrl) =>
               ingestOne(
                 rawUrl,
                 args.ctx,
-                sessionId,
+                workspaceId,
                 waitForFileReady,
                 waitTimeoutMs,
                 args.transcriptionModelId,
@@ -304,7 +314,13 @@ export function buildFileWorkbenchIngestUrlTool(
             // Primary machine-readable result block (downstream tools + tests
             // parse content[0]); keep it first.
             const content: CallToolResult["content"] = [
-              { type: "text", text: JSON.stringify({ files: results }) },
+              {
+                type: "text",
+                text: JSON.stringify({
+                  files: results,
+                  ...(workspaceId ? { workspace_id: workspaceId } : {}),
+                }),
+              },
             ];
             // Append a by-the-book `resource_link` per successfully ingested
             // file. Its `uri` is the file's reusable source URL — a host can

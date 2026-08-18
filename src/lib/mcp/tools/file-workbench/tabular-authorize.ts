@@ -24,8 +24,8 @@ export type AuthorizedTabularFile = {
 
 /**
  * Resolve a single `FileRef` to a tabular `uploaded_file` row visible to the
- * calling (server, session). One query combines four checks:
- *   1. UUID exists and is visible (session-scoped to THIS session or
+ * calling (server, workspace). One query combines four checks:
+ *   1. UUID exists and is visible (workspace-scoped to THIS workspace or
  *      host-scoped under this server, not expired)
  *   2. `status = 'ready'`
  *   3. `tabular_metadata IS NOT NULL` (file went through the tabular ingest)
@@ -38,17 +38,17 @@ export type AuthorizedTabularFile = {
 export async function loadAuthorizedTabularFile(
   ref: FileRef,
   mcpServerId: string,
-  sessionId: string | undefined,
+  workspaceId: string | undefined,
 ): Promise<AuthorizedTabularFile> {
   const now = new Date();
-  // When sessionId is undefined (skip_session_check mode), only host-scoped
-  // files are visible.
-  const scopeFilter = sessionId
+  // When workspaceId is undefined (skip_session_check mode, or no workspace
+  // resolved), only host-scoped files are visible.
+  const scopeFilter = workspaceId
     ? or(
-        and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
-        isNull(uploadedFile.mcpSessionId),
+        and(eq(uploadedFile.workspaceId, workspaceId), gt(uploadedFile.expiresAt, now)),
+        isNull(uploadedFile.workspaceId),
       )
-    : isNull(uploadedFile.mcpSessionId);
+    : isNull(uploadedFile.workspaceId);
   const [row] = await db
     .select({
       id: uploadedFile.id,
@@ -88,14 +88,14 @@ export async function loadAuthorizedTabularFile(
       );
     }
     // Diagnostic: when the row genuinely doesn't match the caller's scope,
-    // probe the unscoped row so the server log says WHY (session-id drift
+    // probe the unscoped row so the server log says WHY (workspace drift
     // vs. expiry vs. wrong server vs. truly missing uuid). Probe-resistance
     // stays intact on the LLM-facing surface — the thrown message stays
     // opaque; only the operator's log carries the disambiguation.
     const [diag] = await db
       .select({
         mcpServerId: uploadedFile.mcpServerId,
-        mcpSessionId: uploadedFile.mcpSessionId,
+        workspaceId: uploadedFile.workspaceId,
         status: uploadedFile.status,
         expiresAt: uploadedFile.expiresAt,
         tabularMetadata: uploadedFile.tabularMetadata,
@@ -107,23 +107,23 @@ export async function loadAuthorizedTabularFile(
       {
         uuid: ref.uuid,
         callerServerId: mcpServerId,
-        callerSessionId: sessionId,
+        callerWorkspaceId: workspaceId,
         rowExists: !!diag,
         rowServerId: diag?.mcpServerId ?? null,
-        rowSessionId: diag?.mcpSessionId ?? null,
+        rowWorkspaceId: diag?.workspaceId ?? null,
         rowStatus: diag?.status ?? null,
         rowExpiresAt: diag?.expiresAt?.toISOString() ?? null,
         rowTabular: diag ? diag.tabularMetadata !== null : null,
         now: now.toISOString(),
       },
-      "tabular tool: file lookup miss — see fields to disambiguate session drift / expiry / wrong server",
+      "tabular tool: file lookup miss — see fields to disambiguate workspace drift / expiry / wrong server",
     );
     // Tell "exists but not ready yet" apart from forbidden/missing so a
     // freshly-uploaded table gives an actionable poll instruction. Only reveal
-    // status for an in-scope row (same server + this session or host-scoped);
+    // status for an in-scope row (same server + this workspace or host-scoped);
     // out-of-scope rows stay opaque (probe-resistance).
     if (diag && diag.mcpServerId === mcpServerId && diag.status !== "ready") {
-      const inScope = diag.mcpSessionId === null || diag.mcpSessionId === sessionId;
+      const inScope = diag.workspaceId === null || diag.workspaceId === workspaceId;
       if (inScope) {
         if (diag.status === "failed") {
           throw new FileWorkbenchAuthError(
@@ -139,7 +139,7 @@ export async function loadAuthorizedTabularFile(
   }
   if (normalizeName(ref.name) !== normalizeName(row.name)) {
     logger.warn(
-      { uuid: ref.uuid, got: ref.name, expected: row.name, mcpServerId, sessionId },
+      { uuid: ref.uuid, got: ref.name, expected: row.name, mcpServerId, workspaceId },
       "tabular tool: file_id name mismatch (possible LLM hallucination or tampering)",
     );
     throw new FileWorkbenchAuthError(
@@ -163,23 +163,23 @@ export async function loadAuthorizedTabularFile(
 /**
  * Reject any tabular file_id in a multi-file qa/summarize call so the LLM
  * gets a pointer to the right tool instead of an empty retrieval. Called
- * AFTER `assertSessionOwnsFiles` succeeds — at that point the uuids are
+ * AFTER `assertWorkspaceOwnsFiles` succeeds — at that point the uuids are
  * known to exist and be visible; we still re-filter on scope as defense in
  * depth.
  */
 export async function assertNoTabularFiles(
   refs: FileRef[],
   mcpServerId: string,
-  sessionId: string | undefined,
+  workspaceId: string | undefined,
 ): Promise<void> {
   if (refs.length === 0) return;
   const now = new Date();
-  const scopeFilter = sessionId
+  const scopeFilter = workspaceId
     ? or(
-        and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
-        isNull(uploadedFile.mcpSessionId),
+        and(eq(uploadedFile.workspaceId, workspaceId), gt(uploadedFile.expiresAt, now)),
+        isNull(uploadedFile.workspaceId),
       )
-    : isNull(uploadedFile.mcpSessionId);
+    : isNull(uploadedFile.workspaceId);
   const rows = await db
     .select({ id: uploadedFile.id, name: uploadedFile.name })
     .from(uploadedFile)

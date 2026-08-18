@@ -82,7 +82,7 @@ describe("file image rehosting", () => {
     await createMcpUploadedFile({
       id: fileId,
       mcpServerId: serverId,
-      mcpSessionId: SESSION_ID,
+      workspaceId: SESSION_ID,
       name: "howto.md",
       mimeType: "text/markdown",
       sizeBytes: md.length,

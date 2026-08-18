@@ -1,26 +1,28 @@
 /**
  * `delete_file` tool. Removes a single file from the current
- * session's scope before its TTL fires. Cross-session attempts get the
+ * workspace's scope before its TTL fires. Cross-workspace attempts get the
  * same "deleted: false" response as nonexistent ids — no probing.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { deleteMcpFileScopedToSession } from "@/lib/files/uploaded-files";
-import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
+import { deleteMcpFileScopedToWorkspace } from "@/lib/files/uploaded-files";
+import { FileWorkbenchAuthError } from "./authorize";
+import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "./workspace";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const DELETE_FILE_KIND = "delete_file" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Delete a single uploaded file. Only files uploaded in the current chat session can be deleted. Pass the composite file_id from ingest_urls / list_files.";
+  "Delete a single uploaded file. Only files uploaded in the current workspace can be deleted. Pass the composite file_id from ingest_urls / list_files.";
 
 export const DeleteFileInputSchema = z.object({
   file_id: FileRefSchema.describe(
     "file_id from ingest_urls / list_files. Composite '{name}#{uuid}' — pass it verbatim.",
   ),
+  workspace_id: WorkspaceIdInputSchema,
 });
 
 export type BuildFileWorkbenchDeleteFileArgs = {
@@ -52,12 +54,17 @@ export function buildFileWorkbenchDeleteFileTool(
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
+            const workspaceId = await resolveWorkspaceForCall({
+              requested: input.workspace_id,
+              extra,
+              ctx: args.ctx,
+              skipSessionCheck: args.skipSessionCheck,
+            });
             const ref = parseFileRef(input.file_id);
-            const result = await deleteMcpFileScopedToSession(
+            const result = await deleteMcpFileScopedToWorkspace(
               ref.uuid,
               args.ctx.mcpServerId,
-              sessionId,
+              workspaceId,
               ref.name,
             );
             return {

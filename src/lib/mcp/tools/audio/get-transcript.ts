@@ -23,8 +23,8 @@ import type { ServerRequest, ServerNotification } from "@modelcontextprotocol/sd
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import {
-  loadLatestMcpAudioFileForSession,
-  loadMcpAudioFileForSession,
+  loadLatestMcpAudioFileForWorkspace,
+  loadMcpAudioFileForWorkspace,
   waitForTranscript,
   type McpTranscriptFile,
   type TranscriptWaitResult,
@@ -32,7 +32,8 @@ import {
 import { estimateTranscriptionCost } from "@/lib/usage/pricing";
 import { formatTimestamp } from "@/lib/files/extractors/audio";
 import { segmentsToSrt, segmentsToVtt } from "@/lib/files/transcript-formats";
-import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
+import { FileWorkbenchAuthError } from "../session-files/authorize";
+import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "../session-files/workspace";
 import { buildFileRef, FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 import { MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
@@ -50,7 +51,7 @@ const PROGRESS_EVERY_MS = 5_000;
 
 export const GetTranscriptInputSchema = z.object({
   file_id: FileRefSchema.optional().describe(
-    "file_id from ingest / list_files (composite '{name}#{uuid}'). Omit to use the latest audio file uploaded in this session.",
+    "file_id from ingest / list_files (composite '{name}#{uuid}'). Omit to use the latest audio file uploaded in this workspace.",
   ),
   format: z
     .enum(["text", "srt", "vtt"])
@@ -64,6 +65,7 @@ export const GetTranscriptInputSchema = z.object({
     .describe(
       "When a transcription is still running, wait for it within this call (bounded by the audio's length, at most ~2 minutes) instead of returning immediately. The call then returns the transcript, or a still-transcribing notice if time ran out.",
     ),
+  workspace_id: WorkspaceIdInputSchema,
 });
 
 const TranscriptSegmentSchema = z.object({
@@ -253,15 +255,20 @@ export function buildAudioGetTranscriptTool(args: BuildAudioGetTranscriptArgs): 
         },
         async (input, extra) => {
           try {
-            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
+            const workspaceId = await resolveWorkspaceForCall({
+              requested: input.workspace_id,
+              extra,
+              ctx: args.ctx,
+              skipSessionCheck: args.skipSessionCheck,
+            });
 
             const file = input.file_id
-              ? await loadMcpAudioFileForSession(
+              ? await loadMcpAudioFileForWorkspace(
                   args.ctx.mcpServerId,
-                  sessionId,
+                  workspaceId,
                   parseFileRef(input.file_id).uuid,
                 )
-              : await loadLatestMcpAudioFileForSession(args.ctx.mcpServerId, sessionId);
+              : await loadLatestMcpAudioFileForWorkspace(args.ctx.mcpServerId, workspaceId);
 
             if (!file) {
               return {
@@ -269,8 +276,8 @@ export function buildAudioGetTranscriptTool(args: BuildAudioGetTranscriptArgs): 
                   {
                     type: "text",
                     text: input.file_id
-                      ? `audio file not found in this session: ${input.file_id}`
-                      : "no audio file found in this session — upload an audio file first, then call transcribe.",
+                      ? `audio file not found in this workspace: ${input.file_id}`
+                      : "no audio file found in this workspace — upload an audio file first, then call transcribe.",
                   },
                 ],
                 isError: true,

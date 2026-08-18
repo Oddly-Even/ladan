@@ -5,7 +5,7 @@
  *
  *   - the tool is exposed only when the key grants the `ingest` capability;
  *   - calling it creates a **collection-scoped** `uploaded_file` (durable,
- *     `collectionId` set, `mcpServerId`/`mcpSessionId` null) — NOT an ephemeral
+ *     `collectionId` set, `mcpServerId`/`workspaceId` null) — NOT an ephemeral
  *     workbench file — and reports success;
  *   - target resolution: a single-collection grant needs no `collection` arg; a
  *     multi-collection grant without one errors.
@@ -148,13 +148,13 @@ describe("ingest_documents — durable collection ingest", () => {
         id: uploadedFile.id,
         collectionId: uploadedFile.collectionId,
         mcpServerId: uploadedFile.mcpServerId,
-        mcpSessionId: uploadedFile.mcpSessionId,
+        workspaceId: uploadedFile.workspaceId,
         expiresAt: uploadedFile.expiresAt,
       })
       .from(uploadedFile)
       .where(and(eq(uploadedFile.collectionId, a.id), isNull(uploadedFile.mcpServerId)));
     expect(rows.length).toBe(1);
-    expect(rows[0]!.mcpSessionId).toBeNull();
+    expect(rows[0]!.workspaceId).toBeNull();
     expect(rows[0]!.expiresAt).toBeNull();
   });
 

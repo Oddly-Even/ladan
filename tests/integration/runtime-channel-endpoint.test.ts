@@ -647,7 +647,7 @@ describe("runtime channel file intake (uploaded_file soft server ref)", () => {
       .select({
         mcpServerId: uploadedFile.mcpServerId,
         embeddingModelId: uploadedFile.embeddingModelId,
-        mcpSessionId: uploadedFile.mcpSessionId,
+        workspaceId: uploadedFile.workspaceId,
       })
       .from(uploadedFile)
       .where(eq(uploadedFile.id, uuid));
@@ -656,7 +656,7 @@ describe("runtime channel file intake (uploaded_file soft server ref)", () => {
     expect(row!.mcpServerId).toBe(channel.id);
     // Runtime intake mirrors runtimeToolDefs: the deployment-default embedding model.
     expect(row!.embeddingModelId).not.toBeNull();
-    expect(row!.mcpSessionId).toBe("session-runtime");
+    expect(row!.workspaceId).toBe("session-runtime");
   });
 
   it("ingest_urls over the wire returns a composite file_id and scopes the row to the channel", async () => {

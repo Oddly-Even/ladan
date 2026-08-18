@@ -24,15 +24,16 @@ import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import {
   claimAudioTranscription,
-  loadLatestMcpAudioFileForSession,
-  loadMcpAudioFileForSession,
+  loadLatestMcpAudioFileForWorkspace,
+  loadMcpAudioFileForWorkspace,
 } from "@/lib/files/uploaded-files";
 import { enqueueAudioTranscription } from "@/lib/queue/file-ingest-queue";
 import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
 import { assertCostCapAllows, CostCapExceededError } from "@/lib/usage/cost-caps";
 import { estimateTranscriptionCost } from "@/lib/usage/pricing";
 import { formatTimestamp } from "@/lib/files/extractors/audio";
-import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
+import { FileWorkbenchAuthError } from "../session-files/authorize";
+import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "../session-files/workspace";
 import { buildFileRef, FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 import { transcriptWaitBudgetMs } from "./wait-budget";
@@ -41,8 +42,9 @@ export const AUDIO_TRANSCRIBE_KIND = "audio_transcribe" as const;
 
 export const TranscribeInputSchema = z.object({
   file_id: FileRefSchema.optional().describe(
-    "file_id from ingest / list_files (composite '{name}#{uuid}'). Omit to use the latest audio file uploaded in this session.",
+    "file_id from ingest / list_files (composite '{name}#{uuid}'). Omit to use the latest audio file uploaded in this workspace.",
   ),
+  workspace_id: WorkspaceIdInputSchema,
 });
 
 /**
@@ -109,15 +111,20 @@ export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDe
         },
         async (input, extra) => {
           try {
-            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
+            const workspaceId = await resolveWorkspaceForCall({
+              requested: input.workspace_id,
+              extra,
+              ctx: args.ctx,
+              skipSessionCheck: args.skipSessionCheck,
+            });
 
             const file = input.file_id
-              ? await loadMcpAudioFileForSession(
+              ? await loadMcpAudioFileForWorkspace(
                   args.ctx.mcpServerId,
-                  sessionId,
+                  workspaceId,
                   parseFileRef(input.file_id).uuid,
                 )
-              : await loadLatestMcpAudioFileForSession(args.ctx.mcpServerId, sessionId);
+              : await loadLatestMcpAudioFileForWorkspace(args.ctx.mcpServerId, workspaceId);
 
             if (!file) {
               return {
@@ -125,8 +132,8 @@ export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDe
                   {
                     type: "text",
                     text: input.file_id
-                      ? `audio file not found in this session: ${input.file_id}`
-                      : "no audio file found in this session — upload an audio file first, then call transcribe.",
+                      ? `audio file not found in this workspace: ${input.file_id}`
+                      : "no audio file found in this workspace — upload an audio file first, then call transcribe.",
                   },
                 ],
                 isError: true,

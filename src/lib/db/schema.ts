@@ -2008,6 +2008,49 @@ export const crawlRun = pgTable(
 );
 
 /**
+ * A server-minted workspace: the cross-call scope for MCP session files
+ * (file-workbench, audio, tabular). Follows the MCP 2026-07-28 / SEP-2567
+ * pattern — the server mints an explicit handle (`ws_<uuid>`), returns it in
+ * tool results, and accepts it back as an ordinary `workspace_id` tool
+ * argument, so cross-turn state survives clients that open a fresh protocol
+ * session per completion.
+ *
+ * A handle alone never grants access: resolution re-checks the surface
+ * (`mcp_server_id`) and, when bindings are present, the caller — a
+ * forwarded end-user identity (`principal_key`) or the authenticating grant
+ * (`api_key_id`). `origin_mcp_session_id` gives transport-session clients
+ * implicit continuity (same session ⇒ same workspace) and dies with the
+ * protocol session machinery when the stateless core lands.
+ *
+ * Soft refs throughout (no FKs): the surface id has no FK target on runtime
+ * channels, and rows are TTL-reaped (`expires_at`, refreshed on use) rather
+ * than cascade-deleted.
+ */
+export const workspace = pgTable(
+  "workspace",
+  {
+    /** The full handle (`ws_<uuid>`) — minted server-side, opaque to clients. */
+    id: text("id").primaryKey(),
+    /** Owning surface: `mcp_server` row id or `service_channel` id (soft ref). */
+    mcpServerId: uuid("mcp_server_id").notNull(),
+    /** Authenticating grant at mint time; when set, callers must match. */
+    apiKeyId: uuid("api_key_id"),
+    /** Forwarded end-user identity (`{issuer}#{sub}`); when set, callers must match. */
+    principalKey: text("principal_key"),
+    /** Transport session that minted the workspace — implicit-continuity lookup key. */
+    originMcpSessionId: text("origin_mcp_session_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("workspace_principal_idx").on(t.mcpServerId, t.principalKey, t.lastUsedAt),
+    index("workspace_origin_session_idx").on(t.mcpServerId, t.originMcpSessionId),
+    index("workspace_expiry_idx").on(t.expiresAt),
+  ],
+);
+
+/**
  * Operator-uploaded file persisted to S3-compatible object storage. Metadata
  * + extracted markdown live here; chunks land in `chunk` with
  * `uploadedFileId` set; embeddings reuse the same
@@ -2017,16 +2060,15 @@ export const crawlRun = pgTable(
  * Three ownership modes (enforced by `uploaded_file_ownership_xor` CHECK):
  *   - **Collection-owned, permanent**: `collectionId` set; the other MCP
  *     columns NULL. Created via the operator UI / REST file endpoints.
- *   - **MCP session-scoped, ephemeral**: `mcpServerId` + `mcpSessionId` +
+ *   - **MCP workspace-scoped, ephemeral**: `mcpServerId` + `workspaceId` +
  *     `expiresAt` set; `collectionId` NULL. Created via the `file-workbench`
- *     template's REST upload endpoint with an `Mcp-Session-Id` header,
- *     scoped to that chat session, purged automatically by the cleanup job.
- *   - **MCP host-scoped, permanent**: `mcpServerId` set; `mcpSessionId` +
- *     `expiresAt` + `collectionId` NULL. Created via the same REST endpoint
- *     WITHOUT a session header — the file outlives any single chat session
- *     (storage-less hosts persist the file URL and reference it across
- *     many chats). Visible to qa/summarize from any session under the
- *     same `mcpServerId`.
+ *     upload path, scoped to a server-minted workspace handle, purged
+ *     automatically by the cleanup job.
+ *   - **MCP host-scoped, permanent**: `mcpServerId` set; `workspaceId` +
+ *     `expiresAt` + `collectionId` NULL. Created WITHOUT a workspace — the
+ *     file outlives any single workspace (storage-less hosts persist the
+ *     file URL and reference it across many chats). Visible to qa/summarize
+ *     from any workspace under the same `mcpServerId`.
  */
 export const uploadedFile = pgTable(
   "uploaded_file",
@@ -2070,8 +2112,8 @@ export const uploadedFile = pgTable(
      * session files always carry `expires_at` and fall to the TTL cleanup.
      */
     mcpServerId: uuid("mcp_server_id"),
-    /** Client-supplied `Mcp-Session-Id` header value. Opaque scoping label. */
-    mcpSessionId: text("mcp_session_id"),
+    /** Owning workspace handle (`workspace.id`, soft ref). Null ⇒ host-scoped. */
+    workspaceId: text("workspace_id"),
     name: text("name").notNull(),
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
@@ -2178,7 +2220,7 @@ export const uploadedFile = pgTable(
     }>(),
   },
   (t) => [
-    index("uploaded_file_mcp_session_idx").on(t.mcpServerId, t.mcpSessionId),
+    index("uploaded_file_workspace_idx").on(t.mcpServerId, t.workspaceId),
     index("uploaded_file_expires_at_idx").on(t.expiresAt),
     index("uploaded_file_data_source_idx").on(t.dataSourceId),
     uniqueIndex("uploaded_file_source_external_uq")
@@ -2190,9 +2232,9 @@ export const uploadedFile = pgTable(
     ),
     check(
       "uploaded_file_ownership_xor",
-      sql`(${t.collectionId} IS NOT NULL AND ${t.mcpServerId} IS NULL AND ${t.mcpSessionId} IS NULL AND ${t.expiresAt} IS NULL)
-       OR (${t.collectionId} IS NULL AND ${t.mcpServerId} IS NOT NULL AND ${t.mcpSessionId} IS NOT NULL AND ${t.expiresAt} IS NOT NULL)
-       OR (${t.collectionId} IS NULL AND ${t.mcpServerId} IS NOT NULL AND ${t.mcpSessionId} IS NULL AND ${t.expiresAt} IS NULL)`,
+      sql`(${t.collectionId} IS NOT NULL AND ${t.mcpServerId} IS NULL AND ${t.workspaceId} IS NULL AND ${t.expiresAt} IS NULL)
+       OR (${t.collectionId} IS NULL AND ${t.mcpServerId} IS NOT NULL AND ${t.workspaceId} IS NOT NULL AND ${t.expiresAt} IS NOT NULL)
+       OR (${t.collectionId} IS NULL AND ${t.mcpServerId} IS NOT NULL AND ${t.workspaceId} IS NULL AND ${t.expiresAt} IS NULL)`,
     ),
   ],
 );

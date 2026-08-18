@@ -1,6 +1,6 @@
 /**
  * `file_workbench_query_table` tool. Executes an LLM-supplied SQL statement
- * against a tabular (csv/xlsx) file uploaded in this session. The file is
+ * against a tabular (csv/xlsx) file uploaded to this workspace. The file is
  * exposed inside DuckDB as a temporary view named `t` — the LLM writes
  * `SELECT … FROM t WHERE …` without needing to know the on-disk path.
  *
@@ -19,7 +19,8 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
+import { FileWorkbenchAuthError } from "../session-files/authorize";
+import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "../session-files/workspace";
 import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import {
   executeQueryResult,
@@ -33,7 +34,7 @@ import { TOOL_KIND_METADATA } from "../tool-metadata";
 export const FILE_WORKBENCH_QUERY_TABLE_KIND = "file_workbench_query_table" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Run a SQL query against a tabular file (csv/xlsx) uploaded in this session. The file is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT department, SUM(salary) FROM t GROUP BY 1`. DuckDB SQL dialect. Call inspect_table first to discover column names + types. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`. The result reports coverage: `parsed_rows` is the table size the query ran over and `rejected_rows` counts CSV lines skipped as unparseable — when `rejected_rows` > 0, qualify your answer as covering the parsed subset.";
+  "Run a SQL query against a tabular file (csv/xlsx) uploaded to this workspace. The file is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT department, SUM(salary) FROM t GROUP BY 1`. DuckDB SQL dialect. Call inspect_table first to discover column names + types. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`. The result reports coverage: `parsed_rows` is the table size the query ran over and `rejected_rows` counts CSV lines skipped as unparseable — when `rejected_rows` > 0, qualify your answer as covering the parsed subset.";
 
 export const QueryTableInputSchema = z.object({
   file_id: FileRefSchema.describe(
@@ -47,6 +48,7 @@ export const QueryTableInputSchema = z.object({
       "Dry-run: validate the SQL and return DuckDB's EXPLAIN plan (with estimated cardinalities) instead of executing. Use before an expensive query to see what it would do.",
     ),
   sheet: SheetInputSchema,
+  workspace_id: WorkspaceIdInputSchema,
 });
 
 export type BuildQueryTableArgs = {
@@ -76,9 +78,14 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
+            const workspaceId = await resolveWorkspaceForCall({
+              requested: input.workspace_id,
+              extra,
+              ctx: args.ctx,
+              skipSessionCheck: args.skipSessionCheck,
+            });
             const ref = parseFileRef(input.file_id);
-            const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
+            const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, workspaceId);
             const resolved = resolveSheet(file.tabularMetadata, file.name, input.sheet);
             if ("error" in resolved) return tabularTextResult(resolved.error, true);
             return await executeQueryResult({

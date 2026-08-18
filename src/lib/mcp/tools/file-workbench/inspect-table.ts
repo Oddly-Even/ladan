@@ -12,7 +12,8 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
+import { FileWorkbenchAuthError } from "../session-files/authorize";
+import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "../session-files/workspace";
 import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import {
   inspectSheetResult,
@@ -26,13 +27,14 @@ import { TOOL_KIND_METADATA } from "../tool-metadata";
 export const FILE_WORKBENCH_INSPECT_TABLE_KIND = "file_workbench_inspect_table" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Inspect a tabular file (csv/xlsx) uploaded in this session. Returns column names + types, row count, up to 5 sample rows, and a per-column value `profile`: low-cardinality columns list their exact distinct `values`, wider numeric/date columns give a `min`/`max` range, and every column reports its `distinctCount`. Use the profile to learn the real filter values directly — you do NOT need separate SELECT DISTINCT / MIN-MAX probe queries. Call this before query_table so you know the schema and exact values, then write valid SQL against the alias `t`.";
+  "Inspect a tabular file (csv/xlsx) uploaded to this workspace. Returns column names + types, row count, up to 5 sample rows, and a per-column value `profile`: low-cardinality columns list their exact distinct `values`, wider numeric/date columns give a `min`/`max` range, and every column reports its `distinctCount`. Use the profile to learn the real filter values directly — you do NOT need separate SELECT DISTINCT / MIN-MAX probe queries. Call this before query_table so you know the schema and exact values, then write valid SQL against the alias `t`.";
 
 export const InspectTableInputSchema = z.object({
   file_id: FileRefSchema.describe(
     "file_id from ingest_urls / list_files. Composite '{name}#{uuid}' — pass it verbatim.",
   ),
   sheet: SheetInputSchema,
+  workspace_id: WorkspaceIdInputSchema,
 });
 
 export type BuildInspectTableArgs = {
@@ -62,9 +64,14 @@ export function buildInspectTableTool(args: BuildInspectTableArgs): ToolDefiniti
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
+            const workspaceId = await resolveWorkspaceForCall({
+              requested: input.workspace_id,
+              extra,
+              ctx: args.ctx,
+              skipSessionCheck: args.skipSessionCheck,
+            });
             const ref = parseFileRef(input.file_id);
-            const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
+            const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, workspaceId);
             const resolved = resolveSheet(file.tabularMetadata, file.name, input.sheet);
             if ("error" in resolved) return tabularTextResult(resolved.error, true);
             return inspectSheetResult(file.name, file.tabularMetadata, resolved.sheet);

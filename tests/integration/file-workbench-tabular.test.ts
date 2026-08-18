@@ -37,6 +37,7 @@ import { POST as mcpRoutePost } from "@/app/mcp/runtime/[channelRef]/route";
 import "@/mcp-templates";
 
 import { buildFileRef, parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
+import { mintTestWorkspace } from "../helpers/workspace";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { deterministicChatModel } from "../helpers/deterministic-chat";
 
@@ -52,7 +53,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file, workspace RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -143,8 +144,14 @@ async function uploadCsv(
   filename = "people.csv",
   body = CSV_FIXTURE,
 ) {
+  // Mint a workspace bound to the transport session — tool calls made with
+  // the same `Mcp-Session-Id` resolve it via origin-session continuity.
+  const workspaceId = await mintTestWorkspace({
+    mcpServerId: server.id,
+    originMcpSessionId: sessionId,
+  });
   const file = new File([body], filename, { type: "text/csv" });
-  const upload = await performMcpUpload(server, sessionId, file);
+  const upload = await performMcpUpload(server, workspaceId, file);
   // The tabular ingest path doesn't touch the embedder; no need to inject one.
   await processFileIngest(uuidOf(upload.file_id));
   return upload;
@@ -181,9 +188,13 @@ async function uploadXlsx(
   sessionId: string,
   filename = "report.xlsx",
 ) {
+  const workspaceId = await mintTestWorkspace({
+    mcpServerId: server.id,
+    originMcpSessionId: sessionId,
+  });
   const bytes = await makeTwoSheetXlsx();
   const file = new File([new Uint8Array(bytes)], filename, { type: XLSX_MIME });
-  const upload = await performMcpUpload(server, sessionId, file);
+  const upload = await performMcpUpload(server, workspaceId, file);
   await processFileIngest(uuidOf(upload.file_id));
   return upload;
 }
@@ -527,10 +538,11 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     expect(parsed.all_passed).toBe(false);
   });
 
-  it("assert_table: refuses when the session header is missing", async () => {
+  it("assert_table: without a session, a workspace-scoped file is invisible (forbidden)", async () => {
     const { server } = await setupServer("workbench-tab-assert-nosession");
     const upload = await uploadCsv(server, "session-assert-owner");
 
+    // No session ⇒ no workspace resolves ⇒ only host-scoped files visible.
     const { client } = await connectedClient(server.id, server.slug, undefined);
     const result = (await client.callTool({
       name: "assert_table",
@@ -540,6 +552,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
       },
     })) as CallToolText;
     expect(result.isError).toBe(true);
+    expect(result.content[0]?.text ?? "").toMatch(/forbidden, expired, or unknown file/);
   });
 
   it("qa: rejects a tabular file_id with a pointer to query_table", async () => {
@@ -587,8 +600,12 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     const sessionId = "session-non-tab";
     // Upload a plain-text (non-tabular) file and drive it through the chunk
     // ingest path with a deterministic embedder.
+    const workspaceId = await mintTestWorkspace({
+      mcpServerId: server.id,
+      originMcpSessionId: sessionId,
+    });
     const textFile = new File(["plain content"], "notes.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server, sessionId, textFile);
+    const upload = await performMcpUpload(server, workspaceId, textFile);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -619,11 +636,13 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     expect(errored.content[0]?.text ?? "").toMatch(/forbidden|expired|not-yet-ready/);
   });
 
-  it("query_table: refuses when the session header is missing", async () => {
+  it("query_table: without a session, a workspace-scoped file is invisible (forbidden)", async () => {
     const { server } = await setupServer("workbench-tab-no-session");
     const sessionId = "session-real";
     const upload = await uploadCsv(server, sessionId);
 
+    // No session ⇒ no workspace resolves ⇒ the workspace-scoped CSV reads as
+    // forbidden/unknown, not a "session required" transport error.
     const { client } = await connectedClient(server.id, server.slug, undefined);
     const result = await client.callTool({
       name: "query_table",
@@ -631,7 +650,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     });
     const errored = result as CallToolText;
     expect(errored.isError).toBe(true);
-    expect(errored.content[0]?.text ?? "").toMatch(/Mcp-Session-Id/);
+    expect(errored.content[0]?.text ?? "").toMatch(/forbidden, expired, or unknown file/);
   });
 
   it("query_table: two sequential calls in the same session against the same file both succeed", async () => {

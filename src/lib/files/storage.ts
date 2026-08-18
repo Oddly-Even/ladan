@@ -131,17 +131,17 @@ export function storageKeyForFile(collectionId: string, fileId: string, filename
 
 /**
  * Convention for MCP-owned (file-workbench) uploads:
- * `mcp/{mcpServerId}/{mcpSessionId}/{fileId}/{filename}`. Keeps file-workbench
+ * `mcp/{mcpServerId}/{workspaceId}/{fileId}/{filename}`. Keeps file-workbench
  * objects in their own bucket subtree for ops visibility and lifecycle rules.
  */
 export function storageKeyForMcpFile(
   mcpServerId: string,
-  mcpSessionId: string,
+  workspaceId: string,
   fileId: string,
   filename: string,
 ): string {
   const safeName = filename.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 200);
-  const safeSession = mcpSessionId.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 128);
+  const safeSession = workspaceId.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 128);
   return `mcp/${mcpServerId}/${safeSession}/${fileId}/${safeName}`;
 }
 
