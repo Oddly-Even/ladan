@@ -5,7 +5,7 @@ import { CircleCheck, CircleHelp, RefreshCw, TriangleAlert } from "lucide-react"
 import { toast } from "sonner";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { InlineConfirm } from "@/components/ui/inline-confirm";
@@ -56,6 +56,7 @@ export function ChannelUpstreamRow({
   canSync,
   sweep,
   discovered,
+  settingsHref,
 }: {
   slug: string;
   apiKeyId: string;
@@ -68,6 +69,8 @@ export function ChannelUpstreamRow({
   sweep: UpstreamSweepStats | null;
   /** Discovered side-attachments awaiting the operator's decision. */
   discovered: DiscoveredReachItem[];
+  /** The vendor's /integrations manage page — the key/connection remedy lives there. */
+  settingsHref: string | null;
 }) {
   const t = useTranslations("Services.detail.upstream");
   const format = useFormatter();
@@ -213,7 +216,14 @@ export function ChannelUpstreamRow({
       ) : null}
 
       {state === "unauthorized" || state === "unreachable" ? (
-        <p className="text-muted-foreground text-[12px]">{t(`fault.${state}.body`)}</p>
+        <p className="text-muted-foreground text-[12px]">
+          {t(`fault.${state}.body`)}{" "}
+          {settingsHref ? (
+            <Link href={settingsHref} className="text-foreground underline underline-offset-2">
+              {t("fault.settingsLink")}
+            </Link>
+          ) : null}
+        </p>
       ) : null}
     </div>
   );

@@ -3006,7 +3006,8 @@
           },
           "unreachable": {
             "body": "Mottagaren svarade inte, så statusen är oviss. Det säger inget om publiceringen."
-          }
+          },
+          "settingsLink": "Öppna integrationssidan"
         },
         "extraKind": {
           "space": "Yta",

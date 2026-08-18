@@ -213,7 +213,9 @@ export const eneoServiceAdapter: ServiceIntegrationAdapter = {
   },
 
   async resolveLaunchTarget(target): Promise<ServiceLaunchTarget | null> {
-    if (!isEneoTarget(target) || target.space.mode !== "existing") return null;
+    // `target` is persisted JSON crossing schema versions — a legacy row may
+    // lack `space` entirely, so degrade to "no launch action" over crashing.
+    if (!isEneoTarget(target) || target.space?.mode !== "existing") return null;
     const connection = await getConnectionPublic(target.connectionId);
     if (!connection) return null;
     const origin = connection.baseUrl.replace(/\/api\/v\d+\/?$/, "").replace(/\/$/, "");

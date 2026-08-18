@@ -3031,7 +3031,8 @@
           },
           "unreachable": {
             "body": "The destination did not answer, so the status is unknown. That says nothing about the provisioning."
-          }
+          },
+          "settingsLink": "Open the integration page"
         },
         "extraKind": {
           "space": "Space",

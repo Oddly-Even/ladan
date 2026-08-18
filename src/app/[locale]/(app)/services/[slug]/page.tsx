@@ -27,6 +27,7 @@ import { loadUserById } from "@/lib/auth/users";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import {
+  integrationHubHref,
   resolveServiceAccessBoundaryGuidance,
   resolveServiceLaunchTarget,
 } from "@/lib/integrations/registry";
@@ -1100,6 +1101,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                                         name: row.name,
                                         kind: row.kind,
                                       }))}
+                                    settingsHref={integrationHubHref(
+                                      channel.publicationTarget!.type,
+                                    )}
                                   />
                                 </div>
                               );

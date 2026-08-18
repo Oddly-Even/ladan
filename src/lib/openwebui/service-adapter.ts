@@ -81,7 +81,9 @@ export const openwebuiServiceAdapter: ServiceIntegrationAdapter = {
     const origin = connection.baseUrl.replace(/\/$/, "");
     // OpenWebUI preselects the model via the `models` query param. On the
     // create branch the preset id was chosen at publish time, so both modes
-    // resolve to a model id.
+    // resolve to a model id. `target` is persisted JSON crossing schema
+    // versions — tolerate a missing `model` (legacy rows) over crashing.
+    if (!target.model) return null;
     const modelId = target.model.mode === "existing" ? target.model.modelId : target.model.id;
     return { kind: "test", href: `${origin}/?models=${encodeURIComponent(modelId)}` };
   },

@@ -58,6 +58,11 @@ export const INTEGRATIONS: IntegrationDescriptor[] = [
   },
 ];
 
+/** The /integrations manage page for a persisted target's vendor, or null. */
+export function integrationHubHref(targetType: string): string | null {
+  return INTEGRATIONS.find((integration) => integration.key === targetType)?.hubHref ?? null;
+}
+
 /** Every integration's connections, in registry order. */
 export async function listAllIntegrationConnections(): Promise<
   { integration: IntegrationDescriptor; connections: IntegrationConnection[] }[]
@@ -150,6 +155,9 @@ export function resolveServiceAccessBoundaryGuidance(
 /**
  * Resolve the operator's launch action from the generic persisted target.
  * Vendor route knowledge stays in the integration layer, never in Services.
+ * The target is persisted JSON and crosses schema versions (dev databases
+ * especially) — adapters must treat missing nested fields as "no launch
+ * action", never crash the service page.
  */
 export async function resolveServiceLaunchTarget(
   target: ProvisionGrantTarget,
