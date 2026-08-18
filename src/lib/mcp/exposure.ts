@@ -19,6 +19,7 @@
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "./types";
+import { interceptRegisterTool } from "./register";
 
 export const EXPOSURE_MODES = ["flat", "discovery", "code"] as const;
 export type ExposureMode = (typeof EXPOSURE_MODES)[number];
@@ -134,33 +135,30 @@ const NOOP_HANDLE: ToolHandle = {
 
 /**
  * Register member tools in one pass, capturing both their wire handles and
- * their raw handlers. The SDK's `registerTool` is overloaded, so (like
- * `instrument.ts`) we erase its type at the patch site and trust the runtime
- * contract: every overload ends `…, cb)` and returns a handle.
+ * their raw handlers, via a capturing registration surface
+ * (`interceptRegisterTool` — the erased-overload contract lives there).
  *
- * With `onWire: true` the call goes through the (already-instrumented)
- * `registerTool`, so the tools land in `tools/list` and their wire callbacks
- * stay traced. With `onWire: false` (code-only exposure) nothing reaches the
- * wire — only the handlers are held, to be invoked from inside the sandbox.
+ * With `onWire: true` the call forwards into the given server surface (the
+ * instrumented one), so the tools land in `tools/list` and their wire
+ * callbacks stay traced. With `onWire: false` (code-only exposure) nothing
+ * reaches the wire — only the handlers are held, to be invoked from inside
+ * the sandbox. The captured handlers are the raw callbacks (pre-OTel), as
+ * before: sandbox invocations are traced by `run_code` itself, not per tool.
  */
 export function captureMemberTools(
   server: McpServer,
   memberTools: ToolDefinition[],
   opts: { onWire: boolean },
 ): CapturedMembers {
-  type Variadic = (...args: unknown[]) => unknown;
   const handles = new Map<string, ToolHandle>();
   const handlers = new Map<string, ToolHandler>();
-  const original = (server.registerTool as unknown as Variadic).bind(server);
-  const capturing: Variadic = (...args: unknown[]) => {
+  const surface = interceptRegisterTool(server, (args, next) => {
     const name = args[0] as string;
     handlers.set(name, args[args.length - 1] as ToolHandler);
-    const handle = opts.onWire ? (original(...args) as ToolHandle) : NOOP_HANDLE;
+    const handle = opts.onWire ? (next(...args) as ToolHandle) : NOOP_HANDLE;
     handles.set(name, handle);
     return handle;
-  };
-  (server as unknown as { registerTool: Variadic }).registerTool = capturing;
-  for (const tool of memberTools) tool.register(server);
-  (server as unknown as { registerTool: Variadic }).registerTool = original;
+  });
+  for (const tool of memberTools) tool.register(surface);
   return { handles, handlers };
 }

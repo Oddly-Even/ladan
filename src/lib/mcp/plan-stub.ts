@@ -11,6 +11,7 @@
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "./types";
+import { interceptRegisterTool } from "./register";
 
 /** Marker key the stub sets in `structuredContent`, read by the chat adapter. */
 export const PLAN_DEFERRED_KEY = "plan_deferred";
@@ -32,37 +33,31 @@ export function planStubMessage(name: string): string {
 
 /**
  * Wrap a tool definition so registering it installs a deferral stub instead of
- * the real callback. Same `registerTool` interception trick as
- * `captureMemberTools` (exposure.ts): every overload ends `…, cb)`. The
- * declared `outputSchema` is stripped from the registration config — the SDK
- * would otherwise validate the stub's deferral result against the tool's real
- * output shape. Composes with `captureMemberTools`: the captured handler is
- * then the stub, so discovery/code surfaces hold the deferral too.
+ * the real callback, via a stubbing registration surface
+ * (`interceptRegisterTool`). The declared `outputSchema` is stripped from the
+ * registration config — the SDK would otherwise validate the stub's deferral
+ * result against the tool's real output shape. Composes with
+ * `captureMemberTools`: the captured handler is then the stub, so
+ * discovery/code surfaces hold the deferral too.
  */
 export function withPlanStub(tool: ToolDefinition): ToolDefinition {
   return {
     ...tool,
     register(server: McpServer) {
-      type Variadic = (...args: unknown[]) => unknown;
-      const original = (server.registerTool as unknown as Variadic).bind(server);
-      const stubbing: Variadic = (...args: unknown[]) => {
-        const config = args[1];
+      const surface = interceptRegisterTool(server, (args, next) => {
+        const patched = [...args];
+        const config = patched[1];
         if (config && typeof config === "object" && "outputSchema" in config) {
           const { outputSchema: _dropped, ...rest } = config as Record<string, unknown>;
-          args[1] = rest;
+          patched[1] = rest;
         }
-        args[args.length - 1] = () => ({
+        patched[patched.length - 1] = () => ({
           content: [{ type: "text" as const, text: planStubMessage(tool.name) }],
           structuredContent: { [PLAN_DEFERRED_KEY]: true },
         });
-        return original(...args);
-      };
-      (server as unknown as { registerTool: Variadic }).registerTool = stubbing;
-      try {
-        tool.register(server);
-      } finally {
-        (server as unknown as { registerTool: Variadic }).registerTool = original;
-      }
+        return next(...patched);
+      });
+      tool.register(surface);
     },
   };
 }

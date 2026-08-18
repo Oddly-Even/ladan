@@ -8,7 +8,7 @@
  * `search_knowledge` is not.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { instrumentToolHandlers } from "./instrument";
+import { instrumentedToolSurface } from "./instrument";
 /**
  * Build-time narrowing handed to a `resolveTools` implementation. Lived in
  * the row-backed tool registry before the deletion; the shape is unchanged.
@@ -258,19 +258,22 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     { name: `ladan-${opts.ctx.mcpServerSlug}`, version: "0.1.0" },
     instructions ? { instructions } : undefined,
   );
-  // Patch registerTool so every tool handler runs inside a
-  // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
-  instrumentToolHandlers(server, { apiKeyId: opts.access?.apiKeyId ?? null });
+  // Every registration path goes through the instrumented surface so each
+  // tool handler runs inside a `mcp.tool.handler` span. The surface is a
+  // proxy — the McpServer object itself is never mutated (see register.ts).
+  const surface = instrumentedToolSurface(server, {
+    apiKeyId: opts.access?.apiKeyId ?? null,
+  });
   // Union registration over the resolved modes. Flat-only registers members
   // directly; any managed mode goes through one capture pass — members land on
   // the wire when flat or discovery is present (code-only keeps them off), and
   // the same captured handler map backs the code-mode sandbox.
   if (modes.has("discovery") || modes.has("code")) {
-    const captured = captureMemberTools(server, tools, {
+    const captured = captureMemberTools(surface, tools, {
       onWire: modes.has("flat") || modes.has("discovery"),
     });
     if (modes.has("discovery")) {
-      await registerDiscoveryMetaTools(server, tools, captured.handles, {
+      await registerDiscoveryMetaTools(surface, tools, captured.handles, {
         pinned: settings.pinned,
         serverId: opts.mcpServerId,
         sessionId: opts.sessionId,
@@ -278,7 +281,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
       });
     }
     if (modes.has("code")) {
-      registerCodeModeMetaTools(server, tools, captured.handlers, {
+      registerCodeModeMetaTools(surface, tools, captured.handlers, {
         sessionId: opts.sessionId,
         limits: codeModeLimitsFromConfig(),
         locale: opts.ctx.locale,
@@ -286,7 +289,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
       });
     }
   } else {
-    for (const tool of tools) tool.register(server);
+    for (const tool of tools) tool.register(surface);
   }
 
   // MCP `prompts` primitive — curated recipes derived from the effective tool
