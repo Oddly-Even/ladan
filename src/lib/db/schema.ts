@@ -2051,6 +2051,44 @@ export const workspace = pgTable(
 );
 
 /**
+ * Generic task read-model — the durable handle behind long-running
+ * operations (audio transcription today; file ingest next), shaped for the
+ * MCP tasks extension (`io.modelcontextprotocol/tasks`) it will back once
+ * the 2026-07-28 core lands. Deliberately thin: a task row is identity +
+ * subject + caller bindings + TTL. STATUS IS NOT STORED — it is computed on
+ * read by a kind-specific adapter from the authoritative domain state (the
+ * `uploaded_file` row, the BullMQ job), so the task can never drift from
+ * the thing it describes. See `src/lib/tasks/store.ts`.
+ *
+ * One live task per `(kind, subject_ref)` (unique index): re-starting the
+ * same operation returns the same handle with a refreshed TTL.
+ */
+export const task = pgTable(
+  "task",
+  {
+    /** The full handle (`task_<uuidv7>`) — time-sortable, opaque to clients. */
+    id: text("id").primaryKey(),
+    /** Adapter key, e.g. `audio_transcription`. */
+    kind: text("kind").notNull(),
+    /** Kind-specific subject id (e.g. `uploaded_file.id`). */
+    subjectRef: text("subject_ref").notNull(),
+    /** Owning surface (soft ref, same semantics as `workspace.mcp_server_id`). */
+    mcpServerId: uuid("mcp_server_id"),
+    /** Caller bindings at creation — mirror the workspace binding model. */
+    apiKeyId: uuid("api_key_id"),
+    principalKey: text("principal_key"),
+    workspaceId: text("workspace_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    ttlExpiresAt: timestamp("ttl_expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("task_kind_subject_uq").on(t.kind, t.subjectRef),
+    index("task_ttl_idx").on(t.ttlExpiresAt),
+  ],
+);
+
+/**
  * Operator-uploaded file persisted to S3-compatible object storage. Metadata
  * + extracted markdown live here; chunks land in `chunk` with
  * `uploadedFileId` set; embeddings reuse the same

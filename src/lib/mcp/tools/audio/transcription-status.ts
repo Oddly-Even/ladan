@@ -24,6 +24,7 @@ import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "../session-file
 import { buildFileRef, FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 import { TranscriptionCostEstimateSchema } from "./transcribe";
+import { transcriptionPhase, type TranscriptionPhase } from "@/lib/tasks/transcription";
 
 export const AUDIO_TRANSCRIPTION_STATUS_KIND = "audio_transcription_status" as const;
 
@@ -56,13 +57,7 @@ export type BuildAudioTranscriptionStatusArgs = {
   skipSessionCheck?: boolean;
 };
 
-function statusOf(file: McpTranscriptFile): "not_started" | "transcribing" | "ready" | "failed" {
-  if (file.status === "failed") return "failed";
-  if (file.status !== "ready") return "transcribing";
-  return file.transcriptSegments == null ? "not_started" : "ready";
-}
-
-function statusText(file: McpTranscriptFile, status: ReturnType<typeof statusOf>): string {
+function statusText(file: McpTranscriptFile, status: TranscriptionPhase): string {
   switch (status) {
     case "failed":
       return `transcription of "${file.name}" failed: ${file.error ?? "unknown error"}`;
@@ -130,7 +125,7 @@ export function buildAudioTranscriptionStatusTool(
               };
             }
 
-            const status = statusOf(file);
+            const status = transcriptionPhase(file);
             const transcribed = file.transcriptSegments != null;
             const resolved =
               !transcribed && file.transcriptionModelId

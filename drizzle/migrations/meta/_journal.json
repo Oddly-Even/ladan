@@ -1226,6 +1226,13 @@
       "when": 1787066687133,
       "tag": "0173_flowery_sphinx",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1787068469294,
+      "tag": "0174_curly_lockjaw",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,8 @@ import {
   loadMcpAudioFileForWorkspace,
 } from "@/lib/files/uploaded-files";
 import { enqueueAudioTranscription } from "@/lib/queue/file-ingest-queue";
+import { createTask } from "@/lib/tasks/store";
+import { AUDIO_TRANSCRIPTION_TASK_KIND } from "@/lib/tasks/transcription";
 import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
 import { assertCostCapAllows, CostCapExceededError } from "@/lib/usage/cost-caps";
 import { estimateTranscriptionCost } from "@/lib/usage/pricing";
@@ -172,7 +174,19 @@ export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDe
 
               const previousError = file.status === "failed" ? (file.error ?? null) : null;
               const claimed = await claimAudioTranscription(file.id);
-              if (claimed) await enqueueAudioTranscription(file.id);
+              if (claimed) {
+                await enqueueAudioTranscription(file.id);
+                // Durable task handle for the started job (internal read-model
+                // today; the MCP tasks-extension handle once the 2026-07-28
+                // core lands). Upsert: a retry refreshes the same task.
+                await createTask({
+                  kind: AUDIO_TRANSCRIPTION_TASK_KIND,
+                  subjectRef: file.id,
+                  mcpServerId: args.ctx.mcpServerId,
+                  apiKeyId: args.ctx.apiKeyId ?? null,
+                  workspaceId: workspaceId ?? null,
+                });
+              }
 
               const resolved = await resolveTranscriptionModel(file.transcriptionModelId).catch(
                 () => null,

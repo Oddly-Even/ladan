@@ -36,6 +36,7 @@ import { FileWorkbenchAuthError } from "../session-files/authorize";
 import { resolveWorkspaceForCall, WorkspaceIdInputSchema } from "../session-files/workspace";
 import { buildFileRef, FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
+import { transcriptionPhase } from "@/lib/tasks/transcription";
 import { MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
 import {
   TRANSCRIPT_VIEWER_APP_NAME,
@@ -286,9 +287,18 @@ export function buildAudioGetTranscriptTool(args: BuildAudioGetTranscriptArgs): 
 
             const format = input.format ?? "text";
 
-            if (file.transcriptSegments != null) return readyResult(file, format);
-            if (file.status === "failed") return failedError(file);
-            if (file.status === "ready") return notStartedError(file);
+            // Branch on the canonical transcription state machine (shared
+            // with audio_transcription_status and the task adapter).
+            switch (transcriptionPhase(file)) {
+              case "ready":
+                return readyResult(file, format);
+              case "failed":
+                return failedError(file);
+              case "not_started":
+                return notStartedError(file);
+              case "transcribing":
+                break;
+            }
 
             // queued/processing — a transcription (or the ingest) is running.
             if (!input.wait) return transcribingResult(file, null);

@@ -12,6 +12,7 @@ import { and, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { uuidArrayLiteral } from "@/lib/db/uuid-array";
 import { uploadedFile, workspace } from "@/lib/db/schema";
+import { cleanupExpiredTasks } from "@/lib/tasks/store";
 import { s3Storage } from "./storage";
 import { deleteAssetObjects, assetStorageKeysForFiles } from "./asset-store";
 import { logger } from "@/lib/logger";
@@ -76,6 +77,9 @@ export async function cleanupExpiredMcpFiles(
   // so a workspace delete never strands live files — the idle TTL refreshes on
   // every use, making an expired workspace one whose files are gone or going.
   await db.delete(workspace).where(lt(workspace.expiresAt, now));
+  // Same sweep for expired task handles (status is computed on read, so an
+  // expired task row carries no state worth keeping).
+  await cleanupExpiredTasks(now);
 
   if (result.purged > 0 || result.s3Errors > 0) {
     logger.info(result, "mcp cleanup pass complete");
