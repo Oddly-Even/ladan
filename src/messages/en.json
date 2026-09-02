@@ -3985,7 +3985,7 @@
       "dimLabel": "Vector dimension",
       "pricingLabel": "Pricing (per 1M input tokens)",
       "pricingPlaceholder": "e.g. 0.02 (leave blank for no price)",
-      "pricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick the currency your provider invoices you in — ladan does not convert between currencies.",
+      "pricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick the currency your provider invoices you in — Ladan does not convert between currencies.",
       "showAdvanced": "+ Show advanced (chunking + prefixes)",
       "hideAdvanced": "− Hide advanced (chunking + prefixes)",
       "chunkSizeLabel": "Chunk size (tokens)",
@@ -4989,10 +4989,10 @@
       "counts": {
         "indexed": "indexed",
         "unchanged": "unchanged",
-        "http_error": "http_error",
+        "http_error": "http error",
         "timeout": "timeout",
-        "fetch_error": "fetch_error",
-        "indexing_error": "index_error",
+        "fetch_error": "fetch error",
+        "indexing_error": "index error",
         "noData": "no per-URL data"
       }
     },

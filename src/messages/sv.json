@@ -817,7 +817,7 @@
       "search_knowledge": "Sök",
       "overview": "Översikt",
       "deep_research": "Djupanalys",
-      "file_workbench_qa": "Fil-fråga"
+      "file_workbench_qa": "Filfråga"
     },
     "result": {
       "error": "Fel"
@@ -826,7 +826,7 @@
       "collection": "Kunskapsyta: {name}",
       "hits": "{count, plural, one {# träff} other {# träffar}}",
       "topScore": "Toppoäng {score}",
-      "groundedness": "Grundning {score}"
+      "groundedness": "Förankring {score}"
     },
     "detail": {
       "metaTitle": "Session",
@@ -920,7 +920,7 @@
       "toggleAria": "Växla {feature}",
       "desc": {
         "indexing": "Bygger kunskapsbasen: embedding av crawlade sidor, filer och pushade dokument, samt ljudtranskribering.",
-        "retrieval": "Besvarar slutanvändarnas frågor: sökning, frågor & svar, sammanfattningar, översikter, djupforskning, rerank och endpoint-chatt.",
+        "retrieval": "Besvarar slutanvändarnas frågor: sökning, frågor & svar, sammanfattningar, översikter, djupanalys, rerank och endpoint-chatt.",
         "operator-assist": "✨-utkastshjälpen i admingränssnittet, samt assistenterna för uppsättning av kunskapsyta och gap-åtgärder.",
         "insights": "Det dagliga bakgrundsjobbet som gräver fram dåligt besvarade frågor till tematiska kunskapsgap.",
         "evaluations": "LLM-domare som poängsätter sökning och svarskvalitet när du kör en utvärdering.",
@@ -1318,8 +1318,8 @@
         },
         "qa": {
           "request": "Klienten anropar qa med en fråga och de relevanta file_ids.",
-          "embed": "Vektorisera frågan med den fastnålade kunskapsytans inbäddningsmodell.",
-          "retrieve": "Sök i de uppladdade filerna och serverns fastnålade kunskapsytor efter relevanta stycken.",
+          "embed": "Vektorisera frågan med den kopplade kunskapsytans embedding-modell.",
+          "retrieve": "Sök i de uppladdade filerna och serverns kopplade kunskapsytor efter relevanta stycken.",
           "synthesize": "En LLM skriver ett grundat svar som citerar de hämtade källorna med nummer.",
           "response": "Returnera svaret med dess numrerade citat."
         },
@@ -1355,7 +1355,7 @@
       },
       "files": {
         "title": "Filer i denna session",
-        "viewerHint": "Filer som indexerats i denna session. De visas här när du kört ingest-verktyget på en stagad URL.",
+        "viewerHint": "Filer som indexerats i denna session. De visas här när du kört ingest-verktyget på en tillfällig URL från uppladdningarna.",
         "empty": "Inga filer än. Ladda upp en ovan.",
         "deleteAriaLabel": "Ta bort fil",
         "copyFileIdAriaLabel": "Kopiera file_id",
@@ -1372,13 +1372,13 @@
         "hint": "Ladda upp en fil för att få en tillfällig URL — samma /api/uploads-staging som en chattbackend använder. Kopiera den till ett verktyg som tar en URL (t.ex. fältet `urls` i ingest-verktyget) och kör för att indexera.",
         "upload": "Ladda upp",
         "uploading": "Laddar upp…",
-        "uploaded": "Stagad — {name}",
+        "uploaded": "Uppladdad — {name}",
         "uploadFailed": "Uppladdning misslyckades",
         "copied": "URL kopierad",
         "copyUrlAriaLabel": "Kopiera URL",
         "bytesLabel": "{bytes} byte",
         "expires": "går ut {date}",
-        "empty": "Inga stagade filer än. Ladda upp en ovan."
+        "empty": "Inga uppladdade filer än. Ladda upp en ovan."
       },
       "dialog": {
         "title": "Testa · {toolName}",
@@ -1793,7 +1793,7 @@
             "title": "{count, plural, one {# befintlig källa är en delsökväg} other {# befintliga källor är delsökvägar}} till denna URL. Att lägga till den skapar ett bredare omfång som överlappar dem."
           },
           "otherModel": {
-            "title": "Denna URL är redan indexerad med inbäddningsmodellen {models}. Din kunskapsyta använder {targetModel}.",
+            "title": "Denna URL är redan indexerad med embedding-modellen {models}. Din kunskapsyta använder {targetModel}.",
             "body": "Det indexerade innehållet återanvänds, men nya embeddings kommer att genereras för din modell."
           }
         },
@@ -2811,7 +2811,7 @@
       "diagnoseChannelHint": "Visa exakt vad kanalen når, simulera en användares behörighet och identifiera en nyckel.",
       "diagnosis": {
         "title": "Felsök åtkomst",
-        "lede": "Taket löses upp precis som på tråden. Simulera en användares roller och grupper, eller identifiera vilken kanal en nyckel hör till.",
+        "lede": "Taket löses upp precis som vid ett riktigt anrop. Simulera en användares roller och grupper, eller identifiera vilken kanal en nyckel hör till.",
         "revoked": "Återkallad",
         "abacActive": "ABAC aktiv",
         "slice": "Avgränsning: {tags}",
@@ -3073,7 +3073,7 @@
         }
       },
       "knowledge": {
-        "noModel": "Det finns ingen standardmodell för inbäddningar än — en krävs för att skapa kunskapsytan.",
+        "noModel": "Det finns ingen standard-embedding-modell än — en krävs för att skapa kunskapsytan.",
         "noModelCta": "Konfigurera modeller",
         "draftSurvives": "Utkastet sparas — du kan återvända hit när det är klart.",
         "createTitle": "Skapa tjänstens kunskapsyta",
@@ -3092,8 +3092,8 @@
         "spacesManageLede": "Skapa, koppla eller ta bort ytor i tjänstens kunskapsomfång.",
         "spacesCount": "{count, plural, one {# yta} other {# ytor}}",
         "spacesScopeNote": "När du kopplar eller tar bort en yta ändras tjänstens kunskapsomfång. Publicerade kanaler uppdateras automatiskt.",
-        "spaceMeta": "Inbäddningsmodell · {model}",
-        "spaceMetaBare": "Ingen inbäddningsmodell",
+        "spaceMeta": "Embedding-modell · {model}",
+        "spaceMetaBare": "Ingen embedding-modell",
         "spaceExclusive": "Används bara av den här tjänsten",
         "spaceShared": "Delas med {count, plural, one {# annan tjänst} other {# andra tjänster}}",
         "contentDefaultBadge": "Standard för nytt innehåll",
@@ -3126,7 +3126,7 @@
         "lede": "Permanenta dokument som tjänsten svarar utifrån. Du kan ladda upp flera på en gång; indexeringen fortsätter i bakgrunden.",
         "sensitivityLabel": "Klassning för partiet",
         "sensitivityHint": "Uppladdade dokument klassas som Intern om du inte väljer annat. Klassningen styr vilka modeller som får bearbeta innehållet.",
-        "clearanceBlocked": "{model} får inte bearbeta innehåll klassat som {level}. Välj en lägre klassning eller byt inbäddningsmodell.",
+        "clearanceBlocked": "{model} får inte bearbeta innehåll klassat som {level}. Välj en lägre klassning eller byt embedding-modell.",
         "dropzone": "Släpp filer här eller klicka för att välja — laddas upp som {level}",
         "dropzoneFormats": "PDF, DOCX, Markdown, text, CSV, XLSX",
         "uploading": "Laddar upp …",
@@ -3297,7 +3297,7 @@
         "model": {
           "completion": "svarsmodell",
           "transcription": "transkriberingsmodell",
-          "embedding": "inbäddningsmodell"
+          "embedding": "embedding-modell"
         },
         "card": {
           "fileAnalysis": {
@@ -3470,7 +3470,7 @@
           "hint": "Poängsätter ett skrivet svar mot sina källor. Av betyder att svaren körs opoängsatta."
         },
         "rerank": {
-          "label": "Omrangordning",
+          "label": "Rerank",
           "hint": "Ordnar om träffarna efter relevans innan de returneras."
         },
         "transcription": {
@@ -3478,7 +3478,7 @@
           "hint": "Tal till text. Av tar bort ljudverktygen från tjänstens yta."
         },
         "authorityFloor": {
-          "label": "Behörighetsgolv",
+          "label": "Auktoritetsgolv",
           "hint": "Sökningen returnerar bara innehåll på den här nivån eller högre. Den som frågar kan höja golvet, aldrig sänka det."
         },
         "noMix": {
@@ -3563,7 +3563,7 @@
         "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
         "deep_retrieve": "Fördjupad sökning",
         "overview": "Översikt",
-        "deep_research": "Djupresearch",
+        "deep_research": "Djupanalys",
         "file_workbench": "Filer i chatten (tillfälligt)",
         "audio": "Ljud (uppladdning, transkribering, ljudmetadata, frågor/sammanfattning över transkriptet)",
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
@@ -3579,7 +3579,7 @@
         "knowledge": "Kunskap",
         "deep_retrieve": "Fördjupad sökning",
         "overview": "Översikt",
-        "deep_research": "Djupresearch",
+        "deep_research": "Djupanalys",
         "file_workbench": "Filer i chatten",
         "audio": "Ljud",
         "ingest": "Indexering",
@@ -3960,7 +3960,7 @@
       "dimLabel": "Vektordimension",
       "pricingLabel": "Prissättning (per 1M input-tokens)",
       "pricingPlaceholder": "t.ex. 0.02 (lämna tomt för inget pris)",
-      "pricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Välj den valuta din leverantör fakturerar dig i — ladan konverterar inte mellan valutor.",
+      "pricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Välj den valuta din leverantör fakturerar dig i — Ladan konverterar inte mellan valutor.",
       "showAdvanced": "+ Visa avancerat (chunkning + prefix)",
       "hideAdvanced": "− Dölj avancerat (chunkning + prefix)",
       "chunkSizeLabel": "Chunk-storlek (tokens)",
@@ -4016,7 +4016,7 @@
       "targetLabel": "Målmodell",
       "targetPlaceholder": "Välj en modell att migrera till",
       "dim": "dim {dim}",
-      "note": "Omembeddningen körs i bakgrunden och kan medföra kostnad för embedding-API för innehåll som inte redan är cachat. Nya kunskapsytor använder fortfarande den modell som är markerad som standard – sätt den nya modellen som standard separat om du avvecklar den här.",
+      "note": "Omembeddingen körs i bakgrunden och kan medföra kostnad för embedding-API för innehåll som inte redan är cachat. Nya kunskapsytor använder fortfarande den modell som är markerad som standard – sätt den nya modellen som standard separat om du avvecklar den här.",
       "cancel": "Avbryt",
       "start": "Starta migrering",
       "starting": "Startar…",
@@ -4032,7 +4032,7 @@
         "toastCleaned": "Gammal modelldata uppstädad",
         "actionFailed": "Åtgärden misslyckades",
         "failedHint": "Migreringen misslyckades – kontrollera worker-loggarna",
-        "runningHint": "Omembeddning pågår…",
+        "runningHint": "Omembedding pågår…",
         "status": {
           "running": "Pågår",
           "cutover": "Överväxlad",
@@ -4964,7 +4964,7 @@
       "counts": {
         "indexed": "indexerade",
         "unchanged": "oförändrade",
-        "http_error": "http_fel",
+        "http_error": "http-fel",
         "timeout": "timeout",
         "fetch_error": "hämtningsfel",
         "indexing_error": "indexeringsfel",
@@ -5102,7 +5102,7 @@
     "badges": {
       "partial": "delvis",
       "overdue": "försenad",
-      "stuck": "fastlåst",
+      "stuck": "fastnat",
       "neverRun": "aldrig körd",
       "paused": "pausad"
     },
@@ -5152,7 +5152,7 @@
         "title": "Ködjup",
         "subtitle": "Aktiva och väntande jobb över tid",
         "stat": "{active} aktiva · {waiting} väntande",
-        "noHistory": "Köögonblicksbilder visas efter första svepet"
+        "noHistory": "Ögonblicksbilder av kön visas efter första svepet"
       },
       "embedCost": {
         "title": "Embedding-kostnad",
@@ -5341,7 +5341,7 @@
       "operationFailed": "Åtgärden kunde inte genomföras. Försök igen eller kontrollera systemloggen.",
       "runtimePolicyModelMissing": "Den valda {kind}-modellen finns inte registrerad. Välj en annan modell eller registrera den under Leverantörer.",
       "runtimePolicyModelClearance": "Modellen \"{model}\" körs på en {locality}-uppgift som är godkänd för innehåll till och med {clearance}, men tjänstens kunskap innehåller {sensitivity}. Välj en modell med rätt datahemvist.",
-      "runtimePolicyFloorLowered": "Du kan höja behörighetsgolvet, aldrig sänka det under {floor}.",
+      "runtimePolicyFloorLowered": "Du kan höja auktoritetsgolvet, aldrig sänka det under {floor}.",
       "evalArmNotServiceOwned": "Den här armen kördes på en fristående åtkomst och har därför ingen tjänst att skriva in resultatet i. Kör armen mot en tjänstekanals åtkomst."
     },
     "invalidPiiSafeValue": "{kind, select, email {Ogiltig e-postadress.} personnummer {Ogiltigt personnummer.} samordningsnummer {Ogiltigt samordningsnummer.} other {Ogiltigt värde.}}",
@@ -5439,7 +5439,7 @@
       "user": "Användare",
       "api_key": "API-nyckel",
       "provider_credential": "Leverantör",
-      "completion_model": "Kompletteringsmodell",
+      "completion_model": "Chattmodell",
       "embedding_model": "Embedding-modell",
       "rerank_model": "Rerank-modell"
     }
@@ -5723,9 +5723,9 @@
     },
     "tools": {
       "search_knowledge": "Sök kunskap",
-      "deep_retrieve": "Deep retrieve",
+      "deep_retrieve": "Fördjupad sökning",
       "overview": "Översikt",
-      "deep_research": "Deep research",
+      "deep_research": "Djupanalys",
       "assistant_chat": "Assistenttest"
     },
     "newSetDialog": {
@@ -5753,7 +5753,7 @@
       },
       "grainHint": {
         "document": "Förväntade källor matchas på dokumentnivå och tål omindexering. Rekommenderas.",
-        "chunk": "Förväntade källor matchas på exakt stycke (chunk). Precist men känsligt för ny inbäddning."
+        "chunk": "Förväntade källor matchas på exakt stycke (chunk). Precist men känsligt för omembedding."
       },
       "descriptionLabel": "Beskrivning",
       "descriptionPlaceholder": "Valfria anteckningar om vad uppsättningen täcker",
@@ -5799,7 +5799,7 @@
         "queryPlaceholder": "t.ex. Hur ansöker jag om parkeringstillstånd?",
         "referenceLabel": "Facitsvar (valfritt)",
         "referencePlaceholder": "Ett facitsvar som syntesverktygen bör stämma överens med",
-        "referenceHint": "Används bara av svarskvalitetsdomaren för syntesarmar (översikt / deep research). Lämna tomt för att bedöma på svaret och dess källhänvisningar enbart.",
+        "referenceHint": "Används bara av svarskvalitetsdomaren för syntesarmar (översikt/djupanalys). Lämna tomt för att bedöma på svaret och dess källhänvisningar enbart.",
         "advanced": "Avancerat: klistra in id:n",
         "addIds": "Lägg till id:n",
         "expectedPlaceholder": "Ett id per rad, eller kommaseparerat",

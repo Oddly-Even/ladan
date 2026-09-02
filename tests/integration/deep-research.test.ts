@@ -197,7 +197,7 @@ describe("deep_research tool kind", () => {
     ]);
     const research = tools.tools.find((t) => t.name === "research")!;
     // Title localizes from MCP_DEFAULT_LOCALE (default "sv").
-    expect(research.title).toBe("Djupresearch");
+    expect(research.title).toBe("Djupanalys");
 
     const result = (await client.callTool({
       name: "research",

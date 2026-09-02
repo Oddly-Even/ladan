@@ -25,7 +25,7 @@ const SV_TITLES: Record<string, string> = {
   search_knowledge: "Sök i kunskapsbanken",
   deep_retrieve: "Fördjupad sökning",
   overview: "Ämnesöversikt",
-  deep_research: "Djupresearch",
+  deep_research: "Djupanalys",
   grounding: "Hämta chattkontext",
   search_eservices: "Sök e-tjänster",
   search_feeds: "Sök i flöden",
