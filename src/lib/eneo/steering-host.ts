@@ -88,8 +88,9 @@ export function eneoSteeringHostBase(serverName: string): SteeringHost {
     ownKnowledge: "none",
     // Eneo mints a signed download URL for any attachment whose original is
     // durably stored, and tells the model to hand it to a URL-accepting tool.
-    // Whether object storage is configured is invisible from here, so the prompt
-    // wording stays conditional ("may come with").
+    // Eneo 2.2+ always keeps the original (ships with S3 object storage), but
+    // the connected version is invisible from here, so the prompt wording
+    // stays conditional ("may come with").
     fileReferenceUrls: true,
   };
 }

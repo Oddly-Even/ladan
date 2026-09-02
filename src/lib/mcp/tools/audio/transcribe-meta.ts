@@ -3,7 +3,7 @@
  * URI, the app name (for the bundle loader), and the HTML document with the
  * compiled view bundle inlined. Split out of `transcribe.ts` so the tool
  * builder and the resource registration share one source of truth — mirrors
- * the apps-demo / search-results pattern.
+ * the search-results pattern.
  */
 import { loadAppBundle } from "@/lib/mcp/apps/bundle";
 import { TRANSCRIPT_VIEWER_APP_CSS } from "@/lib/mcp/apps/host-css";

@@ -21,7 +21,6 @@ describe("defaultToolTitle", () => {
     const enKinds = [
       ...Object.keys(TOOL_KIND_METADATA),
       "ask_user",
-      "apps_demo_greeting",
       "get_document",
       "browse_documents",
       "list_recent_changes",

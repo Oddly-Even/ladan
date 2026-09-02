@@ -1098,10 +1098,10 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
-  apps_demo_greeting: {
-    defaultTitle: "Greeting card (MCP App demo)",
+  create_chart: {
+    defaultTitle: "Render a chart",
     defaultDescription:
-      "Demo of the MCP Apps flow: returns a greeting and renders it in an interactive greeting-card UI. Pass a name; the response carries both a text greeting and structured data the bundled ui:// resource displays.",
+      "Render a chart (bar, line, pie, or scatter) from data you supply — use it whenever a visual would communicate numbers better than prose: comparisons, trends, distributions. The data comes from YOUR input, so you can chart anything you have assembled in this conversation, including numbers from multiple documents or tools. Pass labels plus 1–8 series with one value per label. Hosts that support MCP Apps render an interactive chart; other hosts get the data as a markdown table.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -1110,10 +1110,48 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
     },
     params: [
       {
-        name: "name",
+        name: "type",
         type: "string",
         required: true,
-        description: "The name of the person to greet.",
+        description:
+          "Chart type: bar (compare categories), line (trend over an ordered axis), pie (parts of one whole, max 12 slices, single series), scatter (numeric x/y relation).",
+      },
+      {
+        name: "labels",
+        type: "string[]",
+        required: true,
+        description: "Category / x-axis labels, one per data point (1–100).",
+      },
+      {
+        name: "series",
+        type: "object[]",
+        required: true,
+        description:
+          "1–8 data series, each { name?, values: number[] } with exactly one value per label.",
+      },
+      {
+        name: "title",
+        type: "string",
+        required: false,
+        description: "Chart title.",
+      },
+      {
+        name: "x_label",
+        type: "string",
+        required: false,
+        description: "X-axis label.",
+      },
+      {
+        name: "y_label",
+        type: "string",
+        required: false,
+        description: "Y-axis label.",
+      },
+      {
+        name: "stacked",
+        type: "boolean",
+        required: false,
+        description: "Bar only: stack the series instead of grouping.",
       },
     ],
   },

@@ -17,7 +17,7 @@
  *      ("User selected: …") is what the model reads.
  *   3. **Plain text** — any other host reads the question + options as text.
  *
- * Like `apps_demo_greeting`, this kind has no backend dependencies (no DB rows,
+ * Like `create_chart`, this kind has no backend dependencies (no DB rows,
  * embeddings, models, or object storage): the model supplies everything shown.
  * It is content-free, read-only, and REST-excluded, with no case where it
  * shouldn't be available, so it is exposed unconditionally on the grant chat

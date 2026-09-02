@@ -21,10 +21,15 @@ import { dirname } from "node:path";
 export type McpApp = { name: string; entry: string };
 
 export const MCP_APPS: McpApp[] = [
-  { name: "greeting-card", entry: "src/mcp-apps/greeting-card/entry.ts" },
   { name: "search-results", entry: "src/mcp-apps/search-results/entry.ts" },
   { name: "transcript-viewer", entry: "src/mcp-apps/transcript-viewer/entry.ts" },
   { name: "ask-user", entry: "src/mcp-apps/ask-user/entry.ts" },
+  { name: "tabular-results", entry: "src/mcp-apps/tabular-results/entry.ts" },
+  { name: "chart", entry: "src/mcp-apps/chart/entry.ts" },
+  { name: "dataportal-browser", entry: "src/mcp-apps/dataportal-browser/entry.ts" },
+  { name: "scope-card", entry: "src/mcp-apps/scope-card/entry.ts" },
+  { name: "lineage-graph", entry: "src/mcp-apps/lineage-graph/entry.ts" },
+  { name: "citations-panel", entry: "src/mcp-apps/citations-panel/entry.ts" },
 ];
 
 function outPathFor(app: McpApp): string {

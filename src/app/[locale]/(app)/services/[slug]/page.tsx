@@ -423,6 +423,8 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     transcription: policyAxis("transcription", runtimePolicy.resolved.transcriptionModelId),
     authorityFloor: runtimePolicy.declared.authorityFloor,
     noMix: runtimePolicy.declared.noMix,
+    groundednessSamplePercent: runtimePolicy.declared.groundednessSamplePercent,
+    resultUi: runtimePolicy.declared.resultUi ?? false,
     overrides: runtimePolicy.overrides,
   };
 
@@ -822,6 +824,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         <ServiceRuntimePolicySection
           slug={detail.slug}
           policy={policyView}
+          capabilities={detail.capabilityScope}
           completionModels={completionModelRows.map((m) => ({ id: m.id, name: m.name }))}
           rerankModels={rerankModelRows.map((m) => ({ id: m.id, name: m.name }))}
           transcriptionModels={transcriptionModelRows.map((m) => ({ id: m.id, name: m.name }))}

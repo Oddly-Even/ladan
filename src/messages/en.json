@@ -471,7 +471,6 @@
     "templateFileWorkbench": "File workbench",
     "templateAudioTranscription": "Audio transcription",
     "templateGrounding": "Chat grounding",
-    "templateAppsDemo": "MCP Apps demo",
     "templateManagement": "Management",
     "feeds": "Feeds",
     "catalog": "Source catalog"
@@ -2240,11 +2239,15 @@
     },
     "compat": {
       "title": "Known caveats",
-      "subtitle": "One caveat depends on how Eneo is deployed. Everything else works against a released Eneo.",
+      "subtitle": "The caveats depend on the Eneo side. Everything else works against a released Eneo.",
       "rows": {
         "fileReferenceStorage": {
           "name": "Attached files in the tools",
-          "note": "questioning, summarizing, or indexing a file attached in chat needs Eneo to have object storage configured. With no stored original Eneo passes only the extracted text, so there is no download URL to hand to the tools."
+          "note": "questioning, summarizing, or indexing a file attached in chat needs Eneo 2.2 or later, which ships with S3 object storage. Older versions pass only the extracted text, so there is no download URL to hand to the tools."
+        },
+        "mcpAppsRendering": {
+          "name": "Interactive result widgets",
+          "note": "the Rich result UI service policy (search cards, data grid, charts) renders only in clients that support the MCP Apps extension. Eneo shows the text response instead — same data, no interactivity. Ladan detects the capability per connection, so this lights up as soon as the Eneo side gains it."
         }
       }
     }
@@ -3509,10 +3512,24 @@
         "noMix": {
           "label": "Do not mix tiers",
           "hint": "Collapse a tier-spanning result set to the highest tier present."
+        },
+        "resultUi": {
+          "label": "Rich result UI",
+          "hint": "Attach interactive MCP Apps widgets (search-result cards, data grid, charts) on hosts that render them. Other hosts see unchanged text results."
+        },
+        "groundednessSample": {
+          "label": "Groundedness sampling",
+          "hint": "Share of synthesized answers that get scored against their sources. A lower share cuts cost."
         }
       },
+      "sampleDefault": "Default (every answer)",
+      "inactiveNote": "Not used by any enabled behavior.",
+      "saved": "Saved",
       "liveWarning": "This service has published channels. What you change here applies on the next call.",
-      "reset": "Back to deployment defaults"
+      "reset": "Back to deployment defaults",
+      "resetPrompt": "Clear every override?",
+      "resetConfirm": "Reset",
+      "resetCancel": "Cancel"
     },
     "channelTest": {
       "trigger": "Test",

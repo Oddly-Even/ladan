@@ -372,6 +372,12 @@ export type OverviewToolDef = {
    * only narrow within it.
    */
   tags?: string[];
+  /**
+   * Opt-in: attach this tool's MCP App result UI. When set, the tool
+   * advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -400,6 +406,12 @@ export type DeepResearchToolDef = {
    * only narrow within it.
    */
   tags?: string[];
+  /**
+   * Opt-in: attach this tool's MCP App result UI. When set, the tool
+   * advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -423,6 +435,12 @@ export type FileWorkbenchQaToolDef = {
   groundednessSampleRate?: number;
   /** When true, session ID is not required and files are scoped to the server (host-scoped only). */
   skipSessionCheck?: boolean;
+  /**
+   * Opt-in: attach this tool's MCP App result UI. When set, the tool
+   * advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -538,6 +556,12 @@ export type FileWorkbenchInspectTableToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, operates on host-scoped files (no session required). */
   skipSessionCheck?: boolean;
+  /**
+   * Opt-in: attach the interactive tabular-results MCP App (grid). When set,
+   * the tool advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -553,6 +577,12 @@ export type FileWorkbenchQueryTableToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, operates on host-scoped files (no session required). */
   skipSessionCheck?: boolean;
+  /**
+   * Opt-in: attach the interactive tabular-results MCP App (grid). When set,
+   * the tool advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -569,6 +599,12 @@ export type FileWorkbenchAssertTableToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, operates on host-scoped files (no session required). */
   skipSessionCheck?: boolean;
+  /**
+   * Opt-in: attach the interactive tabular-results MCP App (grid). When set,
+   * the tool advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -599,6 +635,12 @@ export type InspectDatasetToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
+  /**
+   * Opt-in: attach the interactive tabular-results MCP App (grid). When set,
+   * the tool advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -614,6 +656,12 @@ export type QueryDatasetToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
+  /**
+   * Opt-in: attach the interactive tabular-results MCP App (grid). When set,
+   * the tool advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -629,6 +677,12 @@ export type AssertDatasetToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
+  /**
+   * Opt-in: attach the interactive tabular-results MCP App (grid). When set,
+   * the tool advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -678,6 +732,12 @@ export type SearchDataportalToolDef = {
   baseUrl?: string;
   /** Pins every search to one publisher (e.g. the operator's own kommun). */
   publisherUri?: string;
+  /**
+   * Opt-in: attach the interactive dataportal-browser MCP App (facets +
+   * pagination). When set, the tool advertises `_meta.ui.resourceUri`. The
+   * result's text and `structuredContent` are unaffected.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -739,6 +799,12 @@ export type DescribeScopeToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
+  /**
+   * Opt-in: attach this tool's MCP App result UI. When set, the tool
+   * advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -791,6 +857,12 @@ export type GetLineageToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
+  /**
+   * Opt-in: attach this tool's MCP App result UI. When set, the tool
+   * advertises `_meta.ui.resourceUri`. The result's text and
+   * `structuredContent` are unaffected — only the app advertisement is gated.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -826,20 +898,6 @@ export type ExpandContextToolDef = {
 };
 
 /**
- * apps-demo: a dev-only demonstration of the MCP Apps extension. One tool
- * (`show_greeting`) that declares an associated `ui://` UI resource via
- * `_meta.ui.resourceUri`. No backend dependencies — see
- * `tools/apps-demo.ts`.
- */
-export type AppsDemoGreetingToolDef = {
-  kind: "apps_demo_greeting";
-  name?: string;
-  title?: string;
-  description?: string;
-  descriptionOverride?: ToolDescriptionOverridePolicy;
-};
-
-/**
  * search_feeds: structured, date-aware search over a Collection's RSS/Atom
  * feed entries — see `tools/search-feeds.ts`.
  */
@@ -861,6 +919,20 @@ export type SearchFeedsToolDef = {
  */
 export type AskUserToolDef = {
   kind: "ask_user";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+};
+
+/**
+ * create_chart: render a chart from data the CALLING MODEL supplies (labels +
+ * series as tool input). Pure like `ask_user` — no collections, models, or
+ * storage. Only meaningful on MCP Apps hosts, so surfaces emit it only when
+ * the `resultUi` policy is on. See `tools/create-chart.ts`.
+ */
+export type CreateChartToolDef = {
+  kind: "create_chart";
   name?: string;
   title?: string;
   description?: string;
@@ -922,6 +994,7 @@ export type TemplateToolDef =
   | OverviewToolDef
   | DeepResearchToolDef
   | AskUserToolDef
+  | CreateChartToolDef
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef
@@ -952,7 +1025,6 @@ export type TemplateToolDef =
   | EstimateCostToolDef
   | IngestDocumentsToolDef
   | ExpandContextToolDef
-  | AppsDemoGreetingToolDef
   | ManagementToolDef
   | OpenWebUiOpToolDef;
 

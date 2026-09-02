@@ -115,7 +115,7 @@ Every published service channel serves its own derived MCP endpoint at `/mcp/run
 
 The control plane is a code-registered system mount at `/mcp/management`: 220+ tools behind progressive discovery, sharing the [command layer](docs/management-mcp.md) the web UI uses. Admin-only — a management key is a root credential. `get_chat_grounding` (today's date + organization context from the instance settings) is served on every channel and on the `/mcp/grounding` mount.
 
-Servers also speak the **prompts** primitive: a vendor-neutral [recipe catalog](docs/mcp-prompts.md) is authored once and surfaces as `prompts/list` slash-commands in MCP clients and as presets in OpenWebUI, gated by which tools a server exposes. Tools return **MCP Apps** — interactive `ui://` widgets (search-result cards, the `ask_user` form, transcript viewers) that spec-compliant hosts render inline and fall back to text elsewhere.
+Servers also speak the **prompts** primitive: a vendor-neutral [recipe catalog](docs/mcp-prompts.md) is authored once and surfaces as `prompts/list` slash-commands in MCP clients and as presets in OpenWebUI, gated by which tools a server exposes. Tools return **MCP Apps** — interactive `ui://` widgets (sortable data grids with a chart mode, model-driven charts via `create_chart`, search-result cards, a faceted open-data browser, citation panels, the `ask_user` form, transcript viewers) that spec-compliant hosts render inline and fall back to text elsewhere ([details](docs/mcp-apps.md)).
 
 ## Tech stack
 
@@ -172,6 +172,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 
 - [Runtime endpoints (derived per service channel; exposure modes, ask_user, OpenAPI projection)](docs/runtime-endpoint.md)
 - [Management MCP server](docs/management-mcp.md) · [Prompt recipes](docs/mcp-prompts.md)
+- [MCP Apps (interactive `ui://` widgets)](docs/mcp-apps.md)
 - [Code mode (tool orchestration in sandboxed JS)](docs/codemode.md) · [Sandboxing code & SQL](docs/sandboxing.md)
 - [Consuming Ladan MCP servers](docs/consuming-servers.md)
 - [OpenWebUI integration](docs/openwebui.md) · [Eneo integration](docs/eneo.md) · [Integrations, auth & roles](docs/integrations.md)

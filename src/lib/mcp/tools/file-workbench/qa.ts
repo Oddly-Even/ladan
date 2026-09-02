@@ -9,6 +9,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { CITATIONS_PANEL_RESOURCE_URI, registerCitationsPanelApp } from "../result-apps";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
@@ -75,6 +76,12 @@ export type BuildFileWorkbenchQaArgs = {
   graphDeps?: QaGraphDeps;
   /** When true, qa over host-scoped files (no session required). */
   skipSessionCheck?: boolean;
+  /**
+   * Opt-in (`resultUi` runtime policy): attach the shared citations-panel MCP
+   * App. Only the `_meta.ui.resourceUri` advertisement and the `ui://`
+   * resource are gated — text and `structuredContent` are emitted regardless.
+   */
+  resultUi?: boolean;
 };
 
 export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDefinition {
@@ -90,9 +97,18 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
     annotations,
     inputSchema,
     register(server: McpServer) {
+      if (args.resultUi) registerCitationsPanelApp(server);
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema, annotations },
+        {
+          title,
+          description,
+          inputSchema,
+          annotations,
+          ...(args.resultUi
+            ? { _meta: { ui: { resourceUri: CITATIONS_PANEL_RESOURCE_URI } } }
+            : {}),
+        },
         async (input, extra) => {
           const mcpSessionId = typeof extra?.sessionId === "string" ? extra.sessionId : null;
           // Captured for the query_signal row recorded in `finally`.

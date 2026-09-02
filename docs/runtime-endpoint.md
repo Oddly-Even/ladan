@@ -53,7 +53,7 @@ A service cannot publish a channel whose declared behaviour needs a model its ow
 
 The embedding model is the one axis that is NOT service policy. A collection's vectors are bound to its own model, and uploads embed with the deployment default; there is nothing coherent for a service to pin.
 
-Corpus-free kinds do not depend on the collection set, so a collection-less service (dataportal, file workbench, audio) still serves its declared activity. `ask_user` and `get_chat_grounding` are emitted on every channel (capability-exempt; grounding reads the instance settings). The dataportal trio (`search_dataportal`, `get_dataportal_dataset`, `find_dataportal_organisations`) is emitted for every surface and dropped downstream from channels whose service does not declare the `dataportal` capability.
+Corpus-free kinds do not depend on the collection set, so a collection-less service (dataportal, file workbench, audio) still serves its declared activity. `ask_user` and `get_chat_grounding` are emitted on every channel (capability-exempt; grounding reads the instance settings). `create_chart` (model-supplied chart rendering, see [MCP Apps](mcp-apps.md)) is also corpus-free but is emitted only when the service's `resultUi` policy is on, because it has no value on a host that cannot render the widget. The dataportal trio (`search_dataportal`, `get_dataportal_dataset`, `find_dataportal_organisations`) is emitted for every surface and dropped downstream from channels whose service does not declare the `dataportal` capability.
 
 ## Tool descriptions carry their scope
 

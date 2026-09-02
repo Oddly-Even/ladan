@@ -129,7 +129,7 @@ Each model axis is three-state, because "off for this service" and "follow the d
 | `authorityFloor`            | operator provenance floor, see [authority tiers](authority-tiers.md) |
 | `noMix`                     | collapse a tier-spanning result set to its highest tier              |
 | `groundednessSamplePercent` | share of answers scored (100 = every answer)                         |
-| `resultUi`                  | the interactive MCP Apps search-result cards                         |
+| `resultUi`                  | interactive MCP Apps result UI (search-result cards, tabular grid)   |
 
 Validation at write time: a pinned model must exist, be of the pinned kind, and be cleared to process the service's most sensitive declared content (the same Bell-LaPadula gate the rest of the console uses). A model a service pins cannot be deleted out from under it. The providers pages refuse and name the service count.
 

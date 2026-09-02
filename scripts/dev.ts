@@ -5,7 +5,7 @@
  * The MCP App bundles are off by default: most sessions don't touch them, and
  * building all four on every `bun run dev` is wasted startup work. Opt in with
  * `DEV_MCP_APPS=1 bun run dev` to watch+rebuild them here (the runtime re-reads a
- * bundle when its mtime changes — see src/lib/mcp/tools/apps-demo.ts), or run the
+ * bundle when its mtime changes — see src/lib/mcp/apps/bundle.ts), or run the
  * standalone `bun run build:mcp-apps:watch` in a second terminal. For a one-off
  * build before exercising an app, `bun run build:mcp-apps`.
  *

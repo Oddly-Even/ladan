@@ -300,17 +300,18 @@ The **Management** mount at `/mcp/management` is a code-registered surface, neve
 
 ## Limitations
 
-The operator page carries one caveat card, which lists the single deployment-dependent behavior. The rest of this section is the fuller engineering picture.
+The operator page carries a caveat card listing the Eneo-side-dependent behaviors. The rest of this section is the fuller engineering picture.
 
 ### Eneo-side
 
 Capabilities Eneo lacks today. Each one costs Ladan a workaround. Track them upstream in the Eneo repo.
 
-1. **Attachment originals need object storage.** Questioning, summarizing, or indexing a file attached in Eneo chat depends on Eneo minting a signed download URL for the original ([PR #464](https://github.com/eneo-ai/eneo/pull/464)). With no stored original Eneo passes the extracted text only, so there is no URL for Ladan's ingest tools. This is the one caveat the operator UI shows.
+1. **Attachment originals need Eneo 2.2.** Questioning, summarizing, or indexing a file attached in Eneo chat depends on Eneo minting a signed download URL for the original ([PR #464](https://github.com/eneo-ai/eneo/pull/464)), which needs a stored original. Eneo 2.2 ships with S3 object storage, so the original is always kept. Older versions pass the extracted text only, leaving no URL for Ladan's ingest tools. This is the one caveat the operator UI shows.
 2. **No programmatic API-key creation.** `POST /api/v1/api-keys` is session-only, so Ladan cannot self-provision the connection credential. _Workaround: the operator pastes a user-owned admin key created in Eneo's UI._
 3. **MCP servers must be registered at the tenant root** before a space can enable them, which is why the first publication of any channel needs a user-owned key.
 4. **The MCP-server update endpoint accepts no tool catalog**, and the tool-sync endpoint needs a stored credential. Together that freezes an SSO server's declared catalog at its create-time value. _Workaround: unpublish and publish again to re-declare it._
 5. **No webhooks or event subscriptions.** There is only a SharePoint-specific webhook, so Ladan cannot react to "file uploaded" or "message sent". Any future Eneo-to-Ladan knowledge mirroring would have to poll.
+6. **No MCP Apps rendering.** Eneo does not implement the MCP Apps extension (SEP-1865), so the interactive result widgets behind the `resultUi` service policy (search cards, tabular grid, charts, see [MCP Apps](mcp-apps.md)) fall back to their text channel in Eneo chat: `create_chart` returns a markdown table, query results stay JSON text. Ladan detects the ui extension capability per connection, so widgets light up without a Ladan change once Eneo declares it.
 
 ### Ladan-side
 

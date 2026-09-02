@@ -471,7 +471,6 @@
     "templateFileWorkbench": "Filverktyg",
     "templateAudioTranscription": "Ljudtranskribering",
     "templateGrounding": "Chattgrundning",
-    "templateAppsDemo": "MCP Apps-demo",
     "templateManagement": "Management",
     "feeds": "Flöden",
     "catalog": "Källkatalog"
@@ -2215,11 +2214,15 @@
     },
     "compat": {
       "title": "Kända förbehåll",
-      "subtitle": "Ett förbehåll beror på hur Eneo är driftsatt. Allt annat fungerar mot ett släppt Eneo.",
+      "subtitle": "Förbehållen beror på Eneo-sidan. Allt annat fungerar mot ett släppt Eneo.",
       "rows": {
         "fileReferenceStorage": {
           "name": "Bifogade filer i verktygen",
-          "note": "att fråga, sammanfatta eller indexera en fil som bifogas i chatten kräver att Eneo har objektlagring på plats. Utan sparat original skickar Eneo bara den uttolkade texten, ingen nedladdnings-URL att lämna vidare till verktygen."
+          "note": "att fråga, sammanfatta eller indexera en fil som bifogas i chatten kräver Eneo 2.2 eller senare, som levereras med S3-objektlagring. Äldre versioner skickar bara den uttolkade texten, ingen nedladdnings-URL att lämna vidare till verktygen."
+        },
+        "mcpAppsRendering": {
+          "name": "Interaktiva resultatkomponenter",
+          "note": "tjänstepolicyn Rikt resultatgränssnitt (träffkort, datatabell, diagram) renderas bara i klienter som stöder MCP Apps-tillägget. Eneo visar i stället textsvaret — samma data, utan interaktivitet. Ladan känner av stödet per anslutning, så det tänds automatiskt när Eneo-sidan får det."
         }
       }
     }
@@ -3484,10 +3487,24 @@
         "noMix": {
           "label": "Blanda inte nivåer",
           "hint": "Fäll ihop ett träffresultat som spänner över flera nivåer till den högsta som finns med."
+        },
+        "resultUi": {
+          "label": "Rikt resultatgränssnitt",
+          "hint": "Bifoga interaktiva MCP Apps-komponenter (träffkort, datatabell, diagram) i klienter som kan visa dem. Övriga klienter ser oförändrade textsvar."
+        },
+        "groundednessSample": {
+          "label": "Andel faktakollade svar",
+          "hint": "Hur stor andel av de syntetiserade svaren som poängsätts mot sina källor. Lägre andel sänker kostnaden."
         }
       },
+      "sampleDefault": "Standard (alla svar)",
+      "inactiveNote": "Används inte av något aktiverat beteende.",
+      "saved": "Sparat",
       "liveWarning": "Tjänsten har publicerade kanaler. Det du ändrar här börjar gälla vid nästa anrop.",
-      "reset": "Återgå till standardvärden"
+      "reset": "Återgå till standardvärden",
+      "resetPrompt": "Rensa alla avvikelser?",
+      "resetConfirm": "Återgå",
+      "resetCancel": "Avbryt"
     },
     "channelTest": {
       "trigger": "Testa",

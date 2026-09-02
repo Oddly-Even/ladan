@@ -47,7 +47,8 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   find_dataportal_organisations:
     "Söker fram utgivarorganisationer på Sveriges dataportal, för filtrering av sökningar.",
   ask_user: "Låter modellen ställa en flervalsfråga till användaren för att få mer information.",
-  apps_demo_greeting: "Demoverktyg som visar ett hälsningskort (MCP App-demo).",
+  create_chart:
+    "Ritar ett diagram (stapel, linje, cirkel eller punkt) av data som modellen skickar med.",
   ingest_url: "Läser in filer från URL:er i den aktuella sessionen så att de går att fråga om.",
   file_workbench_qa: "Besvarar frågor om uppladdade filer med källhänvisningar.",
   file_workbench_summarize: "Sammanfattar en uppladdad fil i valt format.",
@@ -100,7 +101,7 @@ const EN_DESCRIPTIONS: Record<string, string> = {
   find_dataportal_organisations:
     "Looks up publisher organisations on Sweden's national data portal, for filtering searches.",
   ask_user: "Lets the model ask the user a multiple-choice question to get more information.",
-  apps_demo_greeting: "Demo tool that renders a greeting card (MCP App demo).",
+  create_chart: "Renders a chart (bar, line, pie, or scatter) from data the model supplies.",
   ingest_url: "Ingests files from URLs in the current session so they can be asked about.",
   file_workbench_qa: "Answers questions about uploaded files with citations.",
   file_workbench_summarize: "Summarizes an uploaded file in a chosen format.",

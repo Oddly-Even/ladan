@@ -249,10 +249,10 @@ export function buildAudioGetTranscriptTool(args: BuildAudioGetTranscriptArgs): 
           inputSchema,
           outputSchema: GetTranscriptOutputSchema.shape,
           annotations,
-          _meta: {
-            "openai/outputTemplate": TRANSCRIPT_VIEWER_RESOURCE_URI,
-            "mcp/ui": { uri: TRANSCRIPT_VIEWER_RESOURCE_URI },
-          },
+          // Spec-standard app advertisement (SEP-1865), same key as every
+          // other Ladan app tool. No proprietary vendor keys (project
+          // posture: MCP surfaces follow the spec without extensions).
+          _meta: { ui: { resourceUri: TRANSCRIPT_VIEWER_RESOURCE_URI } },
         },
         async (input, extra) => {
           try {

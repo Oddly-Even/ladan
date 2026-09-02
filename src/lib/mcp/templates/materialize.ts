@@ -174,8 +174,8 @@ import {
   buildExpandContextTool,
   type ExpandContextConfig,
 } from "@/lib/mcp/tools/expand-context";
-import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
 import { ASK_USER_KIND, buildAskUserTool } from "@/lib/mcp/tools/ask-user";
+import { CREATE_CHART_KIND, buildCreateChartTool } from "@/lib/mcp/tools/create-chart";
 import { ESTIMATE_COST_KIND, buildEstimateCostTool } from "@/lib/mcp/tools/estimate-cost";
 import { MANAGEMENT_OP_KIND } from "@/lib/mcp/tools/management/types";
 import { buildManagementTool } from "@/lib/mcp/tools/management/build";
@@ -241,8 +241,6 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "get_chat_grounding";
     case "describe_scope":
       return "what_i_can_help_with";
-    case "apps_demo_greeting":
-      return "show_greeting";
     case "management_op":
     case "openwebui_op":
       // These defs always set `name` (the early return above handles them);
@@ -263,6 +261,7 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
     case "estimate_cost":
     case "expand_context":
     case "ask_user":
+    case "create_chart":
     case "list_datasets":
     case "inspect_dataset":
     case "query_dataset":
@@ -395,6 +394,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: OverviewConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof DEEP_RESEARCH_KIND;
@@ -402,6 +402,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: DeepResearchConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof INGEST_URL_KIND;
@@ -430,6 +431,7 @@ export type MaterializedToolConfig =
       config: QaConfig;
       description: string | undefined;
       skipSessionCheck: boolean;
+      resultUi: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_SUMMARIZE_KIND;
@@ -487,6 +489,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       description: string | undefined;
       skipSessionCheck: boolean;
+      resultUi: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_QUERY_TABLE_KIND;
@@ -494,6 +497,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       description: string | undefined;
       skipSessionCheck: boolean;
+      resultUi: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_ASSERT_TABLE_KIND;
@@ -501,6 +505,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       description: string | undefined;
       skipSessionCheck: boolean;
+      resultUi: boolean;
     }
   | {
       kind: typeof LIST_DATASETS_KIND;
@@ -515,6 +520,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: InspectDatasetConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof QUERY_DATASET_KIND;
@@ -522,6 +528,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: QueryDatasetConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof ASSERT_DATASET_KIND;
@@ -529,6 +536,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: AssertDatasetConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof GROUNDING_KIND;
@@ -557,6 +565,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: SearchDataportalConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof GET_DATAPORTAL_DATASET_KIND;
@@ -585,6 +594,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: DescribeScopeConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof BROWSE_DOCUMENTS_KIND;
@@ -606,6 +616,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: GetLineageConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof INGEST_COLLECTION_FILE_KIND;
@@ -622,13 +633,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
-      kind: typeof APPS_DEMO_GREETING_KIND;
+      kind: typeof ASK_USER_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
     }
   | {
-      kind: typeof ASK_USER_KIND;
+      kind: typeof CREATE_CHART_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
@@ -715,6 +726,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
             : {}),
         }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "deep_research": {
@@ -734,6 +746,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
             : {}),
         }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "ingest_url": {
@@ -767,6 +780,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         }),
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "file_workbench_summarize": {
@@ -842,6 +856,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "file_workbench_query_table": {
@@ -851,6 +866,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "file_workbench_assert_table": {
@@ -860,6 +876,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "list_datasets": {
@@ -878,6 +895,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         config: InspectDatasetConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "query_dataset": {
@@ -887,6 +905,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         config: QueryDatasetConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "assert_dataset": {
@@ -896,6 +915,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         config: AssertDatasetConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "grounding": {
@@ -940,6 +960,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
           ...(toolDef.publisherUri ? { publisherUri: toolDef.publisherUri } : {}),
         }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "get_dataportal_dataset": {
@@ -980,6 +1001,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         config: DescribeScopeConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "browse_documents": {
@@ -1010,6 +1032,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         config: GetLineageConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "ingest_collection_file": {
@@ -1030,18 +1053,18 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         description: toolDef.description,
       };
     }
-    case "apps_demo_greeting": {
-      return {
-        kind: APPS_DEMO_GREETING_KIND,
-        name: toolDef.name ?? "show_greeting",
-        title: toolDef.title,
-        description: toolDef.description,
-      };
-    }
     case "ask_user": {
       return {
         kind: ASK_USER_KIND,
         name: toolDef.name ?? "ask_user",
+        title: toolDef.title,
+        description: toolDef.description,
+      };
+    }
+    case "create_chart": {
+      return {
+        kind: CREATE_CHART_KIND,
+        name: toolDef.name ?? "create_chart",
         title: toolDef.title,
         description: toolDef.description,
       };
@@ -1132,6 +1155,7 @@ function toToolDefinition(
         ctx,
         graphDeps,
         rerankDeps: toolDeps.rerankDeps,
+        resultUi: mat.resultUi,
       });
     }
     case DEEP_RESEARCH_KIND: {
@@ -1148,6 +1172,7 @@ function toToolDefinition(
         scopeSuffix,
         ctx,
         graphDeps,
+        resultUi: mat.resultUi,
       });
     }
     case INGEST_URL_KIND:
@@ -1176,6 +1201,7 @@ function toToolDefinition(
         ctx,
         graphDeps,
         skipSessionCheck: mat.skipSessionCheck,
+        resultUi: mat.resultUi,
       });
     }
     case FILE_WORKBENCH_SUMMARIZE_KIND:
@@ -1244,6 +1270,7 @@ function toToolDefinition(
         description: mat.description,
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
+        resultUi: mat.resultUi,
       });
     case FILE_WORKBENCH_QUERY_TABLE_KIND:
       return buildQueryTableTool({
@@ -1252,6 +1279,7 @@ function toToolDefinition(
         description: mat.description,
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
+        resultUi: mat.resultUi,
       });
     case FILE_WORKBENCH_ASSERT_TABLE_KIND:
       return buildAssertTableTool({
@@ -1260,6 +1288,7 @@ function toToolDefinition(
         description: mat.description,
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
+        resultUi: mat.resultUi,
       });
     case LIST_DATASETS_KIND:
       return buildListDatasetsTool({
@@ -1275,6 +1304,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        resultUi: mat.resultUi,
       });
     case QUERY_DATASET_KIND:
       return buildQueryDatasetTool({
@@ -1282,6 +1312,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        resultUi: mat.resultUi,
       });
     case ASSERT_DATASET_KIND:
       return buildAssertDatasetTool({
@@ -1289,6 +1320,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        resultUi: mat.resultUi,
       });
     case GROUNDING_KIND:
       return buildGroundingTool({
@@ -1320,6 +1352,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        resultUi: mat.resultUi,
       });
     case GET_DATAPORTAL_DATASET_KIND:
       return buildGetDataportalDatasetTool({
@@ -1349,6 +1382,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        resultUi: mat.resultUi,
       });
     case BROWSE_DOCUMENTS_KIND:
       return buildBrowseDocumentsTool({
@@ -1371,6 +1405,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        resultUi: mat.resultUi,
       });
     case INGEST_COLLECTION_FILE_KIND:
       return buildIngestDocumentsTool({
@@ -1387,12 +1422,6 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
       });
-    case APPS_DEMO_GREETING_KIND:
-      return buildAppsDemoGreetingTool({
-        toolName: mat.name,
-        title: mat.title,
-        description: mat.description,
-      });
     case ESTIMATE_COST_KIND:
       return buildEstimateCostTool({
         toolName: mat.name,
@@ -1406,6 +1435,12 @@ function toToolDefinition(
         description: mat.description,
         enableElicitation: ctx.supportsElicitation,
         locale: ctx.locale,
+      });
+    case CREATE_CHART_KIND:
+      return buildCreateChartTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
       });
     case MANAGEMENT_OP_KIND: {
       const op = MANAGEMENT_OPS_BY_NAME.get(mat.op);

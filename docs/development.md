@@ -155,18 +155,18 @@ The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) drives a 
 `bun run mcp:inspect [slug]` wraps it, resolving the server URL (and any bearer) from `.mcp.json` so you don't retype them:
 
 ```bash
-bun run mcp:inspect                                  # bare UI - pick a server in-browser
-bun run mcp:inspect demo                             # UI prefilled to the apps-demo server
-bun run mcp:inspect demo --cli --method tools/list   # non-interactive CLI call
+bun run mcp:inspect                                    # bare UI - pick a server in-browser
+bun run mcp:inspect <slug>                             # UI prefilled to that server
+bun run mcp:inspect <slug> --cli --method tools/list   # non-interactive CLI call
 ```
 
-Run the UI on the **host**, not inside the container, so your browser can reach it. It reaches the dev server through the host-mapped `:3001`, so no extra ports are needed. `node_modules` is a container-only volume, so the Inspector binary isn't on the host. The wrapper falls back to `bunx` (pinned to the devDependency range) automatically, which downloads it on first run. (The `--cli` mode has no browser and runs either place, e.g. `docker exec ladan-dev bun run mcp:inspect demo --cli --method tools/list`.)
+Run the UI on the **host**, not inside the container, so your browser can reach it. It reaches the dev server through the host-mapped `:3001`, so no extra ports are needed. `node_modules` is a container-only volume, so the Inspector binary isn't on the host. The wrapper falls back to `bunx` (pinned to the devDependency range) automatically, which downloads it on first run. (The `--cli` mode has no browser and runs either place, e.g. `docker exec ladan-dev bun run mcp:inspect <slug> --cli --method tools/list`.)
 
-In the UI, call `show_greeting` to render the greeting-card app. Use the Inspector's light/dark toggle to verify the widget adopts the host theme. The slug must exist in `.mcp.json`. Run `bun run mcp:sync` to populate it. For api_key servers, UI mode can't prefill the header. The wrapper prints it for you to paste into the Authentication panel, while `--cli` mode wires it automatically.
+To render the MCP Apps widgets, point the Inspector at a service channel whose `resultUi` policy is on (see [MCP Apps](mcp-apps.md)) and call an app-bearing tool — `ask_user` works on every channel, `query_dataset` renders the tabular grid, `create_chart` the chart. Use the Inspector's light/dark toggle to verify the widget adopts the host theme. The slug must exist in `.mcp.json`. Run `bun run mcp:sync` to populate it. For api_key servers, UI mode can't prefill the header. The wrapper prints it for you to paste into the Authentication panel, while `--cli` mode wires it automatically.
 
 One gotcha: hosts cache a tool's `ui://` resource for the life of the connection. After changing an app's HTML/CSS/bundle, **reconnect** (Inspector) or **restart** (Claude Desktop) to re-fetch. `bun run dev` rebuilds the bundle live, but an already-connected host keeps serving the old resource.
 
-For the scripted, in-process variant used by tests, see the `mcp-inspector-testing` skill and `tests/integration/mcp-apps.test.ts`.
+For the scripted, in-process variant used by tests, see the `mcp-inspector-testing` skill and `tests/integration/tabular-results-app.test.ts` / `ask-user-app.test.ts`.
 
 ## Working from the host
 

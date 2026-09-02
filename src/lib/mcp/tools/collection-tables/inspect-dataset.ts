@@ -12,8 +12,10 @@ import {
   inspectSheetResult,
   resolveSheet,
   SheetInputSchema,
+  TabularInspectOutputSchema,
   tabularTextResult,
 } from "../tabular-shared";
+import { registerTabularResultsApp, TABULAR_RESULTS_RESOURCE_URI } from "../tabular-results-app";
 import { CollectionTableAuthError, resolveAuthorizedCollectionTable } from "./authorize";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
@@ -42,6 +44,12 @@ export type BuildInspectDatasetArgs = {
   title?: string;
   description?: string;
   config: InspectDatasetConfig;
+  /**
+   * Opt-in (`resultUi` runtime policy): attach the interactive tabular-results
+   * MCP App. Only the `_meta.ui.resourceUri` advertisement and the `ui://`
+   * resource are gated — text and `structuredContent` are emitted regardless.
+   */
+  resultUi?: boolean;
 };
 
 export function buildInspectDatasetTool(args: BuildInspectDatasetArgs): ToolDefinition {
@@ -56,10 +64,21 @@ export function buildInspectDatasetTool(args: BuildInspectDatasetArgs): ToolDefi
     description,
     annotations,
     inputSchema,
+    outputSchema: TabularInspectOutputSchema,
     register(server: McpServer) {
+      if (args.resultUi) registerTabularResultsApp(server);
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema, annotations },
+        {
+          title,
+          description,
+          inputSchema,
+          outputSchema: TabularInspectOutputSchema.shape,
+          annotations,
+          ...(args.resultUi
+            ? { _meta: { ui: { resourceUri: TABULAR_RESULTS_RESOURCE_URI } } }
+            : {}),
+        },
         async (input) => {
           try {
             const file = await resolveAuthorizedCollectionTable(

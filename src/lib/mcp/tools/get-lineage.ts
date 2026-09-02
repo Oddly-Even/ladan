@@ -39,6 +39,7 @@ import type { AuthorityTier } from "@/lib/authority/tiers";
 import { pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import { renderResultText } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { LINEAGE_GRAPH_RESOURCE_URI, registerLineageGraphApp } from "./result-apps";
 import { chunkIdFromCitationUri } from "./expand-context";
 
 export const GET_LINEAGE_KIND = "get_lineage";
@@ -172,6 +173,12 @@ export type BuildGetLineageArgs = {
   config: GetLineageConfig;
   title?: string;
   description?: string;
+  /**
+   * Opt-in (`resultUi` runtime policy): attach the lineage-graph MCP App. Only
+   * the `_meta.ui.resourceUri` advertisement and the `ui://` resource are
+   * gated — text and `structuredContent` are emitted regardless.
+   */
+  resultUi?: boolean;
 };
 
 export function buildGetLineageTool(args: BuildGetLineageArgs): ToolDefinition {
@@ -185,9 +192,16 @@ export function buildGetLineageTool(args: BuildGetLineageArgs): ToolDefinition {
     annotations: READ_ONLY_ANNOTATIONS,
     inputSchema,
     register(server: McpServer) {
+      if (args.resultUi) registerLineageGraphApp(server);
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
+        {
+          title,
+          description,
+          inputSchema,
+          annotations: READ_ONLY_ANNOTATIONS,
+          ...(args.resultUi ? { _meta: { ui: { resourceUri: LINEAGE_GRAPH_RESOURCE_URI } } } : {}),
+        },
         async ({ chunk_id, document_id, url }) => {
           const provided = [chunk_id, document_id, url].filter((v) => v !== undefined);
           if (provided.length !== 1) {

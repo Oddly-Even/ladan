@@ -33,7 +33,7 @@ const SV_TITLES: Record<string, string> = {
   get_dataportal_dataset: "Hämta datamängd från Sveriges dataportal",
   find_dataportal_organisations: "Hitta organisationer på Sveriges dataportal",
   ask_user: "Fråga användaren om mer information",
-  apps_demo_greeting: "Hälsningskort (MCP App-demo)",
+  create_chart: "Rita ett diagram",
   get_document: "Hämta dokument",
   get_lineage: "Spåra ursprung",
   estimate_cost: "Uppskatta verktygskostnad",
@@ -69,13 +69,13 @@ const SV_TITLES: Record<string, string> = {
 /**
  * English titles for kinds that have no `TOOL_KIND_METADATA` entry (their builders
  * carry the default inline). Keep in sync with those builders' fallbacks:
- * ask-user.ts / apps-demo.ts `DEFAULT_TITLE`, get-document.ts / browse-documents.ts /
+ * ask-user.ts / create-chart.ts `DEFAULT_TITLE`, get-document.ts / browse-documents.ts /
  * list-recent-changes.ts / ingest-documents.ts. `search_eservices` / `search_feeds` previously fell back to
  * the bare wire name when their template set no title — they now get a proper label.
  */
 const EN_TITLES_EXTRA: Record<string, string> = {
   ask_user: "Ask the user a multiple-choice question",
-  apps_demo_greeting: "Greeting card (MCP App demo)",
+  create_chart: "Render a chart",
   get_document: "Get document",
   browse_documents: "Browse documents",
   list_recent_changes: "Recent changes",

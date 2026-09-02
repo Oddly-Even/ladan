@@ -66,3 +66,34 @@ export function toggleGroup(
   const kept = caps.filter((cap) => !members.has(cap));
   return on ? [...kept, ...SERVICE_CAPABILITY_GROUPS[group]] : kept;
 }
+
+/**
+ * Which behavior groups make each runtime-policy control live, mirroring the
+ * runtime surface wiring (src/lib/runtime/surface.ts): the synthesis and
+ * groundedness models run under the answering ladder AND the file workbench's
+ * qa/summarize; rerank, the authority floor and no-mix ride only on knowledge
+ * retrieval; the transcription model only on the audio tools. A control whose
+ * groups are all off changes nothing on the wire — the policy section dims it
+ * and says so. `resultUi` is deliberately absent: it rides on tools from every
+ * group, so it is always live.
+ */
+export const RUNTIME_POLICY_CONTROL_GROUPS = {
+  completion: ["answerFromKnowledge", "analyzeFiles"],
+  groundedness: ["answerFromKnowledge", "analyzeFiles"],
+  groundednessSample: ["answerFromKnowledge", "analyzeFiles"],
+  rerank: ["answerFromKnowledge"],
+  transcription: ["transcribeAudio"],
+  authorityFloor: ["answerFromKnowledge"],
+  noMix: ["answerFromKnowledge"],
+} as const satisfies Record<string, readonly ServiceCapabilityGroup[]>;
+
+export type RuntimePolicyControl = keyof typeof RUNTIME_POLICY_CONTROL_GROUPS;
+
+/** Whether any enabled behavior group actually consumes the given policy control. */
+export function policyControlInUse(
+  control: RuntimePolicyControl,
+  caps: readonly Capability[],
+): boolean {
+  const on = new Set(enabledGroups(caps));
+  return RUNTIME_POLICY_CONTROL_GROUPS[control].some((group) => on.has(group));
+}

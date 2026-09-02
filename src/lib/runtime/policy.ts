@@ -56,7 +56,11 @@ export type RuntimeToolModels = {
   noMix: boolean;
   /** Percentage of synthesized answers that get groundedness-scored. */
   groundednessSamplePercent: number;
-  /** Attach the interactive MCP Apps result cards to `search_knowledge`. */
+  /**
+   * Attach interactive MCP Apps result UI where a tool has one — the
+   * search-results cards on `search_knowledge` and the tabular-results grid on
+   * the query tools. One axis, all widgets: non-Apps hosts see unchanged tools.
+   */
   resultUi: boolean;
 };
 

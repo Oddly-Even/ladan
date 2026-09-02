@@ -103,7 +103,7 @@ describe("capabilityForToolKind", () => {
   });
 
   it("returns null for always-on kinds (not capability-gated)", () => {
-    for (const kind of ["grounding", "ask_user", "apps_demo_greeting", "unknown_future_kind"]) {
+    for (const kind of ["grounding", "ask_user", "create_chart", "unknown_future_kind"]) {
       expect(capabilityForToolKind(kind)).toBeNull();
     }
   });

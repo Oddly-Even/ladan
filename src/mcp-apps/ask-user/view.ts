@@ -27,7 +27,7 @@ type StructuredContent = {
   toolName?: string;
 };
 
-/** Minimal app-bridge surface this view needs. Mirrors greeting-card/view. */
+/** Minimal app-bridge surface this view needs. Mirrors tabular-results/view. */
 export type AskUserHost = {
   ontoolresult?: (params: { structuredContent?: unknown }) => void;
   getDisplayData?: () => { structuredContent?: unknown } | undefined;

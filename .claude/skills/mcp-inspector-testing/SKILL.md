@@ -94,9 +94,9 @@ The standard Inspector CLI covers tools / resources / prompts only. The
 → Playwright `FrameLocator`, not by this CLI. Protocol-level app assertions
 (resource served with mimeType `text/html;profile=mcp-app`, tool
 `_meta.ui.resourceUri`, `structuredContent`) are testable here; pixel-level
-iframe rendering is not. The dev-only `apps-demo` template
-(`src/mcp-templates/apps-demo.ts`) and `tests/integration/mcp-apps.test.ts`
-are the reference for those protocol-level app assertions.
+iframe rendering is not. `tests/integration/tabular-results-app.test.ts` and
+`tests/integration/ask-user-app.test.ts` are the reference for those
+protocol-level app assertions.
 
 ### Rendering the app visually (Inspector UI, manual)
 
@@ -111,8 +111,8 @@ to the devDependency range) automatically. The `--cli` mode has no browser and
 runs either place.
 
 ```bash
-bun run mcp:inspect demo                             # UI prefilled to apps-demo (auth none), host
-bun run mcp:inspect demo --cli --method tools/list   # --cli passthrough, runs in-container too
+bun run mcp:inspect <slug>                             # UI prefilled to that server, host
+bun run mcp:inspect <slug> --cli --method tools/list   # --cli passthrough, runs in-container too
 ```
 
 The wrapper exists because the Inspector can't consume `.mcp.json` directly: its
@@ -120,10 +120,11 @@ The wrapper exists because the Inspector can't consume `.mcp.json` directly: its
 `"http"`) and ignores per-server `headers`. UI mode prefills via `--server-url`
 but takes no headers on the CLI (paste those into the browser's Authentication
 panel — the wrapper prints them); `--cli` mode takes the URL positionally and
-honors `--header`. Call `show_greeting` to render the greeting card; the
-Inspector's light/dark toggle forwards a `prefers-color-scheme`-derived host
-context, so it's the fastest way to confirm host-theme adaptation (see below)
-without a Claude Desktop round-trip.
+honors `--header`. On a channel with the `resultUi` policy on, call
+`query_dataset` (tabular grid), `create_chart` (chart), or `ask_user` (always
+on) to render a widget; the Inspector's light/dark toggle forwards a
+`prefers-color-scheme`-derived host context, so it's the fastest way to confirm
+host-theme adaptation (see below) without a Claude Desktop round-trip.
 
 **Stale-resource gotcha.** A host caches a tool's `ui://` resource for the life
 of the connection. After editing an app's HTML/CSS/bundle, you must **reconnect**
@@ -134,17 +135,18 @@ already-connected host keeps serving the resource it fetched at connect time.
 
 ## MCP Apps: how the app is built and tested
 
-The greeting-card app uses the official `@modelcontextprotocol/ext-apps` SDK
-end to end:
+Every app uses the official `@modelcontextprotocol/ext-apps` SDK end to end
+(`ask-user` is the reference implementation):
 
-- **Server side** — `src/lib/mcp/tools/apps-demo.ts` registers the tool +
-  `ui://` resource with `registerAppTool` / `registerAppResource`. Covered by
-  `mcp-apps.test.ts` over the Inspector (tools/list `_meta`, resources/read,
-  `structuredContent`).
+- **Server side** — the tool's builder registers the `ui://` resource +
+  advertises `_meta.ui.resourceUri` (`registerAppTool` / `registerAppResource`
+  in `src/lib/mcp/tools/ask-user.ts`, or plain `registerTool` + a shared
+  resource as in `src/lib/mcp/tools/tabular-results-app.ts`). Covered by
+  `tabular-results-app.test.ts` / `ask-user-app.test.ts` (tools/list `_meta`,
+  resources/read, `structuredContent`).
 - **View side** — runs inside the host's iframe. The postMessage protocol is
-  the SDK's `App` (`src/mcp-apps/greeting-card/entry.ts`); our DOM glue
-  (render + button → `callServerTool`) lives in `view.ts`, SDK-free so it can
-  be unit-tested against a fake host.
+  the SDK's `App` (each `src/mcp-apps/<name>/entry.ts`); our DOM glue lives in
+  `view.ts`, SDK-free so it can be unit-tested against a fake host.
 - **Theming** — widgets adopt the _host's_ look, not a Ladan palette.
   `syncHostStyles` (`src/mcp-apps/shared/host-styles.ts`, called from each
   `entry.ts` after connect) applies the host's theme + CSS variables + fonts via
@@ -162,15 +164,15 @@ end to end:
   `</script>`). lint/prettier ignore the generated dir.
   - `bun run dev` runs `scripts/dev.ts`, which `esbuild.context().watch()`es the
     bundles **and** spawns `next dev` — edits to `entry.ts`/`view.ts` rebuild and
-    show up on the next tool render (no restart). `loadGreetingAppBundle()`
+    show up on the next tool render (no restart). `loadAppBundle()`
     re-reads on mtime change so the running server picks up the rebuild.
   - `bun run build` builds bundles first via the `prebuild` hook (bun honors
     `pre*`); the test global-setup builds them too, so `bun run test` is
     self-contained.
 
-Test split in `tests/integration/mcp-apps-bridge.test.ts`: the `view.ts` glue
-is unit-tested deterministically against a fake host; a separate smoke test
-mounts the **real** bundle in jsdom (`runScripts: "outside-only"` + a
+Test split: each app's `view.ts` glue is unit-tested deterministically against
+a fake host (`tabular-results-view.test.ts`, `chart-view.test.ts`, …);
+`tests/integration/mcp-apps-bridge.test.ts` mounts the **real** bundle in jsdom (`runScripts: "outside-only"` + a
 `window.parent` postMessage stub + `window.eval(bundle)` + a `ResizeObserver`
 stub) and asserts it sends `ui/initialize` — proving entry.ts wires + connects
 the SDK. Don't try to replay the full host protocol against the real SDK in

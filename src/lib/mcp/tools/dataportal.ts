@@ -16,8 +16,11 @@
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
+import { DATAPORTAL_BROWSER_APP_CSS } from "@/lib/mcp/apps/host-css";
 import {
   DATAPORTAL_MAX_LIMIT,
   dataportalBaseUrl,
@@ -249,7 +252,76 @@ export type BuildDataportalToolArgs<C> = {
   config: C;
   title?: string;
   description?: string;
+  /**
+   * Opt-in (`resultUi` runtime policy): attach the interactive dataportal
+   * browser MCP App to `search_dataportal`. Only the `_meta.ui.resourceUri`
+   * advertisement and the `ui://` resource are gated — text and
+   * `structuredContent` are emitted regardless.
+   */
+  resultUi?: boolean;
 };
+
+export const DATAPORTAL_BROWSER_RESOURCE_URI = "ui://knowledge/dataportal_results";
+
+/** The self-contained HTML the `ui://` resource serves (bundle inlined). */
+export function dataportalBrowserAppHtml(): string {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dataportal</title>
+    <style>${DATAPORTAL_BROWSER_APP_CSS}</style>
+  </head>
+  <body>
+    <main id="dataportal" data-mcp-app="knowledge/dataportal_results">
+      <p class="dp__waiting">…</p>
+    </main>
+    <script>${loadAppBundle("dataportal-browser")}</script>
+  </body>
+</html>
+`;
+}
+
+function registerDataportalBrowserApp(server: McpServer): void {
+  try {
+    registerAppResource(
+      server,
+      "dataportal-browser",
+      DATAPORTAL_BROWSER_RESOURCE_URI,
+      {
+        title: "Dataportal results",
+        description: "Interactive faceted browser for search_dataportal hits.",
+      },
+      (uri) => ({
+        contents: [
+          { uri: uri.href, mimeType: MCP_APP_MIME_TYPE, text: dataportalBrowserAppHtml() },
+        ],
+      }),
+    );
+  } catch {
+    // Already registered on this server — identical content, ignore.
+  }
+}
+
+/**
+ * Wire output of `search_dataportal` (success paths). Results and facets stay
+ * loosely typed: the payload mirrors the portal's living catalog and is capped
+ * to the same set as the text channel. `tool_name` and `applied` exist for the
+ * browser app's re-invocations (facet clicks, pagination) — data lives
+ * upstream at dataportal.se, so unlike the tabular grid the widget must call
+ * back for a new page.
+ */
+export const SearchDataportalOutputSchema = z.object({
+  tool_name: z.string(),
+  total: z.number(),
+  offset: z.number(),
+  limit: z.number(),
+  has_more: z.boolean(),
+  results: z.array(z.record(z.string(), z.unknown())),
+  facets: z.record(z.string(), z.unknown()).optional(),
+  applied: z.record(z.string(), z.unknown()),
+});
 
 /** Snake_case facet keys on the wire, aligned with the filter input names. */
 const FACET_KEY_OUT: Record<DataportalFacetKey, string> = {
@@ -316,11 +388,22 @@ export function buildSearchDataportalTool(
     title,
     description,
     inputSchema: searchInputSchema,
+    outputSchema: SearchDataportalOutputSchema,
     annotations: ANNOTATIONS,
     register(server: McpServer) {
+      if (args.resultUi) registerDataportalBrowserApp(server);
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema: searchInputSchema, annotations: ANNOTATIONS },
+        {
+          title,
+          description,
+          inputSchema: searchInputSchema,
+          outputSchema: SearchDataportalOutputSchema.shape,
+          annotations: ANNOTATIONS,
+          ...(args.resultUi
+            ? { _meta: { ui: { resourceUri: DATAPORTAL_BROWSER_RESOURCE_URI } } }
+            : {}),
+        },
         async (input) => {
           const baseUrl = args.config.baseUrl ?? dataportalBaseUrl();
           const publisherUris = args.config.publisherUri
@@ -393,33 +476,76 @@ export function buildSearchDataportalTool(
             dataportal_url: dataportalDetailUrl(h.resourceTypes, h.contextId, h.entryId),
           }));
           const facets = input.include_facets ? buildFacetsOut(result.facets, names) : undefined;
-          const text = capSearchJson(
+          const capped = capSearchJson(
             { total: result.total, offset: result.offset, limit: result.limit, facets },
             hits,
           );
-          return { content: [{ type: "text", text }] };
+          // The filter inputs the widget needs to reproduce (and modify) this
+          // search on a re-invocation. Defaults and pagination stay out.
+          const applied = Object.fromEntries(
+            (
+              [
+                "query",
+                "resource_types",
+                "publishers",
+                "publisher_types",
+                "themes",
+                "formats",
+                "licenses",
+                "frequencies",
+                "hvd_categories",
+                "access_rights",
+                "national_basic_data",
+                "conforms_to_spec",
+                "apis_only",
+                "series_only",
+                "in_series",
+              ] as const
+            )
+              .filter((key) => input[key] !== undefined)
+              .map((key) => [key, input[key]]),
+          );
+          return {
+            content: [{ type: "text", text: capped.text }],
+            structuredContent: {
+              tool_name: args.toolName,
+              ...capped.payload,
+              applied,
+            },
+          };
         },
       );
     },
   };
 }
 
+type CappedSearchPayload = {
+  total: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
+  results: unknown[];
+  facets?: Record<string, FacetOut>;
+};
+
+/** Both channels render from the SAME capped hit set (house two-channel rule). */
 function capSearchJson(
   base: { total: number; offset: number; limit: number; facets?: Record<string, FacetOut> },
   hits: unknown[],
-): string {
+): { text: string; payload: CappedSearchPayload } {
   const working = [...hits];
   for (;;) {
-    const candidate = JSON.stringify({
+    const payload: CappedSearchPayload = {
       total: base.total,
       offset: base.offset,
       limit: base.limit,
       has_more: base.offset + working.length < base.total,
       results: working,
       ...(base.facets ? { facets: base.facets } : {}),
-    });
+    };
+    const candidate = JSON.stringify(payload);
     if (Buffer.byteLength(candidate, "utf8") <= SEARCH_RESPONSE_CAP_BYTES || working.length === 0) {
-      return candidate;
+      return { text: candidate, payload };
     }
     working.pop();
   }

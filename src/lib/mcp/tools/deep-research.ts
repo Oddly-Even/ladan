@@ -24,6 +24,7 @@ import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/proto
 import type { ServerRequest, ServerNotification } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { CITATIONS_PANEL_RESOURCE_URI, registerCitationsPanelApp } from "./result-apps";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { FORMAT_FAMILY_VALUES } from "@/lib/mcp/format-families";
@@ -206,6 +207,12 @@ export type BuildDeepResearchArgs = {
   scopeSuffix?: string;
   ctx: ToolContext;
   graphDeps?: DeepResearchGraphDeps;
+  /**
+   * Opt-in (`resultUi` runtime policy): attach the shared citations-panel MCP
+   * App. Only the `_meta.ui.resourceUri` advertisement and the `ui://`
+   * resource are gated — text and `structuredContent` are emitted regardless.
+   */
+  resultUi?: boolean;
 };
 
 export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefinition {
@@ -219,9 +226,18 @@ export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefiniti
     annotations: READ_ONLY_ANNOTATIONS,
     inputSchema,
     register(server: McpServer) {
+      if (args.resultUi) registerCitationsPanelApp(server);
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
+        {
+          title,
+          description,
+          inputSchema,
+          annotations: READ_ONLY_ANNOTATIONS,
+          ...(args.resultUi
+            ? { _meta: { ui: { resourceUri: CITATIONS_PANEL_RESOURCE_URI } } }
+            : {}),
+        },
         async ({ query, max_sub_questions, filters }, extra) => {
           const mcpSessionId = typeof extra?.sessionId === "string" ? extra.sessionId : null;
           // Captured for the query_signal row recorded in `finally`.

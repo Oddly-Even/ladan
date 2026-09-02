@@ -124,6 +124,12 @@ async function runtimeToolDefs(
   // workbench, audio) still gets to ask.
   defs.push({ kind: "ask_user" });
 
+  // Model-supplied chart rendering — content-free like ask_user, but only
+  // meaningful on an MCP Apps host, so it rides the resultUi policy instead
+  // of being always-on (on a text-only host it would just echo the model's
+  // own numbers back as a table).
+  if (models.resultUi) defs.push({ kind: "create_chart" });
+
   if (allIds.length > 0) {
     defs.push({
       kind: "search_knowledge",
@@ -135,17 +141,17 @@ async function runtimeToolDefs(
     });
     defs.push({ kind: "browse_documents", collections: allIds });
     defs.push({ kind: "get_document", collections: allIds });
-    defs.push({ kind: "get_lineage", collections: allIds });
+    defs.push({ kind: "get_lineage", collections: allIds, ...resultUi });
     defs.push({ kind: "ingest_collection_file", collections: allIds });
     defs.push({ kind: "expand_context", collections: allIds });
     defs.push({ kind: "list_recent_changes", collections: allIds });
-    defs.push({ kind: "describe_scope", collections: allIds });
+    defs.push({ kind: "describe_scope", collections: allIds, ...resultUi });
     // Collection-scoped tabular tools (DuckDB over csv/xlsx files in the
     // grant's collections) — gated by the `tabular` capability downstream.
     defs.push({ kind: "list_datasets", collections: allIds });
-    defs.push({ kind: "inspect_dataset", collections: allIds });
-    defs.push({ kind: "query_dataset", collections: allIds });
-    defs.push({ kind: "assert_dataset", collections: allIds });
+    defs.push({ kind: "inspect_dataset", collections: allIds, ...resultUi });
+    defs.push({ kind: "query_dataset", collections: allIds, ...resultUi });
+    defs.push({ kind: "assert_dataset", collections: allIds, ...resultUi });
     // The synthesis ladder needs a completion model. With none registered the
     // surface stays retrieval-only rather than advertising tools that would
     // fail at call time. Groundedness scoring rides on the deployment's
@@ -161,10 +167,17 @@ async function runtimeToolDefs(
         completionModelId,
         ...rerank,
         ...grounded,
+        ...resultUi,
       });
       // `deep_research` has no rerank stage — it never had one, even in the
       // template generation.
-      defs.push({ kind: "deep_research", collections: allIds, completionModelId, ...grounded });
+      defs.push({
+        kind: "deep_research",
+        collections: allIds,
+        completionModelId,
+        ...grounded,
+        ...resultUi,
+      });
     }
     // The ladder spans four price points — give the model the price tag.
     defs.push({ kind: "estimate_cost" });
@@ -183,6 +196,7 @@ async function runtimeToolDefs(
       ...fileToolDefs({
         consumers,
         embeddingModelId: fileEmbedding.id,
+        ...resultUi,
         ...(completionModelId ? { completionModelId } : {}),
         ...(transcriptionModelId ? { transcriptionModelId } : {}),
         ...(models.groundednessModelId
@@ -201,7 +215,7 @@ async function runtimeToolDefs(
   // whose service does not declare `dataportal`. No publisher pin on the
   // runtime surface (that was per-endpoint template config; a per-service pin
   // is a later service-policy field).
-  defs.push({ kind: "search_dataportal" });
+  defs.push({ kind: "search_dataportal", ...resultUi });
   defs.push({ kind: "get_dataportal_dataset" });
   defs.push({ kind: "find_dataportal_organisations" });
 

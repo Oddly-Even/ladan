@@ -29,6 +29,7 @@ import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { pageTypeForKind, type SourceDocumentKind } from "@/lib/mcp/page-type-kinds";
 import { humanizeTimestamp } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { registerScopeCardApp, SCOPE_CARD_RESOURCE_URI } from "./result-apps";
 import { TOOL_KIND_METADATA } from "./tool-metadata";
 import {
   summarizeCollectionDatasets,
@@ -79,6 +80,12 @@ export type BuildDescribeScopeArgs = {
   config: DescribeScopeConfig;
   title?: string;
   description?: string;
+  /**
+   * Opt-in (`resultUi` runtime policy): attach the scope-card MCP App. Only
+   * the `_meta.ui.resourceUri` advertisement and the `ui://` resource are
+   * gated — text and `structuredContent` are emitted regardless.
+   */
+  resultUi?: boolean;
 };
 
 export function buildDescribeScopeTool(args: BuildDescribeScopeArgs): ToolDefinition {
@@ -93,9 +100,16 @@ export function buildDescribeScopeTool(args: BuildDescribeScopeArgs): ToolDefini
     annotations,
     inputSchema: InputSchema.shape,
     register(server: McpServer) {
+      if (args.resultUi) registerScopeCardApp(server);
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema: InputSchema.shape, annotations },
+        {
+          title,
+          description,
+          inputSchema: InputSchema.shape,
+          annotations,
+          ...(args.resultUi ? { _meta: { ui: { resourceUri: SCOPE_CARD_RESOURCE_URI } } } : {}),
+        },
         async () => {
           const spaces = capSpaces(
             await describeScope(args.config.collectionIds),

@@ -46,6 +46,11 @@ export type FileToolDefsOpts = {
   maxFilesPerSession?: number;
   /** Host-scope files (no session). Applied uniformly to every emitted tool. */
   skipSessionCheck?: boolean;
+  /**
+   * Rich result-UI policy (`resultUi` axis): attach the tabular-results MCP
+   * App to the emitted `query_table` tool. Grid-less consumers are unaffected.
+   */
+  resultUi?: boolean;
   /** Description-override policy applied to every emitted tool. Defaults to static (operator/helper copy off). */
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Per-consumer wire-name overrides (e.g. audio's `ingest_audiofiles`). */
@@ -72,6 +77,7 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
     fileTtlHours,
     maxFilesPerSession,
     skipSessionCheck = false,
+    resultUi = false,
     descriptionOverride = STATIC_TOOL_DESCRIPTION,
     names = {},
     ingestTitle,
@@ -121,6 +127,7 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
           ...(groundednessModelId ? { groundednessModelId } : {}),
           ...(groundednessSampleRate !== undefined ? { groundednessSampleRate } : {}),
           skipSessionCheck,
+          ...(resultUi ? { resultUi: true } : {}),
           descriptionOverride,
         });
         break;
@@ -141,18 +148,21 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
             kind: "file_workbench_inspect_table",
             name: "inspect_table",
             skipSessionCheck,
+            ...(resultUi ? { resultUi: true } : {}),
             descriptionOverride,
           },
           {
             kind: "file_workbench_query_table",
             name: "query_table",
             skipSessionCheck,
+            ...(resultUi ? { resultUi: true } : {}),
             descriptionOverride,
           },
           {
             kind: "file_workbench_assert_table",
             name: "assert_table",
             skipSessionCheck,
+            ...(resultUi ? { resultUi: true } : {}),
             descriptionOverride,
           },
         );

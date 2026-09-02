@@ -94,7 +94,9 @@ export function isSessionScopedToolKind(kind: string): boolean {
  *
  * Kinds NOT mapped to a bundle are **always-on / not capability-gated**:
  *   - `grounding` — free context, granted unconditionally.
- *   - `ask_user` / `apps_demo_greeting` — content-free UI affordances.
+ *   - `ask_user` / `create_chart` — content-free UI affordances (the model
+ *     supplies everything shown; `create_chart` is additionally surface-gated
+ *     on the `resultUi` policy at def-build time).
  *   - `describe_scope` — the assistant's self-description ("what can you help
  *     with?"). Deliberately un-bundled: it only describes collections the
  *     grant can already reach (the collection ceiling clamps its config at

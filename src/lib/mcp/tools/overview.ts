@@ -24,6 +24,7 @@ import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/proto
 import type { ServerRequest, ServerNotification } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { CITATIONS_PANEL_RESOURCE_URI, registerCitationsPanelApp } from "./result-apps";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import {
@@ -194,6 +195,12 @@ export type BuildOverviewArgs = {
   graphDeps?: OverviewGraphDeps;
   /** Test-injection seam for the reranker (used when `config.rerankModelId` is set). */
   rerankDeps?: RerankDeps;
+  /**
+   * Opt-in (`resultUi` runtime policy): attach the shared citations-panel MCP
+   * App. Only the `_meta.ui.resourceUri` advertisement and the `ui://`
+   * resource are gated — text and `structuredContent` are emitted regardless.
+   */
+  resultUi?: boolean;
 };
 
 export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
@@ -207,9 +214,18 @@ export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
     annotations: READ_ONLY_ANNOTATIONS,
     inputSchema,
     register(server: McpServer) {
+      if (args.resultUi) registerCitationsPanelApp(server);
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
+        {
+          title,
+          description,
+          inputSchema,
+          annotations: READ_ONLY_ANNOTATIONS,
+          ...(args.resultUi
+            ? { _meta: { ui: { resourceUri: CITATIONS_PANEL_RESOURCE_URI } } }
+            : {}),
+        },
         async ({ query, top_k, filters }, extra) => {
           const topK = top_k ?? DEFAULT_TOP_K;
           const mcpSessionId = typeof extra?.sessionId === "string" ? extra.sessionId : null;
