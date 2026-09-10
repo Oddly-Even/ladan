@@ -174,12 +174,13 @@ export const ServicePublishChannelSchema = z
     if (
       destination.kind === "integration" &&
       destination.target.type === "eneo" &&
-      destination.target.assistant === undefined &&
+      destination.target.surface.kind === "space" &&
+      destination.target.surface.assistant === undefined &&
       destination.allowTargetWithoutUserSurface !== true
     ) {
       ctx.addIssue({
         code: "custom",
-        path: ["destination", "target", "assistant"],
+        path: ["destination", "target", "surface", "assistant"],
         message:
           "an Eneo assistant is required unless allowTargetWithoutUserSurface is explicitly true",
       });

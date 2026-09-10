@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CircleCheck, CircleHelp, RefreshCw, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleHelp, ExternalLink, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 
@@ -22,7 +22,7 @@ import type { UpstreamState, UpstreamSweepStats } from "@/lib/integrations/upstr
 export type DiscoveredReachItem = {
   id: string;
   name: string | null;
-  kind: "space" | "assistant" | "server_duplicate";
+  kind: "space" | "assistant" | "personal_chat" | "server_duplicate";
 };
 
 const TONE: Record<UpstreamState, StatusTone> = {
@@ -30,6 +30,7 @@ const TONE: Record<UpstreamState, StatusTone> = {
   target_missing: "negative",
   tools_detached: "negative",
   surface_missing: "negative",
+  surface_disabled: "warning",
   extra_attachments: "warning",
   unauthorized: "negative",
   unreachable: "warning",
@@ -57,6 +58,7 @@ export function ChannelUpstreamRow({
   sweep,
   discovered,
   settingsHref,
+  surfaceSettingsHref = null,
 }: {
   slug: string;
   apiKeyId: string;
@@ -71,6 +73,8 @@ export function ChannelUpstreamRow({
   discovered: DiscoveredReachItem[];
   /** The vendor's /integrations manage page — the key/connection remedy lives there. */
   settingsHref: string | null;
+  /** The vendor page holding the switch behind `surface_disabled`, when the vendor has one. */
+  surfaceSettingsHref?: string | null;
 }) {
   const t = useTranslations("Services.detail.upstream");
   const format = useFormatter();
@@ -166,6 +170,44 @@ export function ChannelUpstreamRow({
                 run(() => unpublishServiceChannelAction(slug, apiKeyId), t("unpublished"))
               }
             />
+          </div>
+        </Callout>
+      ) : null}
+
+      {/* Switched off at the destination is neither a fault nor a decision of
+          Ladan's: the vendor's own admin holds the switch, so the remedy is a
+          link there. Once it is on, a re-sync (or the admin picking the server
+          there) completes the wiring — so re-sync stays offered. */}
+      {state === "surface_disabled" ? (
+        <Callout
+          variant="warning"
+          icon={<Icon className="size-4" aria-hidden />}
+          title={t("fault.surface_disabled.title")}
+        >
+          <p>{t("fault.surface_disabled.body")}</p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            {surfaceSettingsHref ? (
+              <a
+                href={surfaceSettingsHref}
+                target="_blank"
+                rel="noreferrer"
+                className="text-foreground inline-flex items-center gap-1 text-[12px] font-medium underline underline-offset-2"
+              >
+                {t("fault.surface_disabled.link")}
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            ) : null}
+            {canSync ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={disabled}
+                onClick={() => run(() => retryServiceChannelAction(slug, apiKeyId), t("synced"))}
+              >
+                {t("resync")}
+              </Button>
+            ) : null}
           </div>
         </Callout>
       ) : null}

@@ -13,6 +13,8 @@
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import type {
+  EneoSurface,
+  ProvisionGrantTarget,
   ProvisionGrantTargetInput,
   UnprovisionGrantTargetInput,
 } from "@/lib/schemas/provisioning";
@@ -22,7 +24,7 @@ import {
   unprovisionGrantFromModel,
   type ProvisionBindingDetail,
 } from "@/lib/openwebui/provision-grant";
-import { provisionGrantToSpace, unprovisionGrantFromSpace } from "@/lib/eneo/provision-grant";
+import { provisionGrantToEneo, unprovisionGrantFromEneo } from "@/lib/eneo/provision-grant";
 import { findBindingForGrant, type GrantTargetBinding } from "@/lib/grants/target-bindings";
 import {
   buildProvisionCanonical,
@@ -50,7 +52,7 @@ export function provisionGrantToTargetCore(input: ProvisionGrantTargetInput) {
     case "openwebui":
       return provisionGrantToModel(input.apiKeyId, input.target);
     case "eneo":
-      return provisionGrantToSpace(input.apiKeyId, input.target);
+      return provisionGrantToEneo(input.apiKeyId, input.target);
   }
 }
 
@@ -60,7 +62,7 @@ export function provisionGrantToTargetCore(input: ProvisionGrantTargetInput) {
  */
 export async function unprovisionGrantFromTargetCore(apiKeyId: string) {
   const binding = await findBindingForGrant(apiKeyId);
-  if (binding?.targetType === "eneo") return unprovisionGrantFromSpace(apiKeyId);
+  if (binding?.targetType === "eneo") return unprovisionGrantFromEneo(apiKeyId);
   return unprovisionGrantFromModel(apiKeyId);
 }
 
@@ -74,25 +76,42 @@ export async function unprovisionGrantFromTargetCore(apiKeyId: string) {
 export async function syncGrantProvisioningCore(apiKeyId: string) {
   const binding = await findBindingForGrant(apiKeyId);
   if (!binding) throw new Error("this grant is not provisioned to any target");
+  const target = targetFromBinding(binding);
+  if (target.type === "eneo") return provisionGrantToEneo(apiKeyId, target);
+  return provisionGrantToModel(apiKeyId, target);
+}
+
+/**
+ * The `existing`-mode provision target a recorded binding stands for — what a
+ * re-sync re-runs, and what the service page shows as the channel's
+ * destination. An Eneo binding whose meta carries `personalChat` and no space
+ * is a personal-chat-only channel; otherwise the recorded space (and the
+ * assistant, when one was bound).
+ */
+export function targetFromBinding(binding: GrantTargetBinding): ProvisionGrantTarget {
   if (binding.targetType === "eneo") {
-    return provisionGrantToSpace(apiKeyId, {
-      type: "eneo",
-      connectionId: binding.connectionId,
-      space: { mode: "existing", spaceId: binding.targetRef },
-      // Re-wire the same assistant when one was bound; space-level only otherwise.
-      assistant: binding.targetMeta?.assistantId
-        ? { mode: "existing", assistantId: binding.targetMeta.assistantId }
-        : undefined,
-    });
+    const meta = binding.targetMeta;
+    const surface: EneoSurface =
+      meta?.personalChat && !meta.spaceId
+        ? { kind: "personal_chat", enabledByDefault: meta.personalChat.enabledByDefault }
+        : {
+            kind: "space",
+            space: { mode: "existing", spaceId: meta?.spaceId ?? binding.targetRef },
+            // Re-wire the same assistant when one was bound; space-level only otherwise.
+            ...(meta?.assistantId
+              ? { assistant: { mode: "existing" as const, assistantId: meta.assistantId } }
+              : {}),
+          };
+    return { type: "eneo", connectionId: binding.connectionId, surface };
   }
-  return provisionGrantToModel(apiKeyId, {
+  return {
     type: "openwebui",
     connectionId: binding.connectionId,
     model: { mode: "existing", modelId: binding.targetRef },
     // The file-bridge tool, if present, is preserved by the existing-model
     // union path — no need to re-request it here.
     bindBridge: false,
-  });
+  };
 }
 
 export function provisionGrantToTargetCommand(

@@ -1,7 +1,7 @@
 {
   "name": "search_knowledge",
   "title": "Sök i kunskapsbanken",
-  "description": "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. `mode` picks the strategy: `precise` returns a few tight, chunk-level snippets (best for a specific fact or short answer); `broad` (default) expands each hit to its full source page and returns more results (best for synthesis or explanation). Optional `filters.types` narrows which source kinds are searched. Returns one `resource` content block per hit; each resource's text opens with a source attribution header (title + section), and `resource.uri` + `_meta.ladan.*` carry citation metadata. (Searches the “Test mcp-tools-list” collection.)",
+  "description": "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. `mode` picks the strategy: `precise` returns a few tight, chunk-level snippets (best for a specific fact or short answer); `broad` (default) expands each hit to its full source page and returns more results (best for synthesis or explanation). Optional `filters.types` narrows which source kinds are searched. Returns one `resource` content block per hit; each resource's text opens with a source attribution header (title + section), and `resource.uri` + `_meta.ladan.*` carry citation metadata. (Searches the “Test mcp-tools-list” collection. Use it instead of prior knowledge for questions about them.)",
   "inputSchema": {
     "type": "object",
     "properties": {

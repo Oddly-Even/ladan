@@ -62,8 +62,11 @@ export type OwuiProvisionTarget = {
 export type EneoProvisionTarget = {
   type: "eneo";
   connectionId: string;
-  space: { mode: "existing"; spaceId: string } | { mode: "create"; name: string };
-  assistant?: { mode: "existing"; assistantId: string } | { mode: "create"; name: string };
+  surface: {
+    kind: "space";
+    space: { mode: "existing"; spaceId: string } | { mode: "create"; name: string };
+    assistant?: { mode: "existing"; assistantId: string } | { mode: "create"; name: string };
+  };
 };
 
 /** Either integration's provision target. */
@@ -736,7 +739,7 @@ function EneoProvisionFields({
           : null;
     if (!space) return onChange(null);
 
-    let assistant: EneoProvisionTarget["assistant"];
+    let assistant: EneoProvisionTarget["surface"]["assistant"];
     if (assistantMode === "existing") {
       if (!canPickAssistant || !assistantId) return onChange(null);
       assistant = { mode: "existing", assistantId };
@@ -744,7 +747,11 @@ function EneoProvisionFields({
       if (!newAssistantName.trim()) return onChange(null);
       assistant = { mode: "create", name: newAssistantName.trim() };
     }
-    onChange({ type: "eneo", connectionId, space, ...(assistant ? { assistant } : {}) });
+    onChange({
+      type: "eneo",
+      connectionId,
+      surface: { kind: "space", space, ...(assistant ? { assistant } : {}) },
+    });
   }, [
     connectionId,
     spaceMode,

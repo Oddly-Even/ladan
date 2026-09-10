@@ -1823,8 +1823,8 @@ export type GrantProvisionSnapshot = {
 
 /** Eneo-specific provisioning state stored in `grant_target_binding.target_meta`. */
 export type GrantTargetMeta = {
-  /** The Eneo space the grant's servers were enabled on. */
-  spaceId: string;
+  /** The Eneo space the grant's servers were enabled on (omitted ⇒ personal-chat only). */
+  spaceId?: string;
   /** The space's display name at provision time (for the grant page; `targetRef` is the id). */
   spaceName?: string;
   /** The Eneo assistant the grant's tools were enabled on (omitted ⇒ space-level only). */
@@ -1839,6 +1839,12 @@ export type GrantTargetMeta = {
   spaceCreated?: boolean;
   /** True when Ladan created the assistant during provisioning. */
   assistantCreated?: boolean;
+  /**
+   * Set when the channel is enabled on every user's personal chat through
+   * Eneo's governance policy. `enabledByDefault` is the seed for each user's
+   * own on/off toggle (Eneo's `is_default_enabled`).
+   */
+  personalChat?: { enabledByDefault: boolean };
 };
 
 /**
@@ -3727,7 +3733,18 @@ export const serviceChannel = pgTable(
   ],
 );
 
-export const CHANNEL_ENABLEMENT_KINDS = ["space", "assistant", "server_duplicate"] as const;
+/**
+ * `space` / `assistant`: Eneo surfaces Ladan enabled the registration on.
+ * `personal_chat`: every user's personal assistant, via Eneo's tenant-wide
+ * governance policy (`targetRef` is the policy scope, one row per channel).
+ * `server_duplicate`: a foreign server entry pointing at the channel's URL.
+ */
+export const CHANNEL_ENABLEMENT_KINDS = [
+  "space",
+  "assistant",
+  "personal_chat",
+  "server_duplicate",
+] as const;
 export type ChannelEnablementKind = (typeof CHANNEL_ENABLEMENT_KINDS)[number];
 
 export const CHANNEL_ENABLEMENT_ORIGINS = ["ladan", "discovered", "adopted"] as const;

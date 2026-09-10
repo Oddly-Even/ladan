@@ -11,9 +11,11 @@ describe("buildCorpusScopeSuffix", () => {
   });
 
   it("names the collections when no audience description is set", () => {
-    expect(buildCorpusScopeSuffix([info("Bygglov")])).toBe(" (Searches the “Bygglov” collection.)");
+    expect(buildCorpusScopeSuffix([info("Bygglov")])).toBe(
+      " (Searches the “Bygglov” collection. Use it instead of prior knowledge for questions about them.)",
+    );
     expect(buildCorpusScopeSuffix([info("Bygglov"), info("Detaljplaner")])).toBe(
-      " (Searches the “Bygglov” and “Detaljplaner” collections.)",
+      " (Searches the “Bygglov” and “Detaljplaner” collections. Use it instead of prior knowledge for questions about them.)",
     );
   });
 
@@ -22,7 +24,9 @@ describe("buildCorpusScopeSuffix", () => {
       info("Bygglov", "Svar på frågor om bygglov och detaljplaner."),
       info("Avfall"),
     ]);
-    expect(out).toContain("Searches the “Bygglov” and “Avfall” collections.");
+    expect(out).toContain(
+      "Searches the “Bygglov” and “Avfall” collections. Use it instead of prior knowledge for questions about them.",
+    );
     expect(out).toContain("Bygglov: Svar på frågor om bygglov och detaljplaner.");
     expect(out).not.toContain("Avfall:");
   });

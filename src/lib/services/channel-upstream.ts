@@ -26,6 +26,7 @@ import {
   type UpstreamProbe,
   type UpstreamState,
   type UpstreamSweepStats,
+  type UpstreamExtraCandidate,
 } from "@/lib/integrations/upstream-status";
 import type { GrantTargetBinding } from "@/lib/grants/target-bindings";
 import { findChannelForGrant } from "@/lib/runtime/resolve";
@@ -118,7 +119,7 @@ async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T | null> 
 async function reconcileDiscovered(
   channelId: string,
   rows: ChannelEnablementRow[],
-  candidates: { kind: "space" | "server_duplicate"; targetRef: string; name: string | null }[],
+  candidates: UpstreamExtraCandidate[],
 ): Promise<ChannelEnablementRow[]> {
   const foundKeys = new Set(candidates.map((c) => `${c.kind}:${c.targetRef}`));
   const rowByKey = new Map(rows.map((row) => [`${row.kind}:${row.targetRef}`, row]));
@@ -211,7 +212,7 @@ export async function resolveChannelUpstream(
   let sweepStats: UpstreamSweepStats | null | undefined;
   if (
     (opts?.sweep ?? opts?.force) &&
-    probe.state === "ok" &&
+    (probe.state === "ok" || probe.state === "surface_disabled") &&
     adapter.probeExtraAttachments &&
     channel
   ) {

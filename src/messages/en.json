@@ -2248,6 +2248,14 @@
         "mcpAppsRendering": {
           "name": "Interactive result widgets",
           "note": "the Rich result UI service policy (search cards, data grid, charts) renders only in clients that support the MCP Apps extension. Eneo shows the text response instead — same data, no interactivity. Ladan detects the capability per connection, so this lights up as soon as the Eneo side gains it."
+        },
+        "personalChatGovernance": {
+          "name": "Personal assistant",
+          "note": "publishing to every user's personal assistant goes through Eneo's organisation setting Allow tools in the personal assistant. While it is off the service is registered but reaches nobody until an Eneo admin turns it on — Ladan never changes the setting itself. Needs Eneo 2.2."
+        },
+        "serverInstructions": {
+          "name": "Steering in the personal assistant",
+          "note": "Eneo does not fold a server's MCP instructions into the system prompt, so in the personal assistant the model is steered by the tool descriptions alone. That steering follows each user's own on/off toggle for the server. An Eneo change that appends active servers' instructions to the prompt lights up Ladan's existing steering with no Ladan change."
         }
       }
     }
@@ -2951,7 +2959,8 @@
         "space": "Space",
         "assistant": "Assistant",
         "model": "Model",
-        "generic": "Destination"
+        "generic": "Destination",
+        "personalChat": "Personal assistant"
       },
       "publishErrorLine": "The last channel operation failed: {error}",
       "unpublishChannel": "Unpublish",
@@ -3009,7 +3018,8 @@
           "extra_attachments": "Also enabled elsewhere",
           "unauthorized": "Key refused",
           "unreachable": "Unreachable",
-          "unknown": "Unknown"
+          "unknown": "Unknown",
+          "surface_disabled": "Switched off in Eneo"
         },
         "fault": {
           "target_missing": {
@@ -3034,12 +3044,18 @@
           "unreachable": {
             "body": "The destination did not answer, so the status is unknown. That says nothing about the provisioning."
           },
-          "settingsLink": "Open the integration page"
+          "settingsLink": "Open the integration page",
+          "surface_disabled": {
+            "title": "Tools in the personal assistant are switched off in Eneo",
+            "body": "The service is registered in Eneo, but the setting that allows tools in the personal assistant is off. No user reaches the service there until an Eneo admin turns it on. Ladan never changes that setting itself. Once it is on: re-sync, or pick Ladan's server directly in Eneo.",
+            "link": "Open the setting in Eneo"
+          }
         },
         "extraKind": {
           "space": "Space",
           "server_duplicate": "Copied server entry",
-          "assistant": "Assistant"
+          "assistant": "Assistant",
+          "personal_chat": "Personal assistant"
         },
         "extraOpen": "Open at the destination",
         "extraAcknowledge": "Approve reach",
@@ -3053,7 +3069,8 @@
           "detached": "Detached",
           "discovered": "Enabled at the destination — not by Ladan"
         }
-      }
+      },
+      "personalChatName": "All users"
     },
     "builder": {
       "eyebrow": "Service builder",
@@ -3195,7 +3212,7 @@
           "blockedByBehavior": "Unavailable: switch off {groups} under Behaviour first. A public channel cannot accept uploads."
         },
         "eneo": {
-          "body": "Publish to an Eneo space and assistant.",
+          "body": "Publish to an Eneo space and assistant, or to every user's personal assistant.",
           "connectionLabel": "Eneo connection",
           "connectionPlaceholder": "Choose a connection",
           "spaceLabel": "Space",
@@ -3209,7 +3226,23 @@
           "spaceOnlyWarning": "A space-level target has no direct user test surface. Ladan can only open the destination, not start a test.",
           "loadingAssistants": "Fetching assistants …",
           "membershipNote": "Which users reach the service is governed by the Eneo space's membership — Ladan can neither see nor control it. The effective boundary is the Eneo instance's admins: they can enable the service's tools on other spaces too. The channel's check detects that, but after the fact.",
-          "spaceOnlyHint": "Without an assistant no person reaches the service through Eneo — only the system querying the space."
+          "spaceOnlyHint": "Without an assistant no person reaches the service through Eneo — only the system querying the space.",
+          "surfaceLabel": "Where in Eneo",
+          "surfaceSpace": "Space and assistant",
+          "surfaceSpaceHint": "A shared space — its members reach the service.",
+          "surfacePersonalChat": "Personal assistant (all users)",
+          "surfacePersonalChatHint": "Every user's own chat. The Eneo admin decides whether tools may be used there; each user can switch the server off per conversation.",
+          "personalChatDefaultOn": "On by default in users' chat",
+          "personalChatDefaultOnHint": "Off means the server is listed but every user has to switch it on themselves.",
+          "personalChatChecking": "Reading Eneo's personal-assistant setting …",
+          "personalChatEnabled": "Tools are allowed in Eneo's personal assistant. Publishing enables the service right away.",
+          "personalChatDisabled": "Tools in the personal assistant are switched off in Eneo. Publishing registers the service, but nobody reaches it until an Eneo admin turns the setting on. Ladan never changes it itself.",
+          "personalChatOpenEneo": "Open the setting in Eneo",
+          "personalChatUnsupported": "The connected Eneo has no personal-assistant governance (needs Eneo 2.2). Upgrade Eneo to publish here.",
+          "personalChatStatusFailed": "Could not read Eneo's personal-assistant setting.",
+          "personalChatMembershipNote": "The service reaches every user in the Eneo organisation who has personal chat. The Eneo admin's setting decides whether tools may be used there, and each user can switch the server off in their own chat. Ladan can neither see nor control who those users are.",
+          "ssoLabel": "Per user via the organisation's IdP (SSO)",
+          "ssoHint": "No shared key is installed. Every Eneo user reaches the service as themselves, and the channel's access rules narrow per person."
         },
         "openwebui": {
           "body": "Publish as a model in OpenWebUI — the model becomes the service's chat surface.",
@@ -3235,7 +3268,8 @@
             "connection": "Connection chosen",
             "space": "Space chosen",
             "assistant": "Assistant chosen",
-            "model": "Model chosen"
+            "model": "Model chosen",
+            "surface": "Eneo destination chosen"
           }
         }
       },

@@ -1,7 +1,7 @@
 {
   "name": "overview",
   "title": "Ämnesöversikt",
-  "description": "Build a concise, cited situational overview ('lägesbild') of a topic by synthesizing across many sources in this knowledge base — for 'give me the overall picture of X' questions that no single passage answers. Returns FINISHED prose with inline [n] citations, not passages. Slower and more costly than a search (it reads and summarizes many sources), so use it for genuine overview/synthesis questions; for a specific fact use search_knowledge, and to enumerate or count documents use browse_documents. Optionally bound by date to get 'the picture on X over <period>'. The answer is a text block; structuredContent carries the citations. (Searches the “Test overview-wire” collection.)",
+  "description": "Build a concise, cited situational overview ('lägesbild') of a topic by synthesizing across many sources in this knowledge base — for 'give me the overall picture of X' questions that no single passage answers. Returns FINISHED prose with inline [n] citations, not passages. Slower and more costly than a search (it reads and summarizes many sources), so use it for genuine overview/synthesis questions; for a specific fact use search_knowledge, and to enumerate or count documents use browse_documents. Optionally bound by date to get 'the picture on X over <period>'. The answer is a text block; structuredContent carries the citations. (Searches the “Test overview-wire” collection. Use it instead of prior knowledge for questions about them.)",
   "inputSchema": {
     "type": "object",
     "properties": {

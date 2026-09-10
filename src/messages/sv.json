@@ -2223,6 +2223,14 @@
         "mcpAppsRendering": {
           "name": "Interaktiva resultatkomponenter",
           "note": "tjänstepolicyn Rikt resultatgränssnitt (träffkort, datatabell, diagram) renderas bara i klienter som stöder MCP Apps-tillägget. Eneo visar i stället textsvaret — samma data, utan interaktivitet. Ladan känner av stödet per anslutning, så det tänds automatiskt när Eneo-sidan får det."
+        },
+        "personalChatGovernance": {
+          "name": "Personlig assistent",
+          "note": "publicering till alla användares personliga assistent går via Eneos organisationsinställning Tillåt verktyg i personlig assistent. Är den av registreras tjänsten men når ingen förrän en Eneo-administratör slår på den — Ladan ändrar aldrig inställningen själv. Kräver Eneo 2.2."
+        },
+        "serverInstructions": {
+          "name": "Styrning i personlig assistent",
+          "note": "Eneo läser inte in serverns MCP-instruktioner i systemprompten, så i den personliga assistenten styrs modellen enbart av verktygsbeskrivningarna. Styrningen följer därmed användarens egen av/på-växling för servern. En Eneo-ändring som lägger till aktiva servrars instruktioner i prompten lyser upp Ladans befintliga styrning utan ändring i Ladan."
         }
       }
     }
@@ -2926,7 +2934,8 @@
         "space": "Yta",
         "assistant": "Assistent",
         "model": "Modell",
-        "generic": "Destination"
+        "generic": "Destination",
+        "personalChat": "Personlig assistent"
       },
       "publishErrorLine": "Senaste kanalåtgärden misslyckades: {error}",
       "unpublishChannel": "Avpublicera",
@@ -2984,7 +2993,8 @@
           "extra_attachments": "Även aktiverad på annat håll",
           "unauthorized": "Nyckeln nekas",
           "unreachable": "Går inte att nå",
-          "unknown": "Okänt"
+          "unknown": "Okänt",
+          "surface_disabled": "Avstängt i Eneo"
         },
         "fault": {
           "target_missing": {
@@ -3009,12 +3019,18 @@
           "unreachable": {
             "body": "Mottagaren svarade inte, så statusen är oviss. Det säger inget om publiceringen."
           },
-          "settingsLink": "Öppna integrationssidan"
+          "settingsLink": "Öppna integrationssidan",
+          "surface_disabled": {
+            "title": "Verktyg i personlig assistent är avstängt i Eneo",
+            "body": "Tjänsten är registrerad hos Eneo, men inställningen som tillåter verktyg i den personliga assistenten är av. Ingen användare når tjänsten där förrän en Eneo-administratör slår på den. Ladan ändrar aldrig inställningen själv. När den är på: synkronisera om, eller välj Ladans server direkt i Eneo.",
+            "link": "Öppna inställningen i Eneo"
+          }
         },
         "extraKind": {
           "space": "Yta",
           "server_duplicate": "Kopierad serverpost",
-          "assistant": "Assistent"
+          "assistant": "Assistent",
+          "personal_chat": "Personlig assistent"
         },
         "extraOpen": "Öppna hos mottagaren",
         "extraAcknowledge": "Godkänn räckvidden",
@@ -3028,7 +3044,8 @@
           "detached": "Bortkopplad",
           "discovered": "Aktiverad hos mottagaren — inte via Ladan"
         }
-      }
+      },
+      "personalChatName": "Alla användare"
     },
     "builder": {
       "eyebrow": "Tjänstebyggaren",
@@ -3170,7 +3187,7 @@
           "blockedByBehavior": "Kan inte väljas: stäng av {groups} under Beteende först. En publik kanal får inte ta emot uppladdningar."
         },
         "eneo": {
-          "body": "Publicera till en Eneo-yta och assistent.",
+          "body": "Publicera till en Eneo-yta och assistent, eller till alla användares personliga assistent.",
           "connectionLabel": "Eneo-anslutning",
           "connectionPlaceholder": "Välj anslutning",
           "spaceLabel": "Yta",
@@ -3184,7 +3201,23 @@
           "spaceOnlyWarning": "Publicering på ytnivå saknar ett direkt testgränssnitt för användaren. Tjänsten kan bara öppna destinationen, inte starta ett test.",
           "loadingAssistants": "Hämtar assistenter …",
           "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-ytan — Ladan kan inte se eller styra det. Den faktiska gränsen är Eneo-instansens administratörer: de kan aktivera tjänstens verktyg även på andra ytor. Kanalens kontroll upptäcker det, men i efterhand.",
-          "spaceOnlyHint": "Utan assistent når ingen människa tjänsten via Eneo — bara systemet som frågar ytan."
+          "spaceOnlyHint": "Utan assistent når ingen människa tjänsten via Eneo — bara systemet som frågar ytan.",
+          "surfaceLabel": "Var i Eneo",
+          "surfaceSpace": "Yta och assistent",
+          "surfaceSpaceHint": "En delad yta — de som är medlemmar når tjänsten.",
+          "surfacePersonalChat": "Personlig assistent (alla användare)",
+          "surfacePersonalChatHint": "Varje användares egen chatt. Eneo-administratören styr om verktyg får användas där; användaren kan själv slå av servern per konversation.",
+          "personalChatDefaultOn": "På som standard i användarnas chatt",
+          "personalChatDefaultOnHint": "Av betyder att servern finns i listan men att varje användare måste slå på den själv.",
+          "personalChatChecking": "Läser Eneos inställning för personlig assistent …",
+          "personalChatEnabled": "Verktyg är tillåtna i Eneos personliga assistent. Publiceringen aktiverar tjänsten direkt.",
+          "personalChatDisabled": "Verktyg i personlig assistent är avstängt i Eneo. Publiceringen registrerar tjänsten, men ingen når den förrän en Eneo-administratör slår på inställningen. Ladan ändrar aldrig den själv.",
+          "personalChatOpenEneo": "Öppna inställningen i Eneo",
+          "personalChatUnsupported": "Den anslutna Eneo-instansen saknar styrning av personlig assistent (kräver Eneo 2.2). Uppgradera Eneo för att publicera hit.",
+          "personalChatStatusFailed": "Kunde inte läsa Eneos inställning för personlig assistent.",
+          "personalChatMembershipNote": "Tjänsten når varje användare i Eneo-organisationen som har personlig chatt. Eneo-administratörens inställning avgör om verktyg får användas där, och varje användare kan slå av servern i sin egen chatt. Ladan kan inte se eller styra vilka användarna är.",
+          "ssoLabel": "Per användare via organisationens IdP (SSO)",
+          "ssoHint": "Ingen delad nyckel installeras. Varje Eneo-användare når tjänsten som sig själv, och kanalens åtkomstregler avgränsar per person."
         },
         "openwebui": {
           "body": "Publicera som en modell i OpenWebUI — modellen blir tjänstens chattyta.",
@@ -3210,7 +3243,8 @@
             "connection": "Anslutning vald",
             "space": "Yta vald",
             "assistant": "Assistent vald",
-            "model": "Modell vald"
+            "model": "Modell vald",
+            "surface": "Destination i Eneo vald"
           }
         }
       },

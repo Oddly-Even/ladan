@@ -125,6 +125,11 @@ export function serviceUserSurfaceRequirement(
   return integrationForTarget(target)?.serviceAdapter?.userSurface ?? "implicit";
 }
 
+/** Whether the chosen target already reaches a person (vendor-decided). */
+export function serviceTargetHasUserSurface(target: ProvisionGrantTarget): boolean {
+  return integrationForTarget(target)?.serviceAdapter?.hasUserSurface(target) ?? true;
+}
+
 /**
  * The Ladan endpoint auth modes an integration's vendor can authenticate
  * against, by registry key. Defaults to static-bearer-only when the
@@ -144,6 +149,14 @@ export function serviceEndpointAuthModes(
   target: ProvisionGrantTarget,
 ): ReadonlyArray<"api_key" | "oauth" | "enterprise_oauth"> {
   return integrationEndpointAuthModes(target.type);
+}
+
+/** The vendor page holding the switch for a target's surface, if the vendor has one. */
+export async function resolveServiceSurfaceSettingsHref(
+  target: ProvisionGrantTarget,
+): Promise<string | null> {
+  const adapter = integrationForTarget(target)?.serviceAdapter;
+  return adapter?.resolveSurfaceSettingsHref ? adapter.resolveSurfaceSettingsHref(target) : null;
 }
 
 export function resolveServiceAccessBoundaryGuidance(

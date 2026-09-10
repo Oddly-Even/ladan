@@ -2,12 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
-import { EneoConnectionCreateSchema, EneoConnectionUpdateSchema } from "@/lib/schemas/eneo";
+import {
+  EneoConnectionCreateSchema,
+  EneoConnectionUpdateSchema,
+  EneoPersonalChatStatusSchema,
+} from "@/lib/schemas/eneo";
 import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
   listEneoConnectionsCommand,
   probeEneoConnectionCommand,
+  getEneoPersonalChatStatusCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
 import { withIntegrationErrorTranslation } from "@/lib/integrations/error-i18n";
@@ -21,6 +26,14 @@ export async function listEneoConnectionsAction() {
 
 export async function probeEneoConnectionAction(id: string) {
   return probeEneoConnectionCommand(await authzFromSession(), id);
+}
+
+/** The personal-chat readiness of a stored connection (switch, support, allowlist). */
+export async function getEneoPersonalChatStatusAction(raw: unknown) {
+  return getEneoPersonalChatStatusCommand(
+    await authzFromSession(),
+    EneoPersonalChatStatusSchema.parse(raw),
+  );
 }
 
 // Create/update validate the credential against the live instance before

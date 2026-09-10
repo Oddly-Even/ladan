@@ -29,6 +29,12 @@ export type ServiceIntegrationAdapter = {
    */
   userSurface: "required-unless-overridden" | "implicit";
   /**
+   * Whether this target, as chosen, already reaches a person: an Eneo space
+   * with an assistant picked, every user's personal chat, or an OpenWebUI
+   * model. Consulted only when `userSurface` is `required-unless-overridden`.
+   */
+  hasUserSurface(target: ProvisionGrantTarget): boolean;
+  /**
    * Ladan endpoint auth modes this vendor's tool-server wiring can consume:
    * `api_key` for a stored static bearer; `enterprise_oauth` when the vendor
    * brokers per-user tokens against Ladan's embedded AS (Eneo SSO). The
@@ -46,6 +52,12 @@ export type ServiceIntegrationAdapter = {
     destinationId: string,
   ): Promise<ServiceDestinationOption[]>;
   resolveLaunchTarget(target: ProvisionGrantTarget): Promise<ServiceLaunchTarget | null>;
+  /**
+   * Where the vendor's own switch for this target's surface lives — the page
+   * an admin opens to remedy `surface_disabled` (Eneo's personal-assistant
+   * configuration). Omit when the vendor has no such switch.
+   */
+  resolveSurfaceSettingsHref?(target: ProvisionGrantTarget): Promise<string | null>;
   accessBoundaryGuidance(target: ProvisionGrantTarget): ServiceAccessBoundaryGuidance | null;
   /**
    * Read the destination back: is what we provisioned still there? Answers the

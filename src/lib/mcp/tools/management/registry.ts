@@ -13,6 +13,8 @@ import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "
 import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
 import {
   EneoConnectionCreateSchema,
+  EneoPersonalChatStatusSchema,
+  EneoPersonalChatStatusShape,
   EneoConnectionCreateShape,
   EneoConnectionUpdateSchema,
   EneoConnectionUpdateShape,
@@ -151,6 +153,7 @@ import {
   listEneoConnectionsCommand,
   probeEneoConnectionCommand,
   updateEneoConnectionCommand,
+  getEneoPersonalChatStatusCommand,
 } from "@/lib/commands/eneo";
 import { importCrawlSourcesCommand } from "@/lib/commands/imports";
 import {
@@ -1537,6 +1540,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("Eneo connection id (UUID, from list_eneo_connections)."),
     { readOnly: true },
     (authz, id) => probeEneoConnectionCommand(authz, id),
+  ),
+  bodyOp(
+    {
+      name: "get_eneo_personal_chat_status",
+      resource: "mcp_servers",
+      title: "Read Eneo personal-chat readiness",
+      description:
+        "Read whether a stored Eneo connection can carry a service into every user's personal chat: `supported` (the Eneo has the personal-assistant governance policy, Eneo 2.2 / PR #417), `toolsEnabled` (the tenant's 'allow tools in the personal assistant' switch is on — Ladan never flips it; `adminHref` is the Eneo page where an admin does), and, when `eneoServerIds` is given, `serverListed` (those registered servers are in the allowlist). Read-only; nothing is saved.",
+    },
+    EneoPersonalChatStatusSchema,
+    EneoPersonalChatStatusShape,
+    { readOnly: true },
+    (authz, input) => getEneoPersonalChatStatusCommand(authz, input),
   ),
   bodyOp(
     {

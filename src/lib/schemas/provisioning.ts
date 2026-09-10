@@ -4,8 +4,8 @@
  * MCP `inputSchema` via `ProvisionGrantTargetShape`.
  *
  * `target` is a discriminated union on `type`. The `openwebui` arm binds a grant
- * to a model preset; the `eneo` arm enables the grant's tools on an Eneo space
- * (and optionally an assistant inside it). Each arm is a union member + a
+ * to a model preset; the `eneo` arm enables the grant's tools on an Eneo surface
+ * (a space, optionally with an assistant, or every user's personal chat). Each arm is a union member + a
  * provisioner module (`@/lib/openwebui/provision-grant`, `@/lib/eneo/provision-grant`)
  * routed from the command, with one shared authz/audit envelope.
  */
@@ -88,13 +88,40 @@ const EneoAssistantChoice = z.discriminatedUnion("mode", [
   }),
 ]);
 
+/**
+ * Where in Eneo the channel's tools are enabled. Eneo registers a server
+ * once at the tenant root and enables it per surface:
+ *  - `space`: a shared space (and optionally one assistant in it) — reach is
+ *    that space's membership.
+ *  - `personal_chat`: every user's personal assistant, through Eneo's
+ *    tenant-wide governance policy. Reach is every user with personal chat.
+ *    Ladan only adds its own server to the policy's allowlist; it never
+ *    switches the tenant's "allow tools in the personal assistant" policy on.
+ */
+const EneoSurfaceChoice = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("space"),
+    space: EneoSpaceChoice,
+    assistant: EneoAssistantChoice.optional().describe(
+      "Assistant to enable the grant's tools on. Omit to only enable them at the space level.",
+    ),
+  }),
+  z.object({
+    kind: z.literal("personal_chat"),
+    enabledByDefault: z
+      .boolean()
+      .default(true)
+      .describe(
+        "Whether the server starts switched ON in each user's personal chat (users can still toggle it per conversation).",
+      ),
+  }),
+]);
+export type EneoSurface = z.infer<typeof EneoSurfaceChoice>;
+
 export const EneoTargetSchema = z.object({
   type: z.literal("eneo"),
   connectionId: z.string().uuid().describe("The stored Eneo connection to provision into."),
-  space: EneoSpaceChoice,
-  assistant: EneoAssistantChoice.optional().describe(
-    "Assistant to enable the grant's tools on. Omit to only enable them at the space level.",
-  ),
+  surface: EneoSurfaceChoice,
   perUserSso: z
     .boolean()
     .optional()

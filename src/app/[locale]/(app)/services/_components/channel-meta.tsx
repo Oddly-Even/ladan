@@ -72,7 +72,11 @@ export function channelDisplayName(
 export function channelRoleLabels(
   targetType: "eneo" | "openwebui" | null | undefined,
   t: ServicesT,
+  /** The Eneo surface kind: a personal-chat channel has one segment, role "personal assistant". */
+  surfaceKind?: "space" | "personal_chat",
 ): { destination: string; surface?: string } {
+  if (targetType === "eneo" && surfaceKind === "personal_chat")
+    return { destination: t("detail.destinationRole.personalChat") };
   if (targetType === "eneo")
     return {
       destination: t("detail.destinationRole.space"),

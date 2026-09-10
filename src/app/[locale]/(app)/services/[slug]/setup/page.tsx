@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { integrationEndpointAuthModes } from "@/lib/integrations/registry";
+import { idJagTrustedIssuer } from "@/lib/auth/as/idjag";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
@@ -152,6 +154,11 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
           vendorLabel: entry.integration.vendorLabel,
           hubHref: entry.integration.hubHref,
           connections: entry.connections,
+          // Per-user SSO needs a vendor that brokers ID-JAG tokens AND a trusted
+          // issuer configured on this deployment; without both the toggle is noise.
+          perUserSsoAvailable:
+            integrationEndpointAuthModes(entry.integration.key).includes("enterprise_oauth") &&
+            idJagTrustedIssuer() !== null,
         }))}
       // Endpoints leave the operator journey: publishing mints a grant and a
       // channel, and the channel's runtime endpoint is derived — no mcp_server

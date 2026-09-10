@@ -1,4 +1,9 @@
 import type { Metadata } from "next";
+import {
+  integrationEndpointAuthModes,
+  resolveServiceSurfaceSettingsHref,
+} from "@/lib/integrations/registry";
+import { idJagTrustedIssuer } from "@/lib/auth/as/idjag";
 import { notFound, redirect } from "next/navigation";
 import {
   ArrowUpRight,
@@ -142,17 +147,20 @@ function sourceMixParts(
  */
 function ReachRow({
   row,
+  name,
   roleLabel,
   t,
 }: {
   row: ChannelEnablementRow;
+  /** Display name when the row's vendor ref is not one (the personal-chat policy scope). */
+  name?: string;
   roleLabel?: string;
   t: ServicesT;
 }) {
   const statusKey = row.origin === "discovered" ? "discovered" : row.wired ? "active" : "detached";
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">
-      <span className="min-w-0 font-medium break-words">{row.name ?? row.targetRef}</span>
+      <span className="min-w-0 font-medium break-words">{name ?? row.name ?? row.targetRef}</span>
       {roleLabel ? (
         <span className="text-muted-foreground font-mono text-[10.5px] tracking-[0.08em] uppercase">
           {roleLabel}
@@ -229,6 +237,21 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   // MCP server upstream changes nothing about the grant, so the delivery state
   // above cannot see it — this is the other half of the answer.
   const upstream = await loadServiceChannelUpstreamCommand(await authzFromSession(), slug);
+  // The vendor page behind a `surface_disabled` verdict — resolved through the
+  // registry so this page never learns vendor routes.
+  const surfaceSettingsHrefs: Record<string, string | null> = Object.fromEntries(
+    await Promise.all(
+      detail.channels
+        .filter(
+          (channel) =>
+            channel.publicationTarget && upstream[channel.apiKeyId]?.state === "surface_disabled",
+        )
+        .map(async (channel) => [
+          channel.apiKeyId,
+          await resolveServiceSurfaceSettingsHref(channel.publicationTarget!),
+        ]),
+    ),
+  );
   const publishIntegrations = integrationConnections
     .filter((entry) => entry.integration.serviceAdapter !== undefined)
     .map((entry) => ({
@@ -236,6 +259,11 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       vendorLabel: entry.integration.vendorLabel,
       hubHref: entry.integration.hubHref,
       connections: entry.connections,
+      // Per-user SSO needs a vendor that brokers ID-JAG tokens AND a trusted
+      // issuer configured on this deployment; without both the toggle is noise.
+      perUserSsoAvailable:
+        integrationEndpointAuthModes(entry.integration.key).includes("enterprise_oauth") &&
+        idJagTrustedIssuer() !== null,
     }));
 
   // Source-mix per space (webbplatser/dataset/kurerat/push) — the crawl-only
@@ -723,9 +751,11 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           />
         ) : null}
         {canManage && knowledgeSpaces.length > 0 ? (
-          // Day-two the page stays operator-oriented: the classified uploader
-          // collapses once the space holds documents, open while it is empty.
-          <Collapsible defaultOpen={knowledgeFileCount === 0}>
+          // Open by default either way: empty, the uploader is the call to
+          // action; populated, the file list under it is what the operator came
+          // to check (status, failures, retries). The toggle stays for tucking
+          // it away on a long page.
+          <Collapsible defaultOpen>
             <Card padding="none" className="overflow-hidden">
               <CollapsibleTrigger className="hover:bg-surface-2/60 flex w-full items-center justify-between gap-4 px-5 py-3.5 transition-colors [&[data-panel-open]>span>svg.chevron]:rotate-180">
                 <span className="text-foreground flex items-center gap-2 font-mono text-[10.5px] tracking-[0.08em] uppercase">
@@ -898,10 +928,27 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         ) : (
           <Card padding="none" className="divide-border-subtle grid divide-y">
             {channels.map((channel) => {
-              const presentation = channel.publicationPresentation;
-              const customLabel = channelCustomLabel(channel.label, presentation);
+              // A personal-chat publication has no vendor-named destination:
+              // the stored label is a stable token, so the path shows the
+              // translated "all users" under the "personal assistant" role.
+              const surfaceKind =
+                channel.publicationTarget?.type === "eneo"
+                  ? channel.publicationTarget.surface?.kind
+                  : undefined;
+              const presentation =
+                channel.publicationPresentation && surfaceKind === "personal_chat"
+                  ? {
+                      ...channel.publicationPresentation,
+                      destinationLabel: t("detail.personalChatName"),
+                      surfaceLabel: undefined,
+                    }
+                  : channel.publicationPresentation;
+              const customLabel = channelCustomLabel(
+                channel.label,
+                channel.publicationPresentation,
+              );
               const roles = presentation
-                ? channelRoleLabels(channel.publicationTarget?.type, t)
+                ? channelRoleLabels(channel.publicationTarget?.type, t, surfaceKind)
                 : undefined;
               // Progressive disclosure of the reach list: the common case (one
               // space, one assistant, everything wired) keeps the compact typed
@@ -911,11 +958,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               const reachSpaces = reach.filter((row) => row.kind === "space");
               const reachAssistants = reach.filter((row) => row.kind === "assistant");
               const reachDuplicates = reach.filter((row) => row.kind === "server_duplicate");
+              const reachPersonal = reach.filter((row) => row.kind === "personal_chat");
               const reachDiverged =
                 reach.length > 0 &&
                 (reachSpaces.length > 1 ||
                   reachAssistants.length > 1 ||
                   reachDuplicates.length > 0 ||
+                  (reachPersonal.length > 0 && reachSpaces.length > 0) ||
                   reach.some((row) => !row.wired || row.origin !== "ladan"));
               return (
                 <div key={channel.id} className="grid gap-1 px-5 py-4">
@@ -1030,6 +1079,16 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                                     <ReachRow row={assistant} roleLabel={roles?.surface} t={t} />
                                   </li>
                                 ))}
+                              {reachPersonal.map((personal) => (
+                                <li key={personal.id}>
+                                  <ReachRow
+                                    row={personal}
+                                    name={t("detail.personalChatName")}
+                                    roleLabel={t("detail.destinationRole.personalChat")}
+                                    t={t}
+                                  />
+                                </li>
+                              ))}
                               {reachDuplicates.map((duplicate) => (
                                 <li key={duplicate.id}>
                                   <ReachRow
@@ -1071,6 +1130,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                                     settingsHref={integrationHubHref(
                                       channel.publicationTarget!.type,
                                     )}
+                                    surfaceSettingsHref={
+                                      surfaceSettingsHrefs[channel.apiKeyId] ?? null
+                                    }
                                   />
                                 </div>
                               );

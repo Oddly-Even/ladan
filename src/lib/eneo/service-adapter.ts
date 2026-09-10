@@ -11,6 +11,8 @@ import { guardProbe, isNotFound } from "@/lib/integrations/probe-errors";
 import { findChannelForGrant } from "@/lib/runtime/resolve";
 import { listEnablements } from "@/lib/services/channel-enablements";
 import { classifyExtraAttachments, EXTRA_SWEEP_SPACE_CAP } from "./extra-attachments";
+import { EneoApiError, type EneoClient, type EneoGovernancePolicy } from "./client";
+import { ENEO_PERSONAL_CHAT_REF } from "./provision-grant";
 
 function isEneoTarget(
   target: ProvisionGrantTarget,
@@ -25,8 +27,43 @@ async function clientFor(authz: AuthzContext, connectionId: string) {
   return createEneoClient(secret);
 }
 
+/**
+ * Eneo's admin page for the personal assistant's governance policy — where
+ * the "allow tools in the personal assistant" switch lives. Ladan links there
+ * instead of flipping the switch itself.
+ */
+export function eneoPersonalChatAdminHref(baseUrl: string): string {
+  return `${eneoOrigin(baseUrl)}/admin/personal-assistant/configuration`;
+}
+
+function eneoOrigin(baseUrl: string): string {
+  return baseUrl.replace(/\/api\/v\d+\/?$/, "").replace(/\/$/, "");
+}
+
+/**
+ * Read the personal-assistant policy, mapping "no such route" (an Eneo that
+ * predates PR #417) to null so callers can say "unsupported" instead of
+ * failing the whole probe.
+ */
+async function readGovernancePolicyOrNull(
+  client: EneoClient,
+): Promise<EneoGovernancePolicy | null> {
+  try {
+    return await client.getGovernancePolicy();
+  } catch (err) {
+    if (err instanceof EneoApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 export const eneoServiceAdapter: ServiceIntegrationAdapter = {
   userSurface: "required-unless-overridden",
+  // A space alone has no chat surface; an assistant in it, or every user's
+  // personal chat, does.
+  hasUserSurface(target) {
+    if (!isEneoTarget(target)) return true;
+    return target.surface.kind === "personal_chat" || target.surface.assistant !== undefined;
+  },
   // Static bearer for api_key endpoints; per-user SSO (ID-JAG broker) for
   // enterprise_oauth endpoints.
   endpointAuthModes: ["api_key", "enterprise_oauth"],
@@ -102,10 +139,20 @@ export const eneoServiceAdapter: ServiceIntegrationAdapter = {
         detail: string | null;
       } | null = null;
 
+      // A personal-chat-only binding records no space at all: its targetRef is
+      // the policy scope, not a space id, so the legacy fallback must not
+      // read it as one.
+      const legacySpaceRef =
+        meta?.spaceId ??
+        (meta?.personalChat || binding.targetRef === ENEO_PERSONAL_CHAT_REF
+          ? null
+          : binding.targetRef);
       const spaceTargets =
         spaceRows.length > 0
           ? spaceRows.map((row) => ({ row, ref: row.targetRef, name: row.name }))
-          : [{ row: null, ref: meta?.spaceId ?? binding.targetRef, name: meta?.spaceName ?? null }];
+          : legacySpaceRef
+            ? [{ row: null, ref: legacySpaceRef, name: meta?.spaceName ?? null }]
+            : [];
       for (const target of spaceTargets) {
         let wired = false;
         try {
@@ -158,7 +205,36 @@ export const eneoServiceAdapter: ServiceIntegrationAdapter = {
         if (target.row) rowWiring.push({ id: target.row.id, wired });
       }
 
+      // The personal chat: one row for the whole tenant, wired only while the
+      // tenant's switch is on AND our server sits in the policy's allowlist.
+      // The switch being off is not a fault (re-sync cannot fix it); our
+      // server missing while it is on is the same detachment as on a space.
+      const personalChatRows = rows.filter((row) => row.kind === "personal_chat");
+      let disabled: { state: "surface_disabled"; detail: string | null } | null = null;
+      if (personalChatRows.length > 0) {
+        const policy = await readGovernancePolicyOrNull(client);
+        for (const row of personalChatRows) {
+          let wired = false;
+          if (policy === null) {
+            if (row.origin === "ladan") {
+              fault ??= { state: "surface_missing", detail: "governance policy unavailable" };
+            }
+          } else {
+            const restriction = policy.mcp_restriction;
+            const listed = new Set(restriction.servers.map((server) => server.mcp_server_id));
+            wired =
+              restriction.enabled && expected.length > 0 && expected.every((id) => listed.has(id));
+            if (!wired && row.origin === "ladan") {
+              if (!restriction.enabled) disabled ??= { state: "surface_disabled", detail: null };
+              else fault ??= { state: "tools_detached", detail: "personal chat" };
+            }
+          }
+          rowWiring.push({ id: row.id, wired });
+        }
+      }
+
       if (fault) return { ...fault, rowWiring };
+      if (disabled) return { ...disabled, rowWiring };
       return { state: "ok", detail: null, rowWiring };
     });
   },
@@ -182,9 +258,19 @@ export const eneoServiceAdapter: ServiceIntegrationAdapter = {
       // sweep would flag the channel's primary destination as a discovery.
       const recorded = new Set([...recordedSpaceRefs, meta?.spaceId ?? binding.targetRef]);
 
-      const [servers, sparseSpaces] = await Promise.all([
+      const channel = await findChannelForGrant(binding.apiKeyId);
+      const rows = channel ? await listEnablements(channel.channelId) : [];
+      // Only a ladan-provisioned personal chat is exempt from the sweep — an
+      // adopted one stays IN it so its wiring flag keeps tracking reality
+      // (the reconcile marks an adopted row unwired when a sweep stops
+      // finding it), exactly like adopted spaces.
+      const personalChatRecorded = rows.some(
+        (row) => row.kind === "personal_chat" && row.origin === "ladan",
+      );
+      const [servers, sparseSpaces, policy] = await Promise.all([
         client.listMcpServers(),
         client.listSpaces(),
+        readGovernancePolicyOrNull(client),
       ]);
       const foreign = sparseSpaces.filter((space) => !recorded.has(space.id));
       const capped = foreign.slice(0, EXTRA_SWEEP_SPACE_CAP);
@@ -199,6 +285,8 @@ export const eneoServiceAdapter: ServiceIntegrationAdapter = {
         servers,
         recordedSpaceRefs: recorded,
         spaces,
+        personalChatRecorded,
+        personalChatPolicy: policy?.mcp_restriction ?? null,
       });
       return {
         candidates,
@@ -214,25 +302,40 @@ export const eneoServiceAdapter: ServiceIntegrationAdapter = {
 
   async resolveLaunchTarget(target): Promise<ServiceLaunchTarget | null> {
     // `target` is persisted JSON crossing schema versions — a legacy row may
-    // lack `space` entirely, so degrade to "no launch action" over crashing.
-    if (!isEneoTarget(target) || target.space?.mode !== "existing") return null;
+    // lack `surface` entirely, so degrade to "no launch action" over crashing.
+    if (!isEneoTarget(target) || !target.surface) return null;
     const connection = await getConnectionPublic(target.connectionId);
     if (!connection) return null;
-    const origin = connection.baseUrl.replace(/\/api\/v\d+\/?$/, "").replace(/\/$/, "");
-    if (target.assistant?.mode === "existing") {
+    const origin = eneoOrigin(connection.baseUrl);
+    const surface = target.surface;
+    if (surface.kind === "personal_chat") {
+      // Eneo resolves `/spaces/personal` to the signed-in user's own space.
+      return { kind: "test", href: `${origin}/spaces/personal/chat` };
+    }
+    if (surface.space?.mode !== "existing") return null;
+    if (surface.assistant?.mode === "existing") {
       return {
         kind: "test",
-        href: `${origin}/spaces/${target.space.spaceId}/chat/?type=assistant&id=${target.assistant.assistantId}&tab=chat`,
+        href: `${origin}/spaces/${surface.space.spaceId}/chat/?type=assistant&id=${surface.assistant.assistantId}&tab=chat`,
       };
     }
-    return { kind: "open-space", href: `${origin}/spaces/${target.space.spaceId}` };
+    return { kind: "open-space", href: `${origin}/spaces/${surface.space.spaceId}` };
+  },
+
+  async resolveSurfaceSettingsHref(target) {
+    if (!isEneoTarget(target) || target.surface?.kind !== "personal_chat") return null;
+    const connection = await getConnectionPublic(target.connectionId);
+    return connection ? eneoPersonalChatAdminHref(connection.baseUrl) : null;
   },
 
   accessBoundaryGuidance(target): ServiceAccessBoundaryGuidance | null {
     if (!isEneoTarget(target)) return null;
     return {
       kind: "external-membership",
-      messageKey: "Services.builder.destination.accessBoundary",
+      messageKey:
+        target.surface?.kind === "personal_chat"
+          ? "Services.builder.destination.eneo.personalChatMembershipNote"
+          : "Services.builder.destination.accessBoundary",
     };
   },
 };

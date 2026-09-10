@@ -110,6 +110,7 @@ import { createCollectionCommand } from "./collections";
 import {
   provisionGrantToTargetCore,
   syncGrantProvisioningCore,
+  targetFromBinding,
   unprovisionGrantFromTargetCore,
 } from "./provisioning";
 import { uploadFileCommand } from "./uploaded-files";
@@ -130,6 +131,7 @@ import {
 import type { ServiceChannelCredentialMode } from "@/lib/schemas/service";
 import {
   serviceEndpointAuthModes,
+  serviceTargetHasUserSurface,
   serviceUserSurfaceRequirement,
 } from "@/lib/integrations/registry";
 
@@ -929,8 +931,7 @@ export async function publishServiceChannelCommand(
     // picked on top of the destination (Eneo assistant); the arm's shape says
     // whether one was.
     const requirement = serviceUserSurfaceRequirement(destination.target);
-    const hasUserSurface =
-      destination.target.type === "eneo" && destination.target.assistant !== undefined;
+    const hasUserSurface = serviceTargetHasUserSurface(destination.target);
     if (
       requirement === "required-unless-overridden" &&
       !hasUserSurface &&
@@ -1898,7 +1899,11 @@ async function stampSpaceAcknowledgment(
   const rows = await listEnablements(channelId);
   const spaceRows = rows.filter((row) => row.kind === "space");
   const targetSpaceRef =
-    target.type === "eneo" && target.space.mode === "existing" ? target.space.spaceId : null;
+    target.type === "eneo" &&
+    target.surface.kind === "space" &&
+    target.surface.space.mode === "existing"
+      ? target.surface.space.spaceId
+      : null;
   const row = targetSpaceRef
     ? spaceRows.find((entry) => entry.targetRef === targetSpaceRef)
     : spaceRows.filter((entry) => !entry.acknowledgedAt).at(-1);
@@ -1954,30 +1959,6 @@ function assertChannelModeCompatible(
     { channel: grant.name, mode },
     `grant "${grant.name}" is incompatible with channel mode ${mode}`,
   );
-}
-
-function targetFromBinding(binding: Awaited<ReturnType<typeof findBindingForGrant>>) {
-  if (!binding) return null;
-  if (binding.targetType === "eneo") {
-    return {
-      type: "eneo" as const,
-      connectionId: binding.connectionId,
-      space: { mode: "existing" as const, spaceId: binding.targetRef },
-      ...(binding.targetMeta?.assistantId
-        ? {
-            assistant: {
-              mode: "existing" as const,
-              assistantId: binding.targetMeta.assistantId,
-            },
-          }
-        : {}),
-    };
-  }
-  return {
-    type: "openwebui" as const,
-    connectionId: binding.connectionId,
-    model: { mode: "existing" as const, modelId: binding.targetRef },
-  };
 }
 
 function truncateError(error: unknown): string {

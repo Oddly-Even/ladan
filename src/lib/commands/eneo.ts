@@ -23,6 +23,9 @@ import {
   updateConnection,
 } from "@/lib/eneo/connection";
 import { ConnectionProbeError } from "@/lib/integrations/connection-probe";
+import { createEneoClient, EneoApiError } from "@/lib/eneo/client";
+import { eneoPersonalChatAdminHref } from "@/lib/eneo/service-adapter";
+import type { EneoPersonalChatStatus, EneoPersonalChatStatusInput } from "@/lib/schemas/eneo";
 import { assertConnectionHasNoBindings } from "@/lib/services/ownership";
 import { actorFields } from "./audit";
 
@@ -42,6 +45,45 @@ export async function probeEneoConnectionCommand(authz: AuthzContext, id: string
   const probe = await testStoredConnection(id);
   if (!probe) throw new Error(`eneo_connection ${id} not found`);
   return probe;
+}
+
+/**
+ * What the connected Eneo says about publishing to its personal chat: whether
+ * the instance has the personal-assistant governance policy at all (PR #417),
+ * whether the tenant's "allow tools in the personal assistant" switch is on,
+ * and whether one of Ladan's registered servers (by id) is allowlisted there.
+ * Read-only. The destination step asks before the operator publishes, and the
+ * reach row asks to explain a `surface_disabled` verdict — both link to Eneo's
+ * admin page rather than flipping the switch from here.
+ */
+export async function getEneoPersonalChatStatusCommand(
+  authz: AuthzContext,
+  input: EneoPersonalChatStatusInput,
+): Promise<EneoPersonalChatStatus> {
+  authz.require("manage", "McpServer");
+  const conn = await getConnectionPublic(input.connectionId);
+  if (!conn) throw new Error(`eneo_connection ${input.connectionId} not found`);
+  const secret = await loadConnectionSecret(input.connectionId);
+  if (!secret) throw new Error(`eneo_connection ${input.connectionId} not found`);
+  const client = createEneoClient(secret);
+  const adminHref = eneoPersonalChatAdminHref(conn.baseUrl);
+  let policy;
+  try {
+    policy = await client.getGovernancePolicy();
+  } catch (err) {
+    if (err instanceof EneoApiError && err.status === 404) {
+      return { supported: false, toolsEnabled: false, serverListed: null, adminHref };
+    }
+    throw err;
+  }
+  const restriction = policy.mcp_restriction;
+  const serverListed =
+    input.eneoServerIds && input.eneoServerIds.length > 0
+      ? input.eneoServerIds.every((id) =>
+          restriction.servers.some((server) => server.mcp_server_id === id),
+        )
+      : null;
+  return { supported: true, toolsEnabled: restriction.enabled, serverListed, adminHref };
 }
 
 /**

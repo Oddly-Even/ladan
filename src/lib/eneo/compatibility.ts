@@ -14,7 +14,11 @@
  * single entry below.
  */
 
-export type EneoCaveatId = "fileReferenceStorage" | "mcpAppsRendering";
+export type EneoCaveatId =
+  | "fileReferenceStorage"
+  | "mcpAppsRendering"
+  | "personalChatGovernance"
+  | "serverInstructions";
 
 export type EneoCaveat = {
   id: EneoCaveatId;
@@ -30,4 +34,17 @@ export const ENEO_CAVEATS: readonly EneoCaveat[] = [
   // instead — same data, no interactivity. Ladan detects the capability per
   // connection, so this lights up on the Eneo side without a Ladan change.
   { id: "mcpAppsRendering", reference: "MCP Apps (SEP-1865)" },
+  // Publishing to every user's personal chat goes through Eneo's tenant-wide
+  // governance policy. Eneo clears the allowlist while its "allow tools in
+  // the personal assistant" switch is off, and Ladan never flips that switch
+  // — so until an Eneo admin turns it on, the channel is registered but
+  // reads `surface_disabled`.
+  { id: "personalChatGovernance", reference: "Eneo #417" },
+  // Eneo drops the MCP `instructions` a server returns at initialize and
+  // never shows a server's description to the model, so in the personal chat
+  // Ladan's steering reaches the model through tool descriptions only. The
+  // companion Eneo change appends each ACTIVE server's instructions to the
+  // prompt (following the user's per-server toggle); once it ships, the
+  // per-grant instructions Ladan already returns light up unchanged.
+  { id: "serverInstructions", reference: "MCP initialize.instructions" },
 ];

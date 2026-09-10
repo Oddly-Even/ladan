@@ -350,9 +350,13 @@ function clip(text: string, max: number): string {
 export function buildCorpusScopeSuffix(collections: CollectionScopeInfo[]): string {
   if (collections.length === 0) return "";
   const names = collections.map((c) => c.name);
+  // The scope sentence doubles as the steering that survives a host's per-user
+  // server toggle (Eneo's personal chat lets each user switch a server off, and
+  // only tool descriptions follow that switch): name what is in scope AND say
+  // to look it up rather than answer from memory.
   const head = `Searches the ${formatCollectionNameList(names)} ${
     names.length === 1 ? "collection" : "collections"
-  }.`;
+  }. Use it instead of prior knowledge for questions about them.`;
   const described = collections
     .filter((c): c is CollectionScopeInfo & { audienceDescription: string } =>
       Boolean(c.audienceDescription?.trim()),

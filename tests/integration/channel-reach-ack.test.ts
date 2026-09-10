@@ -24,7 +24,7 @@ import {
   checkServiceChannelUpstreamCommand,
 } from "@/lib/commands/services";
 import { resolveChannelUpstream } from "@/lib/services/channel-upstream";
-import { listEnablements } from "@/lib/services/channel-enablements";
+import { listEnablements, upsertEnablement } from "@/lib/services/channel-enablements";
 
 const SLUG = "reach-svc";
 let connectionId: string;
@@ -52,8 +52,13 @@ function stubEneo(
     withCopy?: boolean;
     spaceDetached?: boolean;
     assistantDetached?: boolean;
+    /** The personal-assistant policy: switch on/off, and whether it lists e1. */
+    policy?: { enabled: boolean; listsOurs: boolean };
+    /** An Eneo that predates the governance policy (route 404s). */
+    noGovernance?: boolean;
   } = {},
 ) {
+  const policy = opts.policy ?? { enabled: false, listsOurs: false };
   const servers = [
     { id: "e1", name: "Ladan · reach", http_url: "https://ladan.example/mcp/runtime/r1" },
     ...(opts.withCopy
@@ -80,6 +85,17 @@ function stubEneo(
     const json = (b: unknown, status = 200) =>
       ({ ok: status < 300, status, text: async () => JSON.stringify(b) }) as Response;
     if (rel === "/mcp-servers/") return json(servers);
+    if (rel === "/admin/governance-policy/") {
+      if (opts.noGovernance) return json({ detail: "Not Found" }, 404);
+      return json({
+        mcp_restriction: {
+          enabled: policy.enabled,
+          servers: policy.listsOurs ? [{ mcp_server_id: "e1", is_default_enabled: true }] : [],
+          disabled_tool_ids: [],
+          capabilities: [],
+        },
+      });
+    }
     if (rel === "/spaces/") {
       // The sparse list deliberately omits mcp_servers — like Eneo's SpaceSparse.
       return json(Object.values(spaces).map(({ id, name }) => ({ id, name })));
@@ -262,5 +278,84 @@ describe("extra-attachments sweep + acknowledge", () => {
         refIds: ["00000000-0000-4000-8000-000000000000"],
       }),
     ).rejects.toThrow(/Not a discovered attachment/);
+  });
+});
+
+describe("personal chat reach", () => {
+  /** Re-record the channel as a personal-chat publication (no space, no assistant). */
+  async function recordPersonalChat() {
+    await recordBinding({
+      apiKeyId,
+      targetType: "eneo",
+      connectionId,
+      targetRef: "personal_default_assistant",
+      toolServerUrls: [],
+      modelCreated: false,
+      targetMeta: { eneoServerIds: ["e1"], personalChat: { enabledByDefault: true } },
+    });
+    await upsertEnablement({
+      channelId,
+      kind: "personal_chat",
+      targetRef: "personal_default_assistant",
+      created: false,
+      wired: true,
+    });
+  }
+
+  it("reads ok while the switch is on and our server is allowlisted", async () => {
+    await recordPersonalChat();
+    // The stub wires e1 to sp1 by default; for a personal-chat-only channel
+    // that would be a genuine discovery, so detach it here.
+    stubEneo({ policy: { enabled: true, listsOurs: true }, spaceDetached: true });
+    const checked = await checkServiceChannelUpstreamCommand(admin(), SLUG, apiKeyId);
+    expect(checked.state).toBe("ok");
+    const row = (await listEnablements(channelId)).find((r) => r.kind === "personal_chat");
+    expect(row?.wired).toBe(true);
+  });
+
+  it("reads surface_disabled — not a fault — while the tenant's switch is off", async () => {
+    await recordPersonalChat();
+    stubEneo({ policy: { enabled: false, listsOurs: false }, spaceDetached: true });
+    const checked = await checkServiceChannelUpstreamCommand(admin(), SLUG, apiKeyId);
+    expect(checked.state).toBe("surface_disabled");
+    const row = (await listEnablements(channelId)).find((r) => r.kind === "personal_chat");
+    expect(row?.wired).toBe(false);
+    expect((await findBindingForGrant(apiKeyId))?.upstreamState).toBe("surface_disabled");
+  });
+
+  it("reads tools_detached when the switch is on but an admin removed our server", async () => {
+    await recordPersonalChat();
+    stubEneo({ policy: { enabled: true, listsOurs: false }, spaceDetached: true });
+    const checked = await checkServiceChannelUpstreamCommand(admin(), SLUG, apiKeyId);
+    expect(checked.state).toBe("tools_detached");
+    expect(checked.detail).toBe("personal chat");
+  });
+
+  it("reads surface_missing on an Eneo without the governance policy", async () => {
+    await recordPersonalChat();
+    stubEneo({ noGovernance: true });
+    const checked = await checkServiceChannelUpstreamCommand(admin(), SLUG, apiKeyId);
+    expect(checked.state).toBe("surface_missing");
+  });
+
+  it("discovers a personal chat an Eneo admin enabled by hand on a space publication", async () => {
+    // The channel was published to sp1/as1 only; somebody allowlisted e1 in
+    // the personal assistant. One extra read, one discovered row, adoptable.
+    stubEneo({ policy: { enabled: true, listsOurs: true } });
+    const checked = await checkServiceChannelUpstreamCommand(admin(), SLUG, apiKeyId);
+    expect(checked.state).toBe("extra_attachments");
+    const found = (await listEnablements(channelId)).find((r) => r.origin === "discovered");
+    expect(found).toMatchObject({ kind: "personal_chat", targetRef: "personal_default_assistant" });
+
+    const acked = await acknowledgeServiceChannelReachCommand(admin(), SLUG, {
+      apiKeyId,
+      refIds: [found!.id],
+    });
+    expect(acked.state).toBe("ok");
+    const rechecked = await checkServiceChannelUpstreamCommand(admin(), SLUG, apiKeyId);
+    expect(rechecked.state).toBe("ok");
+    expect(
+      (await listEnablements(channelId)).find((r) => r.kind === "personal_chat"),
+    ).toMatchObject({ origin: "adopted", wired: true });
   });
 });

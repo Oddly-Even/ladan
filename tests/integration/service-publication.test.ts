@@ -247,15 +247,18 @@ function eneoInput(
       target: {
         type: "eneo" as const,
         connectionId,
-        space: { mode: "existing" as const, spaceId },
-        ...(opts.assistantId
-          ? {
-              assistant: {
-                mode: "existing" as const,
-                assistantId: opts.assistantId,
-              },
-            }
-          : {}),
+        surface: {
+          kind: "space" as const,
+          space: { mode: "existing" as const, spaceId },
+          ...(opts.assistantId
+            ? {
+                assistant: {
+                  mode: "existing" as const,
+                  assistantId: opts.assistantId,
+                },
+              }
+            : {}),
+        },
       },
       presentation: {
         integrationLabel: "Eneo",
@@ -289,7 +292,10 @@ describe("publishServiceChannelCommand", () => {
     expect(channel.publicationTarget).toMatchObject({
       type: "eneo",
       connectionId,
-      space: { mode: "existing", spaceId: spaceUuid },
+      surface: {
+        kind: "space" as const,
+        space: { mode: "existing", spaceId: spaceUuid },
+      },
     });
     expect(channel.lastOperationAttemptAt).not.toBeNull();
     expect(channel.lastOperationError).toBeNull();
@@ -640,8 +646,11 @@ describe("publishServiceChannelCommand", () => {
           target: {
             type: "eneo",
             connectionId,
-            space: { mode: "existing", spaceId: "space-a" },
-            assistant: { mode: "existing", assistantId: "assistant-a" },
+            surface: {
+              kind: "space" as const,
+              space: { mode: "existing", spaceId: "space-a" },
+              assistant: { mode: "existing", assistantId: "assistant-a" },
+            },
           },
           presentation: {
             integrationLabel: "Eneo",
@@ -653,7 +662,7 @@ describe("publishServiceChannelCommand", () => {
     });
     expect(saved.setupState?.step).toBe("review");
     expect(saved.setupState?.publicationDraft?.destination).toMatchObject({
-      target: { space: { spaceId: "space-a" } },
+      target: { surface: { space: { spaceId: "space-a" } } },
     });
 
     const changed = await saveServiceSetupStateCommand(admin(), detail.slug, {
@@ -664,8 +673,11 @@ describe("publishServiceChannelCommand", () => {
           target: {
             type: "eneo",
             connectionId,
-            space: { mode: "existing", spaceId: "space-b" },
-            assistant: { mode: "existing", assistantId: "assistant-b" },
+            surface: {
+              kind: "space" as const,
+              space: { mode: "existing", spaceId: "space-b" },
+              assistant: { mode: "existing", assistantId: "assistant-b" },
+            },
           },
           presentation: {
             integrationLabel: "Eneo",
@@ -677,7 +689,7 @@ describe("publishServiceChannelCommand", () => {
     });
     expect(changed.setupState?.step).toBe("destination");
     expect(changed.setupState?.publicationDraft?.destination).toMatchObject({
-      target: { space: { spaceId: "space-b" } },
+      target: { surface: { space: { spaceId: "space-b" } } },
     });
   });
 
@@ -686,8 +698,11 @@ describe("publishServiceChannelCommand", () => {
       resolveServiceLaunchTarget({
         type: "eneo",
         connectionId,
-        space: { mode: "existing", spaceId: "space-1" },
-        assistant: { mode: "existing", assistantId: "assistant-1" },
+        surface: {
+          kind: "space" as const,
+          space: { mode: "existing", spaceId: "space-1" },
+          assistant: { mode: "existing", assistantId: "assistant-1" },
+        },
       }),
     ).resolves.toEqual({
       kind: "test",
@@ -698,7 +713,10 @@ describe("publishServiceChannelCommand", () => {
       resolveServiceLaunchTarget({
         type: "eneo",
         connectionId,
-        space: { mode: "existing", spaceId: "space-1" },
+        surface: {
+          kind: "space" as const,
+          space: { mode: "existing", spaceId: "space-1" },
+        },
       }),
     ).resolves.toEqual({
       kind: "open-space",

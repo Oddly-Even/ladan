@@ -7,7 +7,9 @@
  * - the registered server (id-matched) is enabled on another space, or
  * - a NEW server entry is created pointing at the same runtime URL with the
  *   same bearer — the copy-paste case id-matching cannot see, caught by
- *   comparing `http_url` against the URLs of Ladan's own registrations.
+ *   comparing `http_url` against the URLs of Ladan's own registrations, or
+ * - the server is allowlisted in the personal-assistant policy (every user's
+ *   personal chat) when Ladan only ever enabled it on spaces.
  *
  * The classification is a pure function so it is testable without a client;
  * the adapter hook in `service-adapter.ts` feeds it live reads. Assistants
@@ -15,7 +17,8 @@
  * and are deliberately not flagged.
  */
 import type { UpstreamExtraCandidate } from "@/lib/integrations/upstream-status";
-import type { EneoMcpServer, EneoSpace } from "./client";
+import type { EneoMcpRestriction, EneoMcpServer, EneoSpace } from "./client";
+import { ENEO_PERSONAL_CHAT_REF } from "./provision-grant";
 
 /**
  * Foreign spaces read per sweep. `GET /spaces` returns a sparse shape without
@@ -33,6 +36,10 @@ export function classifyExtraAttachments(input: {
   recordedSpaceRefs: ReadonlySet<string>;
   /** Foreign spaces WITH their `mcp_servers` resolved (already capped). */
   spaces: Pick<EneoSpace, "id" | "name" | "mcp_servers">[];
+  /** True when the channel's reach already records the personal chat (ladan or adopted). */
+  personalChatRecorded?: boolean;
+  /** The personal-assistant policy's MCP dimension, when the Eneo has one. */
+  personalChatPolicy?: Pick<EneoMcpRestriction, "enabled" | "servers"> | null;
 }): UpstreamExtraCandidate[] {
   const ourIds = new Set(input.ourServerIds);
   // URLs are compared exactly as Eneo stores them: a trailing-slash variant
@@ -57,6 +64,17 @@ export function classifyExtraAttachments(input: {
     if ((space.mcp_servers ?? []).some((server) => flagged.has(server.id))) {
       candidates.push({ kind: "space", targetRef: space.id, name: space.name ?? null });
     }
+  }
+  // The personal chat is one surface for the whole tenant: allowlisted there
+  // (ours or a duplicate) while the switch is on, and not recorded, is reach
+  // an Eneo admin added by hand.
+  const policy = input.personalChatPolicy;
+  if (
+    !input.personalChatRecorded &&
+    policy?.enabled &&
+    policy.servers.some((server) => flagged.has(server.mcp_server_id))
+  ) {
+    candidates.push({ kind: "personal_chat", targetRef: ENEO_PERSONAL_CHAT_REF, name: null });
   }
   return candidates;
 }

@@ -5,11 +5,13 @@
  * response shapes loose (Eneo's are versioned and carry many fields we don't
  * touch), name only what pairing uses, and round-trip the rest.
  *
- * Two surfaces are implemented: (1) registration — creating a remote MCP server
+ * Three surfaces are implemented: (1) registration — creating a remote MCP server
  * (with its declared tool catalog), enabling it for the tenant with a bearer
  * credential, syncing + approving its tools on bearer re-provision, listing,
  * and deleting; (2) outward grant→space provisioning — reading /
- * creating spaces + assistants and enabling MCP servers/tools on them. Eneo
+ * creating spaces + assistants and enabling MCP servers/tools on them; (3) the
+ * tenant's personal-assistant governance policy, whose MCP allowlist is how a
+ * server reaches every user's personal chat. Eneo
  * speaks native MCP over Streamable HTTP, so (unlike OpenWebUI) there is no
  * OpenAPI tool-server, bridge tool, or valve surface to drive.
  *
@@ -198,6 +200,33 @@ export type EneoPromptCreate = { text: string; description?: string };
  */
 export type EneoAssistantUpdate = EneoMcpWiringUpdate & { prompt?: EneoPromptCreate };
 
+/** One allowlisted server in Eneo's personal-assistant governance policy. */
+export type EneoPolicyMcpServer = { mcp_server_id: string; is_default_enabled: boolean };
+
+/** A capability row (web search, image generation) in the same policy. Round-tripped verbatim. */
+export type EneoPolicyCapability = { purpose: string; is_default_enabled?: boolean };
+
+/**
+ * The `mcp_restriction` dimension of Eneo's tenant-wide governance policy for
+ * the personal assistant (`GovernancePolicyPublic.mcp_restriction`). A PUT
+ * replaces the WHOLE dimension, and `capabilities` resets to empty when
+ * omitted, so callers read, splice their own server in, and echo the rest.
+ * Eneo clears `servers` whenever `enabled` is false — the allowlist cannot be
+ * pre-seeded while the tenant's switch is off.
+ */
+export type EneoMcpRestriction = {
+  enabled: boolean;
+  servers: EneoPolicyMcpServer[];
+  disabled_tool_ids: string[];
+  capabilities: EneoPolicyCapability[];
+};
+
+/** Eneo's `GovernancePolicyPublic`. Loose — we read and write `mcp_restriction` only. */
+export type EneoGovernancePolicy = {
+  mcp_restriction: EneoMcpRestriction;
+  [key: string]: unknown;
+};
+
 export class EneoApiError extends Error {
   readonly status: number;
   readonly body: string;
@@ -252,6 +281,19 @@ export type EneoClient = {
    * (arrays replace) and, when provisioning, the system `prompt` (replaces).
    */
   updateAssistant(id: string, body: EneoAssistantUpdate): Promise<EneoAssistant>;
+
+  // --- Personal-assistant governance (personal-chat provisioning) ---
+
+  /**
+   * GET `/admin/governance-policy/` — the tenant's personal-assistant policy.
+   * A 404 means the Eneo predates the policy (PR #417) and surfaces as
+   * `EneoApiError`; callers map it to "unsupported".
+   */
+  getGovernancePolicy(): Promise<EneoGovernancePolicy>;
+  /** PUT `/admin/governance-policy/` — replace the `mcp_restriction` dimension only. */
+  updateGovernancePolicy(body: {
+    mcp_restriction: EneoMcpRestriction;
+  }): Promise<EneoGovernancePolicy>;
 };
 
 export function createEneoClient(conn: { baseUrl: string; apiKey: string }): EneoClient {
@@ -259,7 +301,9 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
 
   async function call(
     path: string,
-    init: { method: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = { method: "GET" },
+    init: { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown } = {
+      method: "GET",
+    },
   ): Promise<unknown> {
     let res: Response;
     try {
@@ -385,6 +429,30 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
         method: "POST",
         body,
       })) as EneoAssistant;
+    },
+
+    async getGovernancePolicy() {
+      return normalizePolicy(await call("/admin/governance-policy/"));
+    },
+    async updateGovernancePolicy(body) {
+      return normalizePolicy(await call("/admin/governance-policy/", { method: "PUT", body }));
+    },
+  };
+}
+
+/** Fill the list fields so callers can echo the dimension back without null checks. */
+function normalizePolicy(value: unknown): EneoGovernancePolicy {
+  const policy = (value ?? {}) as Partial<EneoGovernancePolicy>;
+  const restriction = (policy.mcp_restriction ?? {}) as Partial<EneoMcpRestriction>;
+  return {
+    ...policy,
+    mcp_restriction: {
+      enabled: restriction.enabled === true,
+      servers: Array.isArray(restriction.servers) ? restriction.servers : [],
+      disabled_tool_ids: Array.isArray(restriction.disabled_tool_ids)
+        ? restriction.disabled_tool_ids
+        : [],
+      capabilities: Array.isArray(restriction.capabilities) ? restriction.capabilities : [],
     },
   };
 }

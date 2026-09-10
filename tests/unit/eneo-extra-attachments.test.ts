@@ -22,6 +22,50 @@ function classify(over: Partial<Parameters<typeof classifyExtraAttachments>[0]> 
   });
 }
 
+describe("classifyExtraAttachments — personal chat", () => {
+  const policyWithOurs = {
+    enabled: true,
+    servers: [{ mcp_server_id: "e1", is_default_enabled: true }],
+  };
+
+  it("flags the personal chat when the policy allowlists our server and Ladan never recorded it", () => {
+    const candidates = classify({ personalChatPolicy: policyWithOurs });
+    expect(candidates).toEqual([
+      { kind: "personal_chat", targetRef: "personal_default_assistant", name: null },
+    ]);
+  });
+
+  it("never flags a recorded (ladan or adopted) personal chat", () => {
+    expect(classify({ personalChatPolicy: policyWithOurs, personalChatRecorded: true })).toEqual(
+      [],
+    );
+  });
+
+  it("ignores an allowlist entry while the tenant's switch is off — Eneo exposes nothing then", () => {
+    const off = { enabled: false, servers: [{ mcp_server_id: "e1", is_default_enabled: true }] };
+    expect(classify({ personalChatPolicy: off })).toEqual([]);
+  });
+
+  it("flags a copied server entry allowlisted in the personal chat — the copy reaches the same tools", () => {
+    const copy = { id: "e9", name: "Kopia", http_url: OUR_SERVER.http_url };
+    const candidates = classify({
+      servers: [OUR_SERVER, copy],
+      personalChatPolicy: {
+        enabled: true,
+        servers: [{ mcp_server_id: "e9", is_default_enabled: true }],
+      },
+    });
+    expect(candidates).toEqual([
+      { kind: "server_duplicate", targetRef: "e9", name: "Kopia" },
+      { kind: "personal_chat", targetRef: "personal_default_assistant", name: null },
+    ]);
+  });
+
+  it("an Eneo without the policy (null) contributes nothing", () => {
+    expect(classify({ personalChatPolicy: null })).toEqual([]);
+  });
+});
+
 describe("classifyExtraAttachments", () => {
   it("flags a foreign space carrying our registered server", () => {
     const candidates = classify({

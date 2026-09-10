@@ -15,9 +15,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
+  Circle,
   CircleCheck,
   CircleSlash,
-  Circle,
+  ExternalLink,
   KeyRound,
   Loader2,
   Plus,
@@ -32,6 +33,8 @@ import {
   listServiceUserSurfacesAction,
 } from "@/app/actions/provisioning";
 import { listOpenWebUiBaseModelsAction } from "@/app/actions/openwebui";
+import { getEneoPersonalChatStatusAction } from "@/app/actions/eneo";
+import type { EneoPersonalChatStatus } from "@/lib/schemas/eneo";
 import type { ProvisionLoadFailure } from "@/lib/net/integration-fetch";
 import type { ServicePublishDestination } from "@/lib/schemas/service";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
@@ -39,6 +42,8 @@ import { publicChannelBlockingGroups } from "@/lib/services/capability-groups";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import {
   Select,
@@ -54,6 +59,8 @@ export type DestinationIntegrationOption = {
   vendorLabel: string;
   hubHref: string;
   connections: { id: string; label: string }[];
+  /** The vendor can broker per-user SSO tokens and this deployment trusts an IdP for it. */
+  perUserSsoAvailable?: boolean;
 };
 
 export type DestinationKind = "" | "direct_mcp" | "public_mcp" | "eneo" | "openwebui";
@@ -62,11 +69,17 @@ export type DestinationKind = "" | "direct_mcp" | "public_mcp" | "eneo" | "openw
 export type DestinationState = {
   kind: DestinationKind;
   eneoConnectionId: string;
+  /** Where in Eneo: a shared space (+ assistant) or every user's personal chat. */
+  eneoSurface: "space" | "personal_chat";
   spaceId: string;
   spaceName: string | null;
   assistantId: string;
   assistantName: string | null;
   allowSpaceOnly: boolean;
+  /** Personal chat: whether the server starts switched on in each user's chat. */
+  personalChatDefaultOn: boolean;
+  /** Broker per-user SSO tokens instead of installing the channel's static bearer. */
+  perUserSso: boolean;
   owuiConnectionId: string;
   owuiModelMode: "create" | "existing";
   owuiModelId: string;
@@ -74,6 +87,13 @@ export type DestinationState = {
   owuiCreateName: string;
   owuiBaseModelId: string;
 };
+
+/**
+ * The persisted destination label for a personal-chat publication. A stable
+ * English token (like the vendor labels) — the operator surface translates
+ * the surface kind when it renders the channel, never this string.
+ */
+export const ENEO_PERSONAL_CHAT_LABEL = "Personal chat";
 
 /** Slug-safe OpenWebUI preset id derived from the service slug. */
 function owuiPresetId(serviceSlug: string): string {
@@ -100,11 +120,14 @@ export function emptyDestinationState(
   return {
     kind: "direct_mcp",
     eneoConnectionId: soleConnectionId(integrations.find((i) => i.key === "eneo")),
+    eneoSurface: "space",
     spaceId: "",
     spaceName: null,
     assistantId: "",
     assistantName: null,
     allowSpaceOnly: false,
+    personalChatDefaultOn: true,
+    perUserSso: false,
     owuiConnectionId: soleConnectionId(integrations.find((i) => i.key === "openwebui")),
     owuiModelMode: "create",
     owuiModelId: "",
@@ -131,11 +154,21 @@ export function destinationStateFromDraft(
       ...empty,
       kind: "eneo",
       eneoConnectionId: target.connectionId,
-      spaceId: target.space.mode === "existing" ? target.space.spaceId : "",
-      spaceName: presentation.destinationLabel,
-      assistantId: target.assistant?.mode === "existing" ? target.assistant.assistantId : "",
+      eneoSurface: target.surface.kind,
+      spaceId:
+        target.surface.kind === "space" && target.surface.space.mode === "existing"
+          ? target.surface.space.spaceId
+          : "",
+      spaceName: target.surface.kind === "space" ? presentation.destinationLabel : null,
+      assistantId:
+        target.surface.kind === "space" && target.surface.assistant?.mode === "existing"
+          ? target.surface.assistant.assistantId
+          : "",
       assistantName: presentation.surfaceLabel ?? null,
       allowSpaceOnly: destination.allowTargetWithoutUserSurface === true,
+      personalChatDefaultOn:
+        target.surface.kind === "personal_chat" ? target.surface.enabledByDefault : true,
+      perUserSso: target.perUserSso === true,
     };
   }
   return {
@@ -157,16 +190,35 @@ export function buildDestination(
 ): ServicePublishDestination | null {
   if (s.kind === "direct_mcp") return { kind: "direct_mcp" };
   if (s.kind === "public_mcp") return { kind: "public_mcp" };
+  if (s.kind === "eneo" && s.eneoConnectionId && s.eneoSurface === "personal_chat") {
+    return {
+      kind: "integration",
+      target: {
+        type: "eneo",
+        connectionId: s.eneoConnectionId,
+        surface: { kind: "personal_chat", enabledByDefault: s.personalChatDefaultOn },
+        ...(s.perUserSso ? { perUserSso: true } : {}),
+      },
+      presentation: {
+        integrationLabel: "Eneo",
+        destinationLabel: ENEO_PERSONAL_CHAT_LABEL,
+      },
+    };
+  }
   if (s.kind === "eneo" && s.eneoConnectionId && s.spaceId) {
     return {
       kind: "integration",
       target: {
         type: "eneo",
         connectionId: s.eneoConnectionId,
-        space: { mode: "existing", spaceId: s.spaceId },
-        ...(s.assistantId
-          ? { assistant: { mode: "existing" as const, assistantId: s.assistantId } }
-          : {}),
+        surface: {
+          kind: "space",
+          space: { mode: "existing", spaceId: s.spaceId },
+          ...(s.assistantId
+            ? { assistant: { mode: "existing" as const, assistantId: s.assistantId } }
+            : {}),
+        },
+        ...(s.perUserSso ? { perUserSso: true } : {}),
       },
       presentation: {
         integrationLabel: "Eneo",
@@ -216,7 +268,8 @@ export function destinationNeedsSurface(destination: ServicePublishDestination):
   return (
     destination.kind === "integration" &&
     destination.target.type === "eneo" &&
-    destination.target.assistant === undefined &&
+    destination.target.surface.kind === "space" &&
+    destination.target.surface.assistant === undefined &&
     destination.allowTargetWithoutUserSurface !== true
   );
 }
@@ -285,6 +338,14 @@ export function DestinationChooser({
   const [assistants, setAssistants] = useState<Option[] | null>(null);
   const [owuiModels, setOwuiModels] = useState<Option[] | null>(null);
   const [owuiBaseModels, setOwuiBaseModels] = useState<Option[] | null>(null);
+  // What the connected Eneo says about its personal chat (switch, support).
+  // One cheap read per connection; the card shows the precondition before the
+  // operator publishes instead of after.
+  const [personalChat, setPersonalChat] = useState<PersonalChatReadiness>({
+    connectionId: "",
+    status: null,
+    failed: false,
+  });
   // One failure slot: only one integration is selected at a time, and every
   // load under it (spaces → assistants) fails for the same reason. Loading the
   // options IS the connection probe, so this doubles as the connection's health.
@@ -333,6 +394,22 @@ export function DestinationChooser({
       loadList(setAssistants, () => listServiceUserSurfacesAction("eneo", connectionId, spaceId)),
     [loadList],
   );
+  // The latest connection asked about; a slower answer for an earlier pick
+  // is dropped. "Loading" is the readiness not matching the chosen connection
+  // yet, so nothing is set synchronously here.
+  const personalChatReqRef = useRef("");
+  const fetchPersonalChatStatus = useCallback((connectionId: string) => {
+    personalChatReqRef.current = connectionId;
+    getEneoPersonalChatStatusAction({ connectionId })
+      .then((status) => {
+        if (personalChatReqRef.current !== connectionId) return;
+        setPersonalChat({ connectionId, status, failed: false });
+      })
+      .catch(() => {
+        if (personalChatReqRef.current !== connectionId) return;
+        setPersonalChat({ connectionId, status: null, failed: true });
+      });
+  }, []);
   const fetchOwuiModels = useCallback(
     (connectionId: string) =>
       loadList(setOwuiModels, () => listServiceDestinationsAction("openwebui", connectionId)),
@@ -355,6 +432,9 @@ export function DestinationChooser({
       if (value.spaceId && assistants === null) {
         fetchAssistants(value.eneoConnectionId, value.spaceId);
       }
+      if (personalChatReqRef.current !== value.eneoConnectionId) {
+        fetchPersonalChatStatus(value.eneoConnectionId);
+      }
     }
     if (value.kind === "openwebui" && value.owuiConnectionId) {
       kickedRef.current = true;
@@ -369,6 +449,7 @@ export function DestinationChooser({
     owuiBaseModels,
     fetchSpaces,
     fetchAssistants,
+    fetchPersonalChatStatus,
     fetchOwuiModels,
     fetchOwuiBaseModels,
   ]);
@@ -378,8 +459,11 @@ export function DestinationChooser({
   function selectKind(kind: DestinationKind) {
     onChange({ kind });
     setFailure(null);
-    if (kind === "eneo" && value.eneoConnectionId && spaces === null) {
-      fetchSpaces(value.eneoConnectionId);
+    if (kind === "eneo" && value.eneoConnectionId) {
+      if (spaces === null) fetchSpaces(value.eneoConnectionId);
+      if (personalChatReqRef.current !== value.eneoConnectionId) {
+        fetchPersonalChatStatus(value.eneoConnectionId);
+      }
     }
     if (kind === "openwebui" && value.owuiConnectionId) {
       if (owuiModels === null) fetchOwuiModels(value.owuiConnectionId);
@@ -398,7 +482,27 @@ export function DestinationChooser({
       assistantName: null,
       allowSpaceOnly: false,
     });
-    if (connectionId) fetchSpaces(connectionId);
+    if (connectionId) {
+      fetchSpaces(connectionId);
+      fetchPersonalChatStatus(connectionId);
+    }
+  }
+
+  function selectEneoSurface(eneoSurface: DestinationState["eneoSurface"]) {
+    onChange({
+      eneoSurface,
+      // The personal chat has no space or assistant; leaving a stale pick
+      // around would fold into the wrong destination on the next render.
+      ...(eneoSurface === "personal_chat"
+        ? {
+            spaceId: "",
+            spaceName: null,
+            assistantId: "",
+            assistantName: null,
+            allowSpaceOnly: false,
+          }
+        : {}),
+    });
   }
 
   function selectSpace(spaceId: string) {
@@ -522,8 +626,13 @@ export function DestinationChooser({
               value={value}
               spaces={spaces}
               assistants={assistants}
+              personalChat={personalChat}
+              ssoAvailable={selectedIntegration.perUserSsoAvailable === true}
               blocked={failure !== null}
               onConnection={selectEneoConnection}
+              onSurface={selectEneoSurface}
+              onDefaultOn={(personalChatDefaultOn) => onChange({ personalChatDefaultOn })}
+              onSso={(perUserSso) => onChange({ perUserSso })}
               onSpace={selectSpace}
               onAssistant={(assistantId) =>
                 onChange({
@@ -568,7 +677,9 @@ export function DestinationChooser({
         <div className="border-border-subtle flex items-start gap-2.5 rounded-lg border px-4 py-4">
           <ShieldCheck className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
           <p className="text-muted-foreground text-[12px] leading-relaxed">
-            {t(`${vendorKey}.membershipNote`)}
+            {vendorKey === "eneo" && value.eneoSurface === "personal_chat"
+              ? t("eneo.personalChatMembershipNote")
+              : t(`${vendorKey}.membershipNote`)}
           </p>
         </div>
       ) : null}
@@ -631,6 +742,12 @@ function checklistSteps(
   value: DestinationState,
   destination: ServicePublishDestination | null,
 ): ChecklistStep[] {
+  if (value.kind === "eneo" && value.eneoSurface === "personal_chat") {
+    return [
+      { id: "connection", done: Boolean(value.eneoConnectionId) },
+      { id: "surface", done: destination !== null },
+    ];
+  }
   if (value.kind === "eneo") {
     return [
       { id: "connection", done: Boolean(value.eneoConnectionId) },
@@ -775,13 +892,25 @@ function OptionSelect({
   );
 }
 
+/** The personal-chat readiness read for the chosen connection (null status = loading). */
+type PersonalChatReadiness = {
+  connectionId: string;
+  status: EneoPersonalChatStatus | null;
+  failed: boolean;
+};
+
 function EneoFields({
   connections,
   value,
   spaces,
   assistants,
+  personalChat,
+  ssoAvailable,
   blocked,
   onConnection,
+  onSurface,
+  onDefaultOn,
+  onSso,
   onSpace,
   onAssistant,
   onSpaceOnly,
@@ -790,14 +919,21 @@ function EneoFields({
   value: DestinationState;
   spaces: Option[] | null;
   assistants: Option[] | null;
+  personalChat: PersonalChatReadiness;
+  /** Show the per-user SSO toggle (vendor brokers ID-JAG and an issuer is trusted). */
+  ssoAvailable: boolean;
   /** The connection failed — its dependent pickers would only offer empty lists. */
   blocked: boolean;
   onConnection: (id: string) => void;
+  onSurface: (kind: DestinationState["eneoSurface"]) => void;
+  onDefaultOn: (on: boolean) => void;
+  onSso: (on: boolean) => void;
   onSpace: (id: string) => void;
   onAssistant: (id: string) => void;
   onSpaceOnly: (value: boolean) => void;
 }) {
   const t = useTranslations("Services.builder.destination.eneo");
+  const readiness = personalChat.connectionId === value.eneoConnectionId ? personalChat : null;
   return (
     <>
       <div className="grid gap-1.5">
@@ -816,6 +952,49 @@ function EneoFields({
 
       {value.eneoConnectionId && !blocked ? (
         <div className="grid gap-1.5">
+          <Label>{t("surfaceLabel")}</Label>
+          <RadioGroup
+            aria-label={t("surfaceLabel")}
+            className="grid gap-2"
+            value={value.eneoSurface}
+            onValueChange={(v) => v && onSurface(v as DestinationState["eneoSurface"])}
+          >
+            <RadioGroupCard
+              value="space"
+              title={t("surfaceSpace")}
+              description={t("surfaceSpaceHint")}
+            />
+            <RadioGroupCard
+              value="personal_chat"
+              title={t("surfacePersonalChat")}
+              description={t("surfacePersonalChatHint")}
+              disabled={readiness?.status !== null && readiness?.status?.supported === false}
+            />
+          </RadioGroup>
+        </div>
+      ) : null}
+
+      {value.eneoConnectionId && !blocked && value.eneoSurface === "personal_chat" ? (
+        <>
+          <PersonalChatReadinessLine readiness={readiness} />
+          <div className="flex items-start gap-3">
+            <Switch
+              id="dest-personal-default"
+              checked={value.personalChatDefaultOn}
+              onCheckedChange={(next) => onDefaultOn(next === true)}
+            />
+            <div className="grid gap-0.5">
+              <Label htmlFor="dest-personal-default">{t("personalChatDefaultOn")}</Label>
+              <p className="text-muted-foreground text-[11px] leading-relaxed">
+                {t("personalChatDefaultOnHint")}
+              </p>
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      {value.eneoConnectionId && !blocked && value.eneoSurface === "space" ? (
+        <div className="grid gap-1.5">
           <Label htmlFor="dest-space">{t("spaceLabel")}</Label>
           {spaces === null ? (
             <LoadingLine label={t("loadingSpaces")} />
@@ -831,7 +1010,7 @@ function EneoFields({
         </div>
       ) : null}
 
-      {value.spaceId && !blocked ? (
+      {value.spaceId && !blocked && value.eneoSurface === "space" ? (
         <div className="grid gap-1.5">
           <Label htmlFor="dest-assistant">{t("assistantLabel")}</Label>
           {assistants === null ? (
@@ -859,7 +1038,73 @@ function EneoFields({
           ) : null}
         </div>
       ) : null}
+
+      {/* Per-user SSO: shown only when this deployment can actually broker
+          it. Both surfaces take it — for the personal chat it is the way each
+          user's own identity narrows what the whole tenant can otherwise reach. */}
+      {value.eneoConnectionId && !blocked && ssoAvailable ? (
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="dest-eneo-sso"
+            checked={value.perUserSso}
+            onCheckedChange={(next) => onSso(next === true)}
+            className="mt-0.5"
+          />
+          <div className="grid gap-0.5">
+            <Label htmlFor="dest-eneo-sso">{t("ssoLabel")}</Label>
+            <p className="text-muted-foreground text-[11px] leading-relaxed">{t("ssoHint")}</p>
+          </div>
+        </div>
+      ) : null}
     </>
+  );
+}
+
+/**
+ * The precondition Ladan cannot fix itself: Eneo's tenant switch for tools in
+ * the personal assistant. Read before publishing so the operator learns it
+ * here, with the link to the Eneo page, instead of from an unwired channel.
+ */
+function PersonalChatReadinessLine({ readiness }: { readiness: PersonalChatReadiness | null }) {
+  const t = useTranslations("Services.builder.destination.eneo");
+  if (!readiness || (readiness.status === null && !readiness.failed)) {
+    return <LoadingLine label={t("personalChatChecking")} />;
+  }
+  if (readiness.failed) {
+    return (
+      <p className="text-warning text-[12px] leading-relaxed">{t("personalChatStatusFailed")}</p>
+    );
+  }
+  const status = readiness.status!;
+  if (!status.supported) {
+    return (
+      <p className="text-warning text-[12px] leading-relaxed">{t("personalChatUnsupported")}</p>
+    );
+  }
+  if (status.toolsEnabled) {
+    return (
+      <p className="text-success inline-flex items-start gap-2 text-[12px] leading-relaxed">
+        <CircleCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        {t("personalChatEnabled")}
+      </p>
+    );
+  }
+  return (
+    <div className="border-warning/40 grid gap-1.5 rounded-lg border px-4 py-3">
+      <p className="text-warning inline-flex items-start gap-2 text-[12px] leading-relaxed">
+        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        {t("personalChatDisabled")}
+      </p>
+      <a
+        href={status.adminHref}
+        target="_blank"
+        rel="noreferrer"
+        className="text-foreground inline-flex w-fit items-center gap-1 text-[12px] font-medium underline underline-offset-2"
+      >
+        {t("personalChatOpenEneo")}
+        <ExternalLink className="size-3.5" aria-hidden />
+      </a>
+    </div>
   );
 }
 

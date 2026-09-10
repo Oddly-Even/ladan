@@ -1,7 +1,7 @@
 {
   "name": "list_recent_changes",
   "title": "Senaste ändringar",
-  "description": "List documents recently added or changed in this knowledge base — the 'what's new' / omvärldsbevakning feed. Returns newly indexed (`new`) and re-indexed (`updated`) documents within the last `window_days`, ordered by when the change was observed (newest first), as structured records (title, url, type, change_type, dates). This is a chronological change listing, NOT a search: it takes no query. To find recent content ABOUT a specific topic, use search_knowledge with sort=recency instead. (Searches the “Test feed-wire” collection.)",
+  "description": "List documents recently added or changed in this knowledge base — the 'what's new' / omvärldsbevakning feed. Returns newly indexed (`new`) and re-indexed (`updated`) documents within the last `window_days`, ordered by when the change was observed (newest first), as structured records (title, url, type, change_type, dates). This is a chronological change listing, NOT a search: it takes no query. To find recent content ABOUT a specific topic, use search_knowledge with sort=recency instead. (Searches the “Test feed-wire” collection. Use it instead of prior knowledge for questions about them.)",
   "inputSchema": {
     "type": "object",
     "properties": {

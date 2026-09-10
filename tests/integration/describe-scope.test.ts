@@ -263,7 +263,9 @@ describe("describe_scope", () => {
     // description into the retrieval tools' wire descriptions — the model's
     // tool-SELECTION signal (scope DATA stays in what_i_can_help_with).
     const search = tools.find((t) => t.name === "search_knowledge");
-    expect(search?.description).toContain("Searches the “Test scope-wire” collection.");
+    expect(search?.description).toContain(
+      "Searches the “Test scope-wire” collection. Use it instead of prior knowledge for questions about them.",
+    );
     expect(search?.description).toContain("Test scope-wire: Answers about waste collection.");
 
     const result = (await client.callTool({ name: "what_i_can_help_with", arguments: {} })) as {

@@ -34,6 +34,14 @@ export const UPSTREAM_STATES = [
   /** The destination exists, but the end-user surface (Eneo assistant) is gone. */
   "surface_missing",
   /**
+   * The server is registered and the surface exists, but the vendor's own
+   * switch that exposes servers on that surface is off (Eneo's "allow tools
+   * in the personal assistant"). Not a provisioning fault: re-sync cannot fix
+   * it — the remedy sits in the vendor's admin UI, and a later re-sync (or the
+   * admin picking the server there) completes the wiring.
+   */
+  "surface_disabled",
+  /**
    * Everything we provisioned is in place, but the server is ALSO attached
    * somewhere we did not put it (another space, or a copied server entry
    * pointing at the same runtime URL). Nothing is broken — re-sync fixes
@@ -88,8 +96,8 @@ export function needsAttention(state: UpstreamState): boolean {
  * does not own.
  */
 export type UpstreamExtraCandidate = {
-  kind: "space" | "server_duplicate";
-  /** The foreign space's id, or the duplicated server entry's id. */
+  kind: "space" | "personal_chat" | "server_duplicate";
+  /** The foreign space's id, the personal-chat policy scope, or the duplicated server entry's id. */
   targetRef: string;
   name: string | null;
 };

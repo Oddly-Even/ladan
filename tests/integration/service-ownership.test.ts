@@ -254,7 +254,10 @@ describe("generic grant mutations on service-owned channels", () => {
         target: {
           type: "eneo",
           connectionId: "00000000-0000-0000-0000-000000000000",
-          space: { mode: "existing", spaceId: "s-1" },
+          surface: {
+            kind: "space" as const,
+            space: { mode: "existing", spaceId: "s-1" },
+          },
         },
       }),
     );
