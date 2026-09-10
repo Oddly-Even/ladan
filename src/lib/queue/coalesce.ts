@@ -14,6 +14,13 @@ import type { JobsOptions, Queue } from "bullmq";
  * a push source's documents in `pending`; see docs/architecture.md "Background
  * queues".)
  *
+ * The same trap has a `failed` twin: a job that exhausted its attempts stays
+ * under its id for the `removeOnFail` retention window, so an operator's
+ * "run again" after fixing the cause (a bad file, a dead upstream) would be
+ * swallowed too. A failed job is terminal, so it is removed here before the
+ * re-add. Waiting / delayed / active jobs are left alone — coalescing onto
+ * them is the point.
+ *
  * Do NOT use this for a one-shot whose id is unique per occurrence
  * (`eval-<runId>`, `run-<runId>`): those never re-fire the same id, so keeping
  * the completed job for inspection is fine — call `queue.add` directly.
@@ -36,5 +43,9 @@ export async function coalescedAdd<
   const q = queue as unknown as {
     add(n: NameType, d: DataType, o: JobsOptions): Promise<unknown>;
   };
+  const existing = await queue.getJob(jobId);
+  if (existing && (await existing.isFailed())) {
+    await existing.remove();
+  }
   await q.add(name, data, { ...opts, jobId, removeOnComplete: true });
 }
