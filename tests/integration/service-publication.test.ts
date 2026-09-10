@@ -63,6 +63,11 @@ import {
   updateServiceCommand,
 } from "@/lib/commands/services";
 import { loadServiceBySlug } from "@/lib/services/store";
+import {
+  loadDocumentStatsByCollection,
+  loadServiceDocumentStats,
+  sumDocumentStats,
+} from "@/lib/services/document-stats";
 import { resolveServiceLaunchTarget } from "@/lib/integrations/registry";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register templates (collection create pairs an MCP server).
@@ -508,6 +513,51 @@ describe("publishServiceChannelCommand", () => {
       storageKey: `tests/${detail.slug}/queued.pdf`,
     });
     const published = await publishServiceChannelCommand(admin(), detail.slug, input);
+    expect(published.detail.channels).toHaveLength(1);
+  });
+
+  it("counts a processed spreadsheet as usable knowledge — the tabular pipeline writes no document", async () => {
+    stubEneo();
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Tabellgrind",
+      purpose: "Verifierar att en tabellfil räknas som kunskap",
+    });
+    const withSpace = await provisionServiceKnowledgeCommand(admin(), detail.slug, {});
+    const spaceId = withSpace.collections[0]!.collectionId;
+    await updateServiceCommand(admin(), detail.slug, { capabilities: ["tabular"] });
+
+    // A finished tabular upload has no `source_document` behind it — only the
+    // metadata the workbench queries. A processed text upload with neither is
+    // NOT knowledge (its document was never written), so it stays out.
+    await db.insert(uploadedFile).values({
+      collectionId: spaceId,
+      name: "orphan.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 100,
+      status: "ready",
+      embeddingModelId,
+      storageKey: `tests/${detail.slug}/orphan.pdf`,
+    });
+    expect(await loadServiceDocumentStats([spaceId])).toEqual({ ready: 0, pending: 0, failed: 0 });
+
+    await db.insert(uploadedFile).values({
+      collectionId: spaceId,
+      name: "register.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      sizeBytes: 100,
+      status: "ready",
+      embeddingModelId,
+      storageKey: `tests/${detail.slug}/register.xlsx`,
+      tabularMetadata: { kind: "xlsx", sheets: [] },
+    });
+    expect(await loadServiceDocumentStats([spaceId])).toMatchObject({ ready: 1 });
+    expect(
+      sumDocumentStats(await loadDocumentStatsByCollection([spaceId]), [spaceId]),
+    ).toMatchObject({ ready: 1 });
+
+    const published = await publishServiceChannelCommand(admin(), detail.slug, {
+      destination: { kind: "direct_mcp" },
+    });
     expect(published.detail.channels).toHaveLength(1);
   });
 

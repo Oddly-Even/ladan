@@ -6,8 +6,14 @@
  * content; `uploaded_file` exposes the upload pipeline before normalization.
  * Count both state machines so publication can distinguish actual queued or
  * indexed knowledge from an empty source configuration.
+ *
+ * A processed upload normally becomes a `source_document`, so it is counted
+ * there. Tabular files (spreadsheets, CSV) are the exception: the tabular
+ * pipeline keeps them as an `uploaded_file` with `tabular_metadata` and never
+ * writes a document or chunks — they are queried directly, not retrieved. They
+ * are usable knowledge all the same, so a ready tabular upload counts as ready.
  */
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { sourceDocument, uploadedFile } from "@/lib/db/schema";
@@ -35,57 +41,72 @@ export async function loadDocumentStatsByCollection(
     stats.set(id, entry);
   };
 
-  const [ready, pendingFiles, pendingDocs, failedFiles, failedDocs] = await Promise.all([
-    db
-      .select({ collectionId: sourceDocument.collectionId, total: count() })
-      .from(sourceDocument)
-      .where(
-        and(
-          inArray(sourceDocument.collectionId, collectionIds),
-          eq(sourceDocument.status, "ready"),
-        ),
-      )
-      .groupBy(sourceDocument.collectionId),
-    db
-      .select({ collectionId: uploadedFile.collectionId, total: count() })
-      .from(uploadedFile)
-      .where(
-        and(
-          inArray(uploadedFile.collectionId, collectionIds),
-          inArray(uploadedFile.status, ["queued", "processing"]),
-        ),
-      )
-      .groupBy(uploadedFile.collectionId),
-    db
-      .select({ collectionId: sourceDocument.collectionId, total: count() })
-      .from(sourceDocument)
-      .where(
-        and(
-          inArray(sourceDocument.collectionId, collectionIds),
-          inArray(sourceDocument.status, ["pending", "indexing"]),
-        ),
-      )
-      .groupBy(sourceDocument.collectionId),
-    db
-      .select({ collectionId: uploadedFile.collectionId, total: count() })
-      .from(uploadedFile)
-      .where(
-        and(inArray(uploadedFile.collectionId, collectionIds), eq(uploadedFile.status, "failed")),
-      )
-      .groupBy(uploadedFile.collectionId),
-    db
-      .select({ collectionId: sourceDocument.collectionId, total: count() })
-      .from(sourceDocument)
-      .where(
-        and(
-          inArray(sourceDocument.collectionId, collectionIds),
-          eq(sourceDocument.status, "failed"),
-        ),
-      )
-      .groupBy(sourceDocument.collectionId),
-  ]);
+  const [ready, readyTabular, pendingFiles, pendingDocs, failedFiles, failedDocs] =
+    await Promise.all([
+      db
+        .select({ collectionId: sourceDocument.collectionId, total: count() })
+        .from(sourceDocument)
+        .where(
+          and(
+            inArray(sourceDocument.collectionId, collectionIds),
+            eq(sourceDocument.status, "ready"),
+          ),
+        )
+        .groupBy(sourceDocument.collectionId),
+      db
+        .select({ collectionId: uploadedFile.collectionId, total: count() })
+        .from(uploadedFile)
+        .where(
+          and(
+            inArray(uploadedFile.collectionId, collectionIds),
+            eq(uploadedFile.status, "ready"),
+            isNotNull(uploadedFile.tabularMetadata),
+          ),
+        )
+        .groupBy(uploadedFile.collectionId),
+      db
+        .select({ collectionId: uploadedFile.collectionId, total: count() })
+        .from(uploadedFile)
+        .where(
+          and(
+            inArray(uploadedFile.collectionId, collectionIds),
+            inArray(uploadedFile.status, ["queued", "processing"]),
+          ),
+        )
+        .groupBy(uploadedFile.collectionId),
+      db
+        .select({ collectionId: sourceDocument.collectionId, total: count() })
+        .from(sourceDocument)
+        .where(
+          and(
+            inArray(sourceDocument.collectionId, collectionIds),
+            inArray(sourceDocument.status, ["pending", "indexing"]),
+          ),
+        )
+        .groupBy(sourceDocument.collectionId),
+      db
+        .select({ collectionId: uploadedFile.collectionId, total: count() })
+        .from(uploadedFile)
+        .where(
+          and(inArray(uploadedFile.collectionId, collectionIds), eq(uploadedFile.status, "failed")),
+        )
+        .groupBy(uploadedFile.collectionId),
+      db
+        .select({ collectionId: sourceDocument.collectionId, total: count() })
+        .from(sourceDocument)
+        .where(
+          and(
+            inArray(sourceDocument.collectionId, collectionIds),
+            eq(sourceDocument.status, "failed"),
+          ),
+        )
+        .groupBy(sourceDocument.collectionId),
+    ]);
 
   for (const row of ready) bump(row.collectionId, "ready", row.total);
+  for (const row of readyTabular) {
+    if (row.collectionId !== null) bump(row.collectionId, "ready", row.total);
+  }
   for (const row of pendingDocs) bump(row.collectionId, "pending", row.total);
   for (const row of failedDocs) bump(row.collectionId, "failed", row.total);
   // `uploaded_file.collection_id` is nullable (a staged upload not yet routed to
@@ -120,53 +141,69 @@ export async function loadServiceDocumentStats(
   collectionIds: string[],
 ): Promise<ServiceDocumentStats> {
   if (collectionIds.length === 0) return { ready: 0, pending: 0, failed: 0 };
-  const [[readyRow], [pendingFileRow], [pendingSourceRow], [failedFileRow], [failedSourceRow]] =
-    await Promise.all([
-      db
-        .select({ total: count() })
-        .from(sourceDocument)
-        .where(
-          and(
-            inArray(sourceDocument.collectionId, collectionIds),
-            eq(sourceDocument.status, "ready"),
-          ),
+  const [
+    [readyRow],
+    [readyTabularRow],
+    [pendingFileRow],
+    [pendingSourceRow],
+    [failedFileRow],
+    [failedSourceRow],
+  ] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(sourceDocument)
+      .where(
+        and(
+          inArray(sourceDocument.collectionId, collectionIds),
+          eq(sourceDocument.status, "ready"),
         ),
-      db
-        .select({ total: count() })
-        .from(uploadedFile)
-        .where(
-          and(
-            inArray(uploadedFile.collectionId, collectionIds),
-            inArray(uploadedFile.status, ["queued", "processing"]),
-          ),
+      ),
+    db
+      .select({ total: count() })
+      .from(uploadedFile)
+      .where(
+        and(
+          inArray(uploadedFile.collectionId, collectionIds),
+          eq(uploadedFile.status, "ready"),
+          isNotNull(uploadedFile.tabularMetadata),
         ),
-      db
-        .select({ total: count() })
-        .from(sourceDocument)
-        .where(
-          and(
-            inArray(sourceDocument.collectionId, collectionIds),
-            inArray(sourceDocument.status, ["pending", "indexing"]),
-          ),
+      ),
+    db
+      .select({ total: count() })
+      .from(uploadedFile)
+      .where(
+        and(
+          inArray(uploadedFile.collectionId, collectionIds),
+          inArray(uploadedFile.status, ["queued", "processing"]),
         ),
-      db
-        .select({ total: count() })
-        .from(uploadedFile)
-        .where(
-          and(inArray(uploadedFile.collectionId, collectionIds), eq(uploadedFile.status, "failed")),
+      ),
+    db
+      .select({ total: count() })
+      .from(sourceDocument)
+      .where(
+        and(
+          inArray(sourceDocument.collectionId, collectionIds),
+          inArray(sourceDocument.status, ["pending", "indexing"]),
         ),
-      db
-        .select({ total: count() })
-        .from(sourceDocument)
-        .where(
-          and(
-            inArray(sourceDocument.collectionId, collectionIds),
-            eq(sourceDocument.status, "failed"),
-          ),
+      ),
+    db
+      .select({ total: count() })
+      .from(uploadedFile)
+      .where(
+        and(inArray(uploadedFile.collectionId, collectionIds), eq(uploadedFile.status, "failed")),
+      ),
+    db
+      .select({ total: count() })
+      .from(sourceDocument)
+      .where(
+        and(
+          inArray(sourceDocument.collectionId, collectionIds),
+          eq(sourceDocument.status, "failed"),
         ),
-    ]);
+      ),
+  ]);
   return {
-    ready: readyRow?.total ?? 0,
+    ready: (readyRow?.total ?? 0) + (readyTabularRow?.total ?? 0),
     pending: (pendingFileRow?.total ?? 0) + (pendingSourceRow?.total ?? 0),
     failed: (failedFileRow?.total ?? 0) + (failedSourceRow?.total ?? 0),
   };
