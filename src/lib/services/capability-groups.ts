@@ -16,7 +16,10 @@
  *   - toggling a group as a unit always satisfies `CAPABILITY_REQUIRES`, so
  *     `introspection` has to travel with the retrieval capabilities.
  */
-import type { Capability } from "@/lib/mcp/tools/capabilities";
+import {
+  PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES,
+  type Capability,
+} from "@/lib/mcp/tools/capabilities";
 
 export const SERVICE_CAPABILITY_GROUPS = {
   answerFromKnowledge: ["knowledge", "deep_retrieve", "overview", "deep_research", "introspection"],
@@ -65,6 +68,23 @@ export function toggleGroup(
   const members = new Set<Capability>(SERVICE_CAPABILITY_GROUPS[group]);
   const kept = caps.filter((cap) => !members.has(cap));
   return on ? [...kept, ...SERVICE_CAPABILITY_GROUPS[group]] : kept;
+}
+
+/**
+ * The capabilities in `caps` a PUBLIC (anonymous) channel may never carry —
+ * the one predicate behind the publish gate, the update-time guard, and the
+ * chooser's disabled card, so the three can never disagree.
+ */
+export function publicChannelBlockers(caps: readonly Capability[]): Capability[] {
+  return caps.filter((cap) => PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES.has(cap));
+}
+
+/** The operator-vocabulary groups those blockers belong to (for the reason line). */
+export function publicChannelBlockingGroups(caps: readonly Capability[]): ServiceCapabilityGroup[] {
+  const blocked = new Set(publicChannelBlockers(caps));
+  return SERVICE_CAPABILITY_GROUP_ORDER.filter((group) =>
+    SERVICE_CAPABILITY_GROUPS[group].some((cap) => blocked.has(cap)),
+  );
 }
 
 /**

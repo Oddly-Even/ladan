@@ -24,7 +24,7 @@ import {
   ShieldCheck,
   TriangleAlert,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import {
@@ -34,8 +34,9 @@ import {
 import { listOpenWebUiBaseModelsAction } from "@/app/actions/openwebui";
 import type { ProvisionLoadFailure } from "@/lib/net/integration-fetch";
 import type { ServicePublishDestination } from "@/lib/schemas/service";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
+import { publicChannelBlockingGroups } from "@/lib/services/capability-groups";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
@@ -72,9 +73,6 @@ export type DestinationState = {
   owuiModelName: string | null;
   owuiCreateName: string;
   owuiBaseModelId: string;
-  acknowledged: boolean;
-  /** The public channel's DISTINCT confirmation — "anyone on the internet". */
-  publicAcknowledged: boolean;
 };
 
 /** Slug-safe OpenWebUI preset id derived from the service slug. */
@@ -113,25 +111,19 @@ export function emptyDestinationState(
     owuiModelName: null,
     owuiCreateName: serviceName,
     owuiBaseModelId: "",
-    acknowledged: false,
-    publicAcknowledged: false,
   };
 }
 
 /** Rehydrate the choice from a persisted setup draft so the builder resumes where it left off. */
 export function destinationStateFromDraft(
   destination: ServicePublishDestination | undefined,
-  acknowledged: boolean,
   integrations: DestinationIntegrationOption[],
   serviceName: string,
 ): DestinationState {
   const empty = emptyDestinationState(integrations, serviceName);
   if (destination === undefined) return empty;
-  if (destination.kind === "direct_mcp") return { ...empty, kind: "direct_mcp", acknowledged };
-  if (destination.kind === "public_mcp") {
-    // A persisted public draft already carried its distinct acknowledgment.
-    return { ...empty, kind: "public_mcp", publicAcknowledged: true, acknowledged };
-  }
+  if (destination.kind === "direct_mcp") return { ...empty, kind: "direct_mcp" };
+  if (destination.kind === "public_mcp") return { ...empty, kind: "public_mcp" };
 
   const { target, presentation } = destination;
   if (target.type === "eneo") {
@@ -144,7 +136,6 @@ export function destinationStateFromDraft(
       assistantId: target.assistant?.mode === "existing" ? target.assistant.assistantId : "",
       assistantName: presentation.surfaceLabel ?? null,
       allowSpaceOnly: destination.allowTargetWithoutUserSurface === true,
-      acknowledged,
     };
   }
   return {
@@ -156,7 +147,6 @@ export function destinationStateFromDraft(
     owuiModelName: presentation.destinationLabel,
     owuiCreateName: target.model.mode === "create" ? target.model.name : serviceName,
     owuiBaseModelId: target.model.mode === "create" ? target.model.baseModelId : "",
-    acknowledged,
   };
 }
 
@@ -166,10 +156,7 @@ export function buildDestination(
   serviceSlug: string,
 ): ServicePublishDestination | null {
   if (s.kind === "direct_mcp") return { kind: "direct_mcp" };
-  if (s.kind === "public_mcp") {
-    // Incomplete until the distinct public acknowledgment is given.
-    return s.publicAcknowledged ? { kind: "public_mcp", acknowledgePublic: true } : null;
-  }
+  if (s.kind === "public_mcp") return { kind: "public_mcp" };
   if (s.kind === "eneo" && s.eneoConnectionId && s.spaceId) {
     return {
       kind: "integration",
@@ -234,9 +221,28 @@ export function destinationNeedsSurface(destination: ServicePublishDestination):
   );
 }
 
-/** Complete, acknowledged, and reachable by a person — the single publish gate. */
-export function destinationReady(destination: ServicePublishDestination | null, ack: boolean) {
-  return destination !== null && ack && !destinationNeedsSurface(destination);
+/**
+ * The public arm is refused for a service that declares session intake
+ * (uploads, transcription, ingest) — the same predicate the publish command
+ * enforces, asked here at the step that can still fix it.
+ */
+export function destinationBlocked(
+  destination: ServicePublishDestination,
+  capabilities: readonly Capability[],
+): boolean {
+  return destination.kind === "public_mcp" && publicChannelBlockingGroups(capabilities).length > 0;
+}
+
+/** Complete, allowed for this service, and reachable by a person — the single publish gate. */
+export function destinationReady(
+  destination: ServicePublishDestination | null,
+  capabilities: readonly Capability[],
+) {
+  return (
+    destination !== null &&
+    !destinationNeedsSurface(destination) &&
+    !destinationBlocked(destination, capabilities)
+  );
 }
 
 /** The i18n key namespacing the copy for a chosen kind. */
@@ -254,12 +260,10 @@ type Option = { id: string; name: string };
 export type DestinationChooserProps = {
   serviceSlug: string;
   integrations: DestinationIntegrationOption[];
+  /** The service's declared behavior — decides whether the public arm is offered. */
+  capabilities: readonly Capability[];
   value: DestinationState;
-  /**
-   * Patch the choice. Any change to the destination itself invalidates the
-   * acknowledgment — `keepAck` is only for the acknowledgment toggle.
-   */
-  onChange: (patch: Partial<DestinationState>, opts?: { keepAck?: boolean }) => void;
+  onChange: (patch: Partial<DestinationState>) => void;
   /** Where an operator lands back after leaving to configure an integration. */
   returnHref: string;
 };
@@ -267,11 +271,14 @@ export type DestinationChooserProps = {
 export function DestinationChooser({
   serviceSlug,
   integrations,
+  capabilities,
   value,
   onChange,
   returnHref,
 }: DestinationChooserProps) {
   const t = useTranslations("Services.builder.destination");
+  const tGroups = useTranslations("Services.detail.behavior.group");
+  const format = useFormatter();
 
   // Option lists, fetched lazily per connection and reset by their parent choice.
   const [spaces, setSpaces] = useState<Option[] | null>(null);
@@ -429,6 +436,9 @@ export function DestinationChooser({
   const selectedIntegration = configured.find((i) => i.key === value.kind);
   const destination = buildDestination(value, serviceSlug);
   const vendorKey = vendorKeyFor(value.kind);
+  // Session-intake behaviors keep the public arm off the table, with the
+  // groups to switch off named in the operator's own vocabulary.
+  const publicBlockingGroups = publicChannelBlockingGroups(capabilities);
 
   return (
     <div className="grid gap-4">
@@ -446,7 +456,16 @@ export function DestinationChooser({
           value="public_mcp"
           title={t("publicMcp.title")}
           description={t("publicMcp.body")}
-        />
+          disabled={publicBlockingGroups.length > 0}
+        >
+          {publicBlockingGroups.length > 0 ? (
+            <span className="text-warning block text-[11px] leading-relaxed">
+              {t("publicMcp.blockedByBehavior", {
+                groups: format.list(publicBlockingGroups.map((group) => tGroups(group))),
+              })}
+            </span>
+          ) : null}
+        </RadioGroupCard>
         {configured.map((integration) => (
           <RadioGroupCard
             key={integration.key}
@@ -478,18 +497,13 @@ export function DestinationChooser({
       ))}
 
       {value.kind === "public_mcp" ? (
-        <div className="border-warning/40 grid gap-3 rounded-lg border px-4 py-4">
+        <div className="border-warning/40 grid gap-1.5 rounded-lg border px-4 py-4">
           <p className="text-warning text-[12px] leading-relaxed font-medium">
             {t("publicMcp.warning")}
           </p>
-          <label className="flex items-start gap-2.5 text-[12px] leading-relaxed">
-            <Checkbox
-              checked={value.publicAcknowledged}
-              onCheckedChange={(checked) => onChange({ publicAcknowledged: checked === true })}
-              className="mt-0.5"
-            />
-            {t("publicMcp.acknowledge")}
-          </label>
+          <p className="text-muted-foreground text-[12px] leading-relaxed">
+            {t("publicMcp.membershipNote")}
+          </p>
         </div>
       ) : null}
 
@@ -548,24 +562,14 @@ export function DestinationChooser({
         </div>
       ) : null}
 
-      {destination !== null && vendorKey !== null ? (
-        <div className="border-border-subtle grid gap-3 rounded-lg border px-4 py-4">
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-            <p className="text-muted-foreground text-[12px] leading-relaxed">
-              {t(`${vendorKey}.membershipNote`)}
-            </p>
-          </div>
-          <label className="flex items-start gap-2.5 text-[12px] leading-relaxed">
-            <Checkbox
-              checked={value.acknowledged}
-              onCheckedChange={(checked) =>
-                onChange({ acknowledged: checked === true }, { keepAck: true })
-              }
-              className="mt-0.5"
-            />
-            {t(`${vendorKey}.acknowledgeLabel`)}
-          </label>
+      {/* Who reaches the service, stated once the destination is complete. The
+          public arm says it in its own warning box above. */}
+      {destination !== null && vendorKey !== null && vendorKey !== "publicMcp" ? (
+        <div className="border-border-subtle flex items-start gap-2.5 rounded-lg border px-4 py-4">
+          <ShieldCheck className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+          <p className="text-muted-foreground text-[12px] leading-relaxed">
+            {t(`${vendorKey}.membershipNote`)}
+          </p>
         </div>
       ) : null}
 
@@ -621,30 +625,24 @@ type ChecklistStep = { id: string; done: boolean };
  * publish gate (`destinationReady`) is a single boolean, which leaves a disabled
  * Continue button with no explanation — especially for the eneo arm, where the
  * missing piece is as often the assistant as the space. This spells the same
- * gate out step by step.
+ * gate out step by step. The MCP arms have no fields, so they get no list.
  */
 function checklistSteps(
   value: DestinationState,
   destination: ServicePublishDestination | null,
 ): ChecklistStep[] {
-  const acknowledged = { id: "acknowledged", done: value.acknowledged };
-  if (value.kind === "direct_mcp") {
-    return [{ id: "destination", done: true }, acknowledged];
-  }
   if (value.kind === "eneo") {
     return [
       { id: "connection", done: Boolean(value.eneoConnectionId) },
       { id: "space", done: Boolean(value.spaceId) },
       // Space-only publishing is a deliberate override, not a skipped step.
       { id: "assistant", done: Boolean(value.assistantId) || value.allowSpaceOnly },
-      acknowledged,
     ];
   }
   if (value.kind === "openwebui") {
     return [
       { id: "connection", done: Boolean(value.owuiConnectionId) },
       { id: "model", done: destination !== null },
-      acknowledged,
     ];
   }
   return [];

@@ -1046,7 +1046,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Publish service channel",
       description:
-        "Publish the service to its destination: mints a dedicated exact-scope grant, persists the intent and access acknowledgment before any external call. destination.kind 'integration' provisions a registry target (a failed call remains visible on lastOperationError; destinations without a direct user surface require an explicit advanced override). destination.kind 'direct_mcp' publishes an inbound-only MCP channel and returns the one-time credential (cleartext + endpoints).",
+        "Publish the service to its destination: mints a dedicated exact-scope grant, persists the intent before any external call. destination.kind 'integration' provisions a registry target (a failed call remains visible on lastOperationError; destinations without a direct user surface require an explicit advanced override). destination.kind 'direct_mcp' publishes an inbound-only MCP channel and returns the one-time credential (cleartext + endpoints).",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -1057,7 +1057,9 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       confirmSummary: (s, i) =>
         i.destination.kind === "integration"
           ? `Publish "${s}" to ${i.destination.presentation.integrationLabel} · ${i.destination.presentation.destinationLabel} with a new dedicated grant.`
-          : `Publish "${s}" as a direct MCP channel with a new dedicated grant (one-time key returned).`,
+          : i.destination.kind === "public_mcp"
+            ? `Publish "${s}" as a PUBLIC anonymous MCP channel — anyone on the internet can call it, no key, no login.`
+            : `Publish "${s}" as a direct MCP channel with a new dedicated grant (one-time key returned).`,
     },
     (authz, s, body) => publishServiceChannelCommand(authz, s, body),
   ),

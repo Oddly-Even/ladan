@@ -149,10 +149,6 @@ export const ServicePublishDestinationSchema = z.discriminatedUnion("kind", [
         "Gated on every attached knowledge space being classified public and on the service " +
         "declaring no session-intake capability (file workbench, audio, ingest).",
     }),
-    acknowledgePublic: z.literal(true).openapi({
-      description:
-        "Distinct confirmation that ANYONE ON THE INTERNET can call this channel — no key, no login.",
-    }),
   }),
   z.object({
     kind: z.literal("integration"),
@@ -171,10 +167,6 @@ export const ServicePublishChannelSchema = z
     destination: ServicePublishDestinationSchema,
     label: z.string().min(1).max(200).optional().openapi({
       description: "Operator-facing channel label. Omit to derive from the destination.",
-    }),
-    acknowledgeAccess: z.literal(true).openapi({
-      description:
-        "Confirmation of who reaches the service: for an integration target, user membership is controlled there, not by Ladan; for direct MCP, anyone holding the key.",
     }),
   })
   .superRefine((input, ctx) => {
@@ -220,13 +212,7 @@ export type ServiceInputChoice = z.infer<typeof ServiceInputChoiceSchema>;
 export const ServiceSetupStateSchema = z.object({
   step: ServiceSetupStepSchema,
   inputChoices: z.array(ServiceInputChoiceSchema).max(4).optional(),
-  publicationDraft: z
-    .object({
-      destination: ServicePublishDestinationSchema,
-      accessAcknowledgedAt: z.string().datetime().optional(),
-      accessAcknowledgedBy: z.string().min(1).optional(),
-    })
-    .optional(),
+  publicationDraft: z.object({ destination: ServicePublishDestinationSchema }).optional(),
 });
 export type ServiceSetupState = z.infer<typeof ServiceSetupStateSchema>;
 
@@ -279,9 +265,6 @@ export const ServiceDirectCreateSchema = z
         "Existing knowledge spaces the service reaches. May be empty for corpus-free behavior (the publish gates still apply).",
     }),
     capabilities: ServiceCapabilitiesSchema.optional(),
-    acknowledgeAccess: z.literal(true).openapi({
-      description: "Confirmation that anyone holding the minted key reaches the service.",
-    }),
   })
   .openapi("ServiceDirectCreate");
 export type ServiceDirectCreate = z.infer<typeof ServiceDirectCreateSchema>;

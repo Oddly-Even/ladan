@@ -1,13 +1,15 @@
 "use client";
 
 /**
- * The Beteende section's three switches — the operator vocabulary (Kunskap /
- * Dataset / Verktyg) over the stored capability list, via the shared group
+ * The Beteende section's switches — the operator vocabulary (one switch per
+ * behavior group) over the stored capability list, via the shared group
  * mapping. Toggling writes the whole group through the update command, which
  * re-syncs every live channel grant, so the policy really does apply
- * everywhere at once. The last enabled group can't be switched off (the
- * schema requires at least one capability) — the reason is shown inline, not
- * as a tooltip.
+ * everywhere at once. Two locks, each with its reason shown inline rather
+ * than as a tooltip: the last enabled group can't be switched off (the schema
+ * requires at least one capability), and session-intake groups can't be
+ * switched on while a public channel is live (the grant behind an anonymous
+ * endpoint would inherit them).
  */
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
@@ -18,7 +20,9 @@ import { Switch } from "@/components/ui/switch";
 import { updateServiceAction } from "@/app/actions/services";
 import {
   SERVICE_CAPABILITY_GROUP_ORDER,
+  SERVICE_CAPABILITY_GROUPS,
   enabledGroups,
+  publicChannelBlockers,
   toggleGroup,
   type ServiceCapabilityGroup,
 } from "@/lib/services/capability-groups";
@@ -27,10 +31,13 @@ import type { Capability } from "@/lib/mcp/tools/capabilities";
 export function ServiceBehaviorSwitches({
   slug,
   capabilities,
+  publicChannelLive,
   disabled = false,
 }: {
   slug: string;
   capabilities: Capability[];
+  /** A live anonymous channel exists — session-intake groups stay off. */
+  publicChannelLive: boolean;
   /** Read-only rendering for operators without update rights. */
   disabled?: boolean;
 }) {
@@ -58,6 +65,10 @@ export function ServiceBehaviorSwitches({
       {SERVICE_CAPABILITY_GROUP_ORDER.map((group) => {
         const checked = on.has(group);
         const lastOn = checked && on.size === 1;
+        const publicLocked =
+          !checked &&
+          publicChannelLive &&
+          publicChannelBlockers(SERVICE_CAPABILITY_GROUPS[group]).length > 0;
         return (
           <div key={group} className="flex items-start justify-between gap-6 px-5 py-4">
             <div className="grid gap-0.5">
@@ -75,13 +86,16 @@ export function ServiceBehaviorSwitches({
                 {lastOn && !disabled ? (
                   <span className="text-foreground/70 block">{t("lastGroupLocked")}</span>
                 ) : null}
+                {publicLocked && !disabled ? (
+                  <span className="text-foreground/70 block">{t("publicChannelLocked")}</span>
+                ) : null}
               </p>
             </div>
             <Switch
               id={`service-behavior-${group}`}
               aria-describedby={`service-behavior-${group}-description`}
               checked={checked}
-              disabled={disabled || busy || lastOn}
+              disabled={disabled || busy || lastOn || publicLocked}
               onCheckedChange={(next) => onToggle(group, next === true)}
             />
           </div>

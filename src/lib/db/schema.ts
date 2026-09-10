@@ -3717,14 +3717,6 @@ export const serviceChannel = pgTable(
     lastOperationAttemptAt: timestamp("last_operation_attempt_at", { withTimezone: true }),
     /** Error from the last external operation. Null after success. */
     lastOperationError: text("last_operation_error"),
-    /**
-     * Operator acknowledgment that end-user membership at the destination is
-     * controlled in the integration (Eneo), not by Ladan. Required before a
-     * managed publish; cleared whenever the destination changes.
-     */
-    accessAcknowledgedAt: timestamp("access_acknowledged_at", { withTimezone: true }),
-    /** Audit-style actor ref of the acknowledging operator (label, not an FK). */
-    accessAcknowledgedBy: text("access_acknowledged_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

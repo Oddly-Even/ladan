@@ -2823,7 +2823,8 @@
         "datasetHint": {
           "text": "{count, plural, one {# dataset or table file is attached} other {# datasets or table files are attached}} to the service's knowledge, but the \"Query datasets\" behavior is off. Without it the service cannot query structured data directly.",
           "cta": "Turn on Query datasets"
-        }
+        },
+        "publicChannelLocked": "Cannot be enabled while the service has a public channel."
       },
       "behaviorSyncNote": "Policy changes update the channels' grants automatically.",
       "channelsTitle": "Channels",
@@ -2952,7 +2953,6 @@
         "model": "Model",
         "generic": "Destination"
       },
-      "accessAcknowledged": "access acknowledged {time} by {actor}",
       "publishErrorLine": "The last channel operation failed: {error}",
       "unpublishChannel": "Unpublish",
       "unpublishChannelHint": "Removes the service from its destination, revokes the grant, and removes the channel.",
@@ -2982,8 +2982,7 @@
           "purpose": "Purpose is written in the operator's own words",
           "audience": "Audience is specified",
           "unambiguous": "Delivery is unambiguous",
-          "destination": "Destination is identified",
-          "access": "Access boundary is acknowledged"
+          "destination": "Destination is identified"
         }
       },
       "editBehaviorNote": "Behaviour, meaning what the service may do, is changed with the switches under Behaviour on the service page.",
@@ -3186,16 +3185,14 @@
         "directMcp": {
           "title": "Direct MCP access",
           "body": "Publishes the service as an MCP channel: a dedicated key and an endpoint URL any AI client can connect to. Nothing is provisioned downstream.",
-          "membershipNote": "Anyone holding the key reaches the service's knowledge. The key is shown once at publish and can be rotated from the service page.",
-          "acknowledgeLabel": "I understand that anyone holding the key reaches the service."
+          "membershipNote": "Anyone holding the key reaches the service's knowledge. The key is shown once at publish and can be rotated from the service page."
         },
         "publicMcp": {
           "title": "Public MCP (no sign-in)",
           "body": "Publishes an anonymous endpoint URL that answers without any key. Requires all content to be classified public and the service to carry no upload capabilities.",
           "warning": "Anyone on the internet can call the channel — no key, no sign-in.",
-          "acknowledge": "I understand the channel becomes open to anyone on the internet.",
           "membershipNote": "No access control happens per call. Unpublishing the channel is the only way to close it.",
-          "acknowledgeLabel": "I understand where user access is controlled."
+          "blockedByBehavior": "Unavailable: switch off {groups} under Behaviour first. A public channel cannot accept uploads."
         },
         "eneo": {
           "body": "Publish to an Eneo space and assistant.",
@@ -3212,7 +3209,6 @@
           "spaceOnlyWarning": "A space-level target has no direct user test surface. Ladan can only open the destination, not start a test.",
           "loadingAssistants": "Fetching assistants …",
           "membershipNote": "Which users reach the service is governed by the Eneo space's membership — Ladan can neither see nor control it. The effective boundary is the Eneo instance's admins: they can enable the service's tools on other spaces too. The channel's check detects that, but after the fact.",
-          "acknowledgeLabel": "I understand that user access is governed on the Eneo side — by the space's membership and by what Eneo's admins enable.",
           "spaceOnlyHint": "Without an assistant no person reaches the service through Eneo — only the system querying the space."
         },
         "openwebui": {
@@ -3229,7 +3225,6 @@
           "baseModelPlaceholder": "Choose a base model",
           "loadingBaseModels": "Fetching base models …",
           "membershipNote": "Which users reach the service is controlled by the model's access in OpenWebUI — Ladan cannot see or control it.",
-          "acknowledgeLabel": "I understand that user access is controlled by the model's access in OpenWebUI.",
           "modelModeLabel": "Model choice"
         },
         "checklist": {
@@ -3240,8 +3235,7 @@
             "connection": "Connection chosen",
             "space": "Space chosen",
             "assistant": "Assistant chosen",
-            "model": "Model chosen",
-            "acknowledged": "Access acknowledged"
+            "model": "Model chosen"
           }
         }
       },
@@ -5337,7 +5331,6 @@
       "runtimePrereqMissing": "This service's behavior needs a default model that is not registered on the deployment ({models}). Register it under Models first.",
       "noDocuments": "Upload at least one document before publishing the service.",
       "noUsableDocuments": "Every uploaded document has failed. Retry at least one document before publishing.",
-      "accessAckRequired": "Acknowledge where user access is controlled before publishing the service.",
       "publicChannelCapability": "A public channel cannot carry upload capabilities ({capabilities}) — anyone on the internet could upload.",
       "publicChannelSensitivity": "Knowledge space \"{collection}\" carries content classified {level}. A public channel can only serve content classified public.",
       "restIntakeRequiresIngest": "REST intake requires the service to have the Maintain knowledge (ingest) capability enabled.",
@@ -5346,7 +5339,6 @@
       "migrationPurposeRequired": "Replace the imported placeholder with the service's real purpose.",
       "migrationAudienceRequired": "Specify who the service is for before confirming the migration.",
       "migrationDestinationRequired": "Identify the managed channel's destination before confirming the migration.",
-      "migrationAccessAckRequired": "Acknowledge where user access is controlled before confirming the migration.",
       "migrationAmbiguousDelivery": "The service has multiple or missing deliveries. Resolve them before confirming the migration.",
       "grantServiceOwned": "This access is a channel of the service \"{service}\" — manage it from the service page.",
       "collectionServiceAttached": "{count, plural, one {This knowledge space belongs to the service {services} — detach it from the service before deleting.} other {This knowledge space belongs to {count} services ({services}) — detach it from the services before deleting.}}",
@@ -5359,7 +5351,8 @@
       "runtimePolicyModelMissing": "The selected {kind} model is not registered. Pick another model, or register it under Providers.",
       "runtimePolicyModelClearance": "The model \"{model}\" runs on a {locality} credential, cleared for content up to {clearance}, but this service's knowledge holds {sensitivity}. Pick a model with the right data residency.",
       "runtimePolicyFloorLowered": "You may raise the authority floor, never lower it below {floor}.",
-      "evalArmNotServiceOwned": "This arm ran on a standalone grant, so there is no service to write the result into. Run the arm against a service channel's grant."
+      "evalArmNotServiceOwned": "This arm ran on a standalone grant, so there is no service to write the result into. Run the arm against a service channel's grant.",
+      "publicChannelCapabilityLive": "The service has a public channel. Unpublish it before enabling {capabilities}."
     },
     "invalidPiiSafeValue": "{kind, select, email {Not a valid email address.} personnummer {Not a valid personnummer.} samordningsnummer {Not a valid samordningsnummer.} other {Not a valid value.}}",
     "templateNotFound": "Template not found.",

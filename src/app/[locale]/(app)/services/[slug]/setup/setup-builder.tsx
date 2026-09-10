@@ -90,7 +90,6 @@ import {
 import {
   buildDestination,
   DestinationChooser,
-  destinationNeedsSurface,
   destinationReady,
   destinationStateFromDraft,
   type DestinationIntegrationOption,
@@ -174,13 +173,10 @@ export function SetupBuilder(props: Props) {
   const t = useTranslations("Services.builder");
   const router = useRouter();
 
-  const persistedDraft = props.setupState?.publicationDraft;
-  const persistedDestination = persistedDraft?.destination;
-  const persistedAck = persistedDraft?.accessAcknowledgedAt !== undefined;
+  const persistedDestination = props.setupState?.publicationDraft?.destination;
   const persistedDestinationComplete =
-    persistedAck &&
     persistedDestination !== undefined &&
-    !destinationNeedsSurface(persistedDestination);
+    destinationReady(persistedDestination, props.capabilities);
   const requestedStep = props.setupState?.step ?? "inputs";
   const initialStep: StepId =
     requestedStep === "review" && !persistedDestinationComplete ? "destination" : requestedStep;
@@ -188,7 +184,7 @@ export function SetupBuilder(props: Props) {
 
   // Destination-choice state — persisted as the setup draft, committed at publish.
   const [dest, setDest] = useState<DestinationState>(() =>
-    destinationStateFromDraft(persistedDestination, persistedAck, props.integrations, props.name),
+    destinationStateFromDraft(persistedDestination, props.integrations, props.name),
   );
 
   const [inputChoices, setInputChoices] = useState<ServiceInputChoice[]>(
@@ -201,35 +197,15 @@ export function SetupBuilder(props: Props) {
       await saveServiceSetupStateAction(props.slug, {
         step: nextStep,
         ...(nextChoices.length > 0 ? { inputChoices: nextChoices } : {}),
-        ...(destination
-          ? {
-              publicationDraft: {
-                destination,
-                ...(nextDest.acknowledged
-                  ? {
-                      accessAcknowledgedAt: new Date().toISOString(),
-                      accessAcknowledgedBy: "operator",
-                    }
-                  : {}),
-              },
-            }
-          : {}),
+        ...(destination ? { publicationDraft: { destination } } : {}),
       });
     },
     [props.slug],
   );
 
-  /**
-   * Update the choice + persist in one step. Any change to the destination
-   * invalidates the acknowledgment (`keepAck` is only for the ack toggle
-   * itself), mirroring the "changing the destination re-asks" rule.
-   */
-  function updateDest(patch: Partial<DestinationState>, opts: { keepAck?: boolean } = {}) {
-    const next: DestinationState = {
-      ...dest,
-      ...patch,
-      acknowledged: opts.keepAck ? (patch.acknowledged ?? dest.acknowledged) : false,
-    };
+  /** Update the choice + persist in one step. */
+  function updateDest(patch: Partial<DestinationState>) {
+    const next: DestinationState = { ...dest, ...patch };
     setDest(next);
     void persistSetup(step, next, inputChoices);
   }
@@ -278,7 +254,7 @@ export function SetupBuilder(props: Props) {
   const currentIndex = STEPS.indexOf(step);
 
   const destinationValue = buildDestination(dest, props.slug);
-  const canLeaveDestination = destinationReady(destinationValue, dest.acknowledged);
+  const canLeaveDestination = destinationReady(destinationValue, props.capabilities);
 
   // The publish precondition, evaluated at the step that can still fix it.
   // Mirrors the server gate: indexed source documents and genuinely queued
@@ -351,6 +327,7 @@ export function SetupBuilder(props: Props) {
               slug={props.slug}
               canPublish={props.canPublish}
               integrations={props.integrations}
+              capabilities={props.capabilities}
               dest={dest}
               onChange={updateDest}
               destinationValue={destinationValue}
@@ -362,7 +339,6 @@ export function SetupBuilder(props: Props) {
             <ReviewStep
               {...props}
               destination={destinationValue}
-              acknowledged={dest.acknowledged}
               hasKnowledgeContent={hasKnowledgeContent}
               onBack={() => goToStep("destination")}
               onFixKnowledge={() => goToStep("inputs")}
@@ -962,7 +938,8 @@ function BehaviorStep({
         <p className="text-muted-foreground text-[12px] leading-relaxed">{t("lede")}</p>
       </Card>
       <DatasetCapabilityHint slug={slug} capabilities={capabilities} count={tabularSignalCount} />
-      <ServiceBehaviorSwitches slug={slug} capabilities={capabilities} />
+      {/* A draft under construction has no live channel yet, public or not. */}
+      <ServiceBehaviorSwitches slug={slug} capabilities={capabilities} publicChannelLive={false} />
       <p className="text-muted-foreground text-[12px] leading-relaxed">{t("attachmentsNote")}</p>
       <StepFooter onBack={onBack}>
         <Button onClick={onContinue}>
@@ -982,8 +959,9 @@ type DestinationStepProps = {
   slug: string;
   canPublish: boolean;
   integrations: SetupIntegrationOption[];
+  capabilities: Capability[];
   dest: DestinationState;
-  onChange: (patch: Partial<DestinationState>, opts?: { keepAck?: boolean }) => void;
+  onChange: (patch: Partial<DestinationState>) => void;
   destinationValue: ServicePublishDestination | null;
   onBack: () => void;
   onContinue: () => void;
@@ -1011,6 +989,7 @@ function DestinationStep(p: DestinationStepProps) {
         <DestinationChooser
           serviceSlug={p.slug}
           integrations={p.integrations}
+          capabilities={p.capabilities}
           value={p.dest}
           onChange={p.onChange}
           returnHref={`/services/${p.slug}/setup`}
@@ -1020,7 +999,7 @@ function DestinationStep(p: DestinationStepProps) {
       <StepFooter onBack={p.onBack}>
         <Button
           onClick={p.onContinue}
-          disabled={!destinationReady(p.destinationValue, p.dest.acknowledged)}
+          disabled={!destinationReady(p.destinationValue, p.capabilities)}
         >
           {t("continue")}
           <ArrowRight className="size-3.5" aria-hidden />
@@ -1037,7 +1016,6 @@ function DestinationStep(p: DestinationStepProps) {
 function ReviewStep(
   props: Props & {
     destination: ServicePublishDestination | null;
-    acknowledged: boolean;
     hasKnowledgeContent: boolean;
     onBack: () => void;
     /** Jumps back to the step that can actually fix missing knowledge. */
@@ -1054,7 +1032,7 @@ function ReviewStep(
   // An ephemeral file analysis has nothing to attach and nothing to index.
   const needsCorpus = requiresCollections(props.capabilities);
   const inputReady = (!needsCorpus && props.capabilities.length > 0) || props.hasKnowledgeContent;
-  const readyToPublish = destinationReady(props.destination, props.acknowledged) && inputReady;
+  const readyToPublish = destinationReady(props.destination, props.capabilities) && inputReady;
 
   const destinationLabel =
     props.destination === null
@@ -1071,10 +1049,7 @@ function ReviewStep(
     setPublishing(true);
     void (async () => {
       try {
-        const result = await publishServiceChannelAction(props.slug, {
-          destination,
-          acknowledgeAccess: true,
-        });
+        const result = await publishServiceChannelAction(props.slug, { destination });
         if (result.credential) {
           // Show-once reveal — navigation happens when the operator closes it.
           setCredential({

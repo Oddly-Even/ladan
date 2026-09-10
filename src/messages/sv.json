@@ -2798,7 +2798,8 @@
         "datasetHint": {
           "text": "{count, plural, one {# dataset eller tabellfil är kopplad} other {# dataset eller tabellfiler är kopplade}} till tjänstens kunskap, men beteendet \"Fråga datamängder\" är avstängt. Utan det kan tjänsten inte ställa direktfrågor mot strukturerad data.",
           "cta": "Slå på Fråga datamängder"
-        }
+        },
+        "publicChannelLocked": "Kan inte aktiveras medan tjänsten har en publik kanal."
       },
       "behaviorSyncNote": "Policyändringar uppdaterar kanalernas åtkomster automatiskt.",
       "channelsTitle": "Kanaler",
@@ -2927,7 +2928,6 @@
         "model": "Modell",
         "generic": "Destination"
       },
-      "accessAcknowledged": "åtkomst bekräftad {time} av {actor}",
       "publishErrorLine": "Senaste kanalåtgärden misslyckades: {error}",
       "unpublishChannel": "Avpublicera",
       "unpublishChannelHint": "Tar bort tjänsten från destinationen, återkallar åtkomsten och tar bort kanalen.",
@@ -2957,8 +2957,7 @@
           "purpose": "Syftet är beskrivet med egna ord",
           "audience": "Målgruppen är angiven",
           "unambiguous": "Leveransen är entydig",
-          "destination": "Destinationen är identifierad",
-          "access": "Åtkomstgränsen är bekräftad"
+          "destination": "Destinationen är identifierad"
         }
       },
       "editBehaviorNote": "Beteende, alltså vad tjänsten får göra, ändras med reglagen under Beteende på tjänstesidan.",
@@ -3161,16 +3160,14 @@
         "directMcp": {
           "title": "Direkt MCP-åtkomst",
           "body": "Publicerar tjänsten som en MCP-kanal: en dedikerad nyckel och en endpoint-URL som valfri AI-klient kan anslutas till. Inget provisioneras nedströms.",
-          "membershipNote": "Alla som har nyckeln når tjänstens kunskap. Nyckeln visas en gång vid publicering och kan roteras från tjänstesidan.",
-          "acknowledgeLabel": "Jag förstår att alla som har nyckeln når tjänsten."
+          "membershipNote": "Alla som har nyckeln når tjänstens kunskap. Nyckeln visas en gång vid publicering och kan roteras från tjänstesidan."
         },
         "publicMcp": {
           "title": "Publik MCP (utan inloggning)",
           "body": "Publicerar en anonym endpoint-URL som svarar utan nyckel. Kräver att allt innehåll är klassat som publikt och att tjänsten saknar uppladdningsförmågor.",
           "warning": "Vem som helst på internet kan anropa kanalen — ingen nyckel, ingen inloggning.",
-          "acknowledge": "Jag förstår att kanalen blir öppen för vem som helst på internet.",
           "membershipNote": "Ingen åtkomstkontroll sker vid anrop. Att avpublicera kanalen är enda sättet att stänga den.",
-          "acknowledgeLabel": "Jag förstår var användarnas åtkomst styrs."
+          "blockedByBehavior": "Kan inte väljas: stäng av {groups} under Beteende först. En publik kanal får inte ta emot uppladdningar."
         },
         "eneo": {
           "body": "Publicera till en Eneo-yta och assistent.",
@@ -3187,7 +3184,6 @@
           "spaceOnlyWarning": "Publicering på ytnivå saknar ett direkt testgränssnitt för användaren. Tjänsten kan bara öppna destinationen, inte starta ett test.",
           "loadingAssistants": "Hämtar assistenter …",
           "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-ytan — Ladan kan inte se eller styra det. Den faktiska gränsen är Eneo-instansens administratörer: de kan aktivera tjänstens verktyg även på andra ytor. Kanalens kontroll upptäcker det, men i efterhand.",
-          "acknowledgeLabel": "Jag förstår att användaråtkomsten styrs på Eneo-sidan — av ytans medlemskap och av vad Eneos administratörer aktiverar.",
           "spaceOnlyHint": "Utan assistent når ingen människa tjänsten via Eneo — bara systemet som frågar ytan."
         },
         "openwebui": {
@@ -3204,7 +3200,6 @@
           "baseModelPlaceholder": "Välj basmodell",
           "loadingBaseModels": "Hämtar basmodeller …",
           "membershipNote": "Vilka användare som når tjänsten styrs av modellens åtkomst i OpenWebUI — Ladan kan inte se eller styra det.",
-          "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av modellens åtkomst i OpenWebUI.",
           "modelModeLabel": "Modellval"
         },
         "checklist": {
@@ -3215,8 +3210,7 @@
             "connection": "Anslutning vald",
             "space": "Yta vald",
             "assistant": "Assistent vald",
-            "model": "Modell vald",
-            "acknowledged": "Åtkomsten bekräftad"
+            "model": "Modell vald"
           }
         }
       },
@@ -5337,7 +5331,6 @@
       "runtimePrereqMissing": "Tjänstens beteende kräver en standardmodell som inte är registrerad på driftsättningen ({models}). Registrera den under Modeller först.",
       "noDocuments": "Ladda upp minst ett dokument innan tjänsten publiceras.",
       "noUsableDocuments": "Alla uppladdade dokument har misslyckats. Försök igen med minst ett dokument innan publicering.",
-      "accessAckRequired": "Bekräfta var användarnas åtkomst styrs innan tjänsten publiceras.",
       "publicChannelCapability": "En publik kanal kan inte ha uppladdningsförmågor ({capabilities}) — vem som helst på internet skulle kunna ladda upp.",
       "publicChannelSensitivity": "Kunskapsytan \"{collection}\" innehåller material klassat som {level}. En publik kanal kan bara servera innehåll klassat som publikt.",
       "restIntakeRequiresIngest": "REST-intag kräver att tjänsten har förmågan Underhålla kunskap (ingest) aktiverad.",
@@ -5346,7 +5339,6 @@
       "migrationPurposeRequired": "Ersätt den importerade platshållaren med tjänstens verkliga syfte.",
       "migrationAudienceRequired": "Ange vem tjänsten är till för innan migreringen bekräftas.",
       "migrationDestinationRequired": "Identifiera den hanterade kanalens destination innan migreringen bekräftas.",
-      "migrationAccessAckRequired": "Bekräfta var användarnas åtkomst styrs innan migreringen bekräftas.",
       "migrationAmbiguousDelivery": "Tjänsten har flera eller saknade leveranser. Lös leveranserna innan migreringen bekräftas.",
       "grantServiceOwned": "Denna åtkomst är en kanal för tjänsten \"{service}\" — hantera den från tjänstesidan.",
       "collectionServiceAttached": "{count, plural, one {Kunskapsytan tillhör tjänsten {services} — koppla bort den från tjänsten innan den tas bort.} other {Kunskapsytan tillhör {count} tjänster ({services}) — koppla bort den från tjänsterna innan den tas bort.}}",
@@ -5359,7 +5351,8 @@
       "runtimePolicyModelMissing": "Den valda {kind}-modellen finns inte registrerad. Välj en annan modell eller registrera den under Leverantörer.",
       "runtimePolicyModelClearance": "Modellen \"{model}\" körs på en {locality}-uppgift som är godkänd för innehåll till och med {clearance}, men tjänstens kunskap innehåller {sensitivity}. Välj en modell med rätt datahemvist.",
       "runtimePolicyFloorLowered": "Du kan höja auktoritetsgolvet, aldrig sänka det under {floor}.",
-      "evalArmNotServiceOwned": "Den här armen kördes på en fristående åtkomst och har därför ingen tjänst att skriva in resultatet i. Kör armen mot en tjänstekanals åtkomst."
+      "evalArmNotServiceOwned": "Den här armen kördes på en fristående åtkomst och har därför ingen tjänst att skriva in resultatet i. Kör armen mot en tjänstekanals åtkomst.",
+      "publicChannelCapabilityLive": "Tjänsten har en publik kanal. Avpublicera den innan du aktiverar {capabilities}."
     },
     "invalidPiiSafeValue": "{kind, select, email {Ogiltig e-postadress.} personnummer {Ogiltigt personnummer.} samordningsnummer {Ogiltigt samordningsnummer.} other {Ogiltigt värde.}}",
     "templateNotFound": "Mallen hittades inte.",

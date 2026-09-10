@@ -417,7 +417,6 @@ describe("publication is gated on the SERVICE's resolved policy", () => {
     await expect(
       publishServiceChannelCommand(admin(), "motsagelse", {
         destination: { kind: "direct_mcp" },
-        acknowledgeAccess: true,
       }),
     ).rejects.toMatchObject({ code: "RUNTIME_PREREQ_MISSING" });
   });
@@ -432,7 +431,6 @@ describe("publication is gated on the SERVICE's resolved policy", () => {
 
     const result = await publishServiceChannelCommand(admin(), "lagad", {
       destination: { kind: "direct_mcp" },
-      acknowledgeAccess: true,
     });
     expect(result.credential?.cleartext).toBeTruthy();
     expect(credentialId).toBeTruthy();

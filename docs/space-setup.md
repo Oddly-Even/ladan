@@ -12,8 +12,8 @@ To deliver a package, attach it to a service and publish from the service page.
 The proposal commands in `src/lib/commands/space-setup.ts` may still help a
 technical operator or management MCP client suggest a collection and source
 set. Applying a proposal creates only the knowledge package. Delivery intent,
-least-privilege grants, access acknowledgment, synchronization, testing, and
-repair belong to the Service aggregate.
+least-privilege grants, synchronization, testing, and repair belong to the
+Service aggregate.
 
 The former goal-funnel UI, split-button launchers, and its grant/endpoint phases
 were removed so Ladan has one normal delivery workflow.

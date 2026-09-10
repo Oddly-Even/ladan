@@ -258,7 +258,6 @@ function eneoInput(
       },
       ...(opts.assistantId ? {} : { allowTargetWithoutUserSurface: true as const }),
     },
-    acknowledgeAccess: true as const,
     ...(opts.label ? { label: opts.label } : {}),
   };
 }
@@ -287,8 +286,6 @@ describe("publishServiceChannelCommand", () => {
       connectionId,
       space: { mode: "existing", spaceId: spaceUuid },
     });
-    expect(channel.accessAcknowledgedAt).not.toBeNull();
-    expect(channel.accessAcknowledgedBy).toBe("user-admin");
     expect(channel.lastOperationAttemptAt).not.toBeNull();
     expect(channel.lastOperationError).toBeNull();
     expect(await findBindingForGrant(channel.apiKeyId)).not.toBeNull();
@@ -429,19 +426,8 @@ describe("publishServiceChannelCommand", () => {
       preset: "fileAnalysis",
     });
 
-    // No shortcut past consent. The typed schema pins `acknowledgeAccess` to
-    // literal `true`, so this cast exercises the command's own runtime gate —
-    // the backstop that catches an untyped MCP/REST caller.
-    await expect(
-      publishServiceChannelCommand(admin(), detail.slug, {
-        destination: { kind: "direct_mcp" },
-        acknowledgeAccess: false,
-      } as unknown as Parameters<typeof publishServiceChannelCommand>[2]),
-    ).rejects.toThrow(/ACCESS_ACK_REQUIRED/);
-
     const { credential } = await publishServiceChannelCommand(admin(), detail.slug, {
       destination: { kind: "direct_mcp" },
-      acknowledgeAccess: true,
     });
     expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
 
@@ -465,7 +451,7 @@ describe("publishServiceChannelCommand", () => {
     const { detail: published, credential } = await publishServiceChannelCommand(
       admin(),
       detail.slug,
-      { destination: { kind: "direct_mcp" }, acknowledgeAccess: true },
+      { destination: { kind: "direct_mcp" } },
     );
 
     expect(published.channels).toHaveLength(1);
@@ -591,12 +577,12 @@ describe("publishServiceChannelCommand", () => {
     );
   });
 
-  it("persists the exact setup step and clears acknowledgment with a replacement draft", async () => {
+  it("persists the exact setup step and replaces the destination draft", async () => {
     const detail = await createServiceDraftCommand(admin(), {
       name: "Återupptagbar",
       purpose: "Kan återupptas efter omladdning",
     });
-    const acknowledged = await saveServiceSetupStateCommand(admin(), detail.slug, {
+    const saved = await saveServiceSetupStateCommand(admin(), detail.slug, {
       step: "review",
       publicationDraft: {
         destination: {
@@ -613,12 +599,12 @@ describe("publishServiceChannelCommand", () => {
             surfaceLabel: "Assistant A",
           },
         },
-        accessAcknowledgedAt: new Date().toISOString(),
-        accessAcknowledgedBy: "ignored-client-value",
       },
     });
-    expect(acknowledged.setupState?.step).toBe("review");
-    expect(acknowledged.setupState?.publicationDraft?.accessAcknowledgedBy).toBe("user-admin");
+    expect(saved.setupState?.step).toBe("review");
+    expect(saved.setupState?.publicationDraft?.destination).toMatchObject({
+      target: { space: { spaceId: "space-a" } },
+    });
 
     const changed = await saveServiceSetupStateCommand(admin(), detail.slug, {
       step: "destination",
@@ -640,8 +626,9 @@ describe("publishServiceChannelCommand", () => {
       },
     });
     expect(changed.setupState?.step).toBe("destination");
-    expect(changed.setupState?.publicationDraft?.accessAcknowledgedAt).toBeUndefined();
-    expect(changed.setupState?.publicationDraft?.accessAcknowledgedBy).toBeUndefined();
+    expect(changed.setupState?.publicationDraft?.destination).toMatchObject({
+      target: { space: { spaceId: "space-b" } },
+    });
   });
 
   it("resolves assistant and space-only launch actions without leaking Eneo URLs into Services", async () => {
@@ -935,7 +922,6 @@ describe("the direct-access quick create", () => {
       name: "Skript-nyckeln",
       collectionIds: [collectionId],
       capabilities: ["knowledge"],
-      acknowledgeAccess: true,
     });
     expect(detail.collections.map((c) => c.collectionId)).toEqual([collectionId]);
     expect(detail.capabilityScope).toEqual(["knowledge"]);
@@ -961,7 +947,6 @@ describe("the direct-access quick create", () => {
         name: "För bred",
         collectionIds: [collectionId],
         capabilities: ["knowledge"],
-        acknowledgeAccess: true,
       }),
     ).rejects.toThrow(/outside the minting key/);
   });
@@ -972,7 +957,6 @@ describe("channel diagnosis", () => {
     const slug = await draftWithKnowledge();
     const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
       destination: { kind: "direct_mcp" },
-      acknowledgeAccess: true,
     });
     const channel = detail.channels[0]!;
 
@@ -1068,13 +1052,11 @@ describe("direct MCP publication", () => {
 
     const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
       destination: { kind: "direct_mcp" },
-      acknowledgeAccess: true,
     });
 
     const channel = detail.channels[0]!;
     expect(channel.mode).toBe("direct_mcp");
     expect(channel.publicationTarget).toBeNull();
-    expect(channel.accessAcknowledgedAt).not.toBeNull();
     expect(channel.lastOperationError).toBeNull();
     expect(await findBindingForGrant(channel.apiKeyId)).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -1105,7 +1087,6 @@ describe("direct MCP publication", () => {
     // until the first sync.
     const { detail } = await publishServiceChannelCommand(admin(), slug, {
       destination: { kind: "direct_mcp" },
-      acknowledgeAccess: true,
     });
     const channel = detail.channels[0]!;
     const born = await loadApiKeyWithScope(channel.apiKeyId);
@@ -1129,7 +1110,6 @@ describe("REST intake on a service channel", () => {
     await updateServiceCommand(admin(), slug, { capabilities: ["knowledge", "ingest"] });
     const { detail } = await publishServiceChannelCommand(admin(), slug, {
       destination: { kind: "direct_mcp" },
-      acknowledgeAccess: true,
     });
     const spaceId = detail.collections[0]!.collectionId;
     const [push] = await db
@@ -1163,7 +1143,6 @@ describe("REST intake on a service channel", () => {
     const slug = await draftWithKnowledge();
     const { detail } = await publishServiceChannelCommand(admin(), slug, {
       destination: { kind: "direct_mcp" },
-      acknowledgeAccess: true,
     });
     await expect(
       setServiceChannelRestIntakeCommand(admin(), slug, {
@@ -1189,8 +1168,7 @@ describe("REST intake on a service channel", () => {
     // the credential-mode rejection fires first and is what this pins.
     const slug = await draftWithKnowledge();
     const { detail } = await publishServiceChannelCommand(admin(), slug, {
-      destination: { kind: "public_mcp", acknowledgePublic: true },
-      acknowledgeAccess: true,
+      destination: { kind: "public_mcp" },
     });
     await expect(
       setServiceChannelRestIntakeCommand(admin(), slug, {
@@ -1202,10 +1180,7 @@ describe("REST intake on a service channel", () => {
 });
 
 describe("public MCP publication", () => {
-  const PUBLIC_INPUT = {
-    destination: { kind: "public_mcp", acknowledgePublic: true },
-    acknowledgeAccess: true,
-  } as const;
+  const PUBLIC_INPUT = { destination: { kind: "public_mcp" } } as const;
 
   it("publishes an anonymous channel: credential_mode none, URL-only reveal, bearer never handed out", async () => {
     const slug = await draftWithKnowledge();
@@ -1227,6 +1202,32 @@ describe("public MCP publication", () => {
     await expect(publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT)).rejects.toThrow(
       /session-intake/,
     );
+  });
+
+  it("locks session-intake capabilities while a public channel is live — the gate in reverse", async () => {
+    const slug = await draftWithKnowledge();
+    await publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT);
+
+    // The sync would re-stamp the anonymous grant with the new set, so the
+    // update refuses before any write. Read-shaped bundles stay editable.
+    await expect(
+      updateServiceCommand(admin(), slug, { capabilities: ["knowledge", "file_workbench"] }),
+    ).rejects.toThrow(/live public channel/);
+    await expect(
+      updateServiceCommand(admin(), slug, { capabilities: ["knowledge", "audio"] }),
+    ).rejects.toThrow(/live public channel/);
+    const updated = await updateServiceCommand(admin(), slug, {
+      capabilities: ["knowledge", "tabular"],
+    });
+    expect(updated.capabilityScope).toEqual(["knowledge", "tabular"]);
+
+    // Once the public channel is gone the lock lifts.
+    const detail = await loadServiceBySlug(slug);
+    await unpublishServiceChannelCommand(admin(), slug, detail!.channels[0]!.apiKeyId);
+    const reopened = await updateServiceCommand(admin(), slug, {
+      capabilities: ["knowledge", "file_workbench"],
+    });
+    expect(reopened.capabilityScope).toContain("file_workbench");
   });
 
   it("refuses content classified above public — the space's high-water mark decides", async () => {
@@ -1346,7 +1347,6 @@ describe("OpenWebUI publication", () => {
         },
         presentation: { integrationLabel: "OpenWebUI", destinationLabel: "Kolada-assistenten" },
       },
-      acknowledgeAccess: true,
     });
 
     expect(credential).toBeNull();
@@ -1383,7 +1383,6 @@ describe("the channel's credential mode", () => {
 
     const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
       destination: { kind: "direct_mcp" },
-      acknowledgeAccess: true,
     });
     expect(detail.channels).toHaveLength(1);
     const [row] = await db.select().from(serviceChannel);

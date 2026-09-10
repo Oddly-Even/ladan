@@ -3,8 +3,7 @@
 /**
  * Review banner for a migrated service — adopted from a live grant, so its
  * declaration is imported, not authored. It stays in `attention` until an
- * operator confirms that purpose, audience, access, and destination are
- * right. Confirming is one audited operation.
+ * operator confirms that purpose, audience, and destination are right. Confirming is one audited operation.
  */
 import { useState } from "react";
 import { Check, CircleCheck, CircleDashed, Import } from "lucide-react";
@@ -26,7 +25,6 @@ export function MigrationReviewCard({
     audience: boolean;
     unambiguous: boolean;
     destination: boolean;
-    access: boolean;
   };
 }) {
   const t = useTranslations("Services.detail.migration");

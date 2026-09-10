@@ -48,8 +48,6 @@ export type ServiceDetail = ServiceRow & {
     lastOperation: "publish" | "sync" | "unpublish" | null;
     lastOperationAttemptAt: Date | null;
     lastOperationError: string | null;
-    accessAcknowledgedAt: Date | null;
-    accessAcknowledgedBy: string | null;
     createdAt: Date;
   }[];
 };
@@ -142,8 +140,6 @@ export async function listServiceDetails(opts?: {
         lastOperation: serviceChannel.lastOperation,
         lastOperationAttemptAt: serviceChannel.lastOperationAttemptAt,
         lastOperationError: serviceChannel.lastOperationError,
-        accessAcknowledgedAt: serviceChannel.accessAcknowledgedAt,
-        accessAcknowledgedBy: serviceChannel.accessAcknowledgedBy,
         createdAt: serviceChannel.createdAt,
       })
       .from(serviceChannel)
@@ -252,8 +248,6 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
         lastOperation: serviceChannel.lastOperation,
         lastOperationAttemptAt: serviceChannel.lastOperationAttemptAt,
         lastOperationError: serviceChannel.lastOperationError,
-        accessAcknowledgedAt: serviceChannel.accessAcknowledgedAt,
-        accessAcknowledgedBy: serviceChannel.accessAcknowledgedBy,
         createdAt: serviceChannel.createdAt,
       })
       .from(serviceChannel)
@@ -485,8 +479,6 @@ export async function attachServiceChannel(
     credentialMode?: ServiceChannelCredentialMode;
     publicationTarget?: ProvisionGrantTarget | null;
     publicationPresentation?: ServicePublicationPresentation | null;
-    accessAcknowledgedAt?: Date | null;
-    accessAcknowledgedBy?: string | null;
   },
 ): Promise<{ id: string; channelRef: string }> {
   const [row] = await db
@@ -500,8 +492,8 @@ export async function attachServiceChannel(
 }
 
 /**
- * Update a channel's publication bookkeeping (intent, attempt/error stamps,
- * acknowledgment). Undefined fields are left untouched; explicit nulls clear.
+ * Update a channel's publication bookkeeping (intent, attempt/error stamps).
+ * Undefined fields are left untouched; explicit nulls clear.
  */
 export async function updateServiceChannel(
   serviceId: string,
@@ -516,8 +508,6 @@ export async function updateServiceChannel(
     lastOperation: "publish" | "sync" | "unpublish" | null;
     lastOperationAttemptAt: Date | null;
     lastOperationError: string | null;
-    accessAcknowledgedAt: Date | null;
-    accessAcknowledgedBy: string | null;
   }>,
 ): Promise<boolean> {
   const rows = await db

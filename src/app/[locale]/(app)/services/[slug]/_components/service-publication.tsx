@@ -40,6 +40,7 @@ import {
   type DestinationState,
 } from "./destination-chooser";
 import { CredentialRevealDialog, type RevealedCredential } from "./credential-reveal-dialog";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
 
 export type PublishIntegrationOption = DestinationIntegrationOption;
 
@@ -85,11 +86,14 @@ export function PublishChannelDialog({
   slug,
   serviceName,
   integrations,
+  capabilities,
   variant = "default",
 }: {
   slug: string;
   serviceName: string;
   integrations: PublishIntegrationOption[];
+  /** The service's declared behavior — decides whether the public arm is offered. */
+  capabilities: Capability[];
   variant?: "default" | "link";
 }) {
   const tPub = useTranslations("Services.detail.publication");
@@ -102,15 +106,10 @@ export function PublishChannelDialog({
   const [credential, setCredential] = useState<RevealedCredential | null>(null);
 
   const destination = buildDestination(dest, slug);
-  const ready = destinationReady(destination, dest.acknowledged);
+  const ready = destinationReady(destination, capabilities);
 
-  /** Any change to the destination invalidates the access acknowledgment. */
-  function updateDest(patch: Partial<DestinationState>, opts: { keepAck?: boolean } = {}) {
-    setDest((current) => ({
-      ...current,
-      ...patch,
-      acknowledged: opts.keepAck ? (patch.acknowledged ?? current.acknowledged) : false,
-    }));
+  function updateDest(patch: Partial<DestinationState>) {
+    setDest((current) => ({ ...current, ...patch }));
   }
 
   function publish() {
@@ -118,10 +117,7 @@ export function PublishChannelDialog({
     setPublishing(true);
     void (async () => {
       try {
-        const result = await publishServiceChannelAction(slug, {
-          destination,
-          acknowledgeAccess: true,
-        });
+        const result = await publishServiceChannelAction(slug, { destination });
         if (result.credential) {
           // Show-once reveal takes over; the sheet closes behind it.
           setCredential({
@@ -179,6 +175,7 @@ export function PublishChannelDialog({
             <DestinationChooser
               serviceSlug={slug}
               integrations={integrations}
+              capabilities={capabilities}
               value={dest}
               onChange={updateDest}
               returnHref={`/services/${slug}`}

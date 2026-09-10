@@ -14,6 +14,8 @@ import {
   SERVICE_CAPABILITY_GROUPS,
   SERVICE_CAPABILITY_GROUP_ORDER,
   enabledGroups,
+  publicChannelBlockers,
+  publicChannelBlockingGroups,
   toggleGroup,
 } from "@/lib/services/capability-groups";
 
@@ -69,5 +71,25 @@ describe("toggleGroup", () => {
         }
       }
     }
+  });
+});
+
+describe("publicChannelBlockingGroups", () => {
+  it("names the session-intake groups in operator vocabulary, and nothing else", () => {
+    expect(publicChannelBlockingGroups(["knowledge", "file_workbench"])).toEqual(["analyzeFiles"]);
+    expect(publicChannelBlockingGroups(["audio"])).toEqual(["transcribeAudio"]);
+    expect(publicChannelBlockingGroups(["ingest"])).toEqual(["maintainKnowledge"]);
+    expect(publicChannelBlockingGroups(["knowledge", "tabular", "dataportal"])).toEqual([]);
+  });
+
+  it("follows the display order when several groups block", () => {
+    expect(publicChannelBlockers(["ingest", "file_workbench"])).toEqual([
+      "ingest",
+      "file_workbench",
+    ]);
+    expect(publicChannelBlockingGroups(["ingest", "file_workbench"])).toEqual([
+      "analyzeFiles",
+      "maintainKnowledge",
+    ]);
   });
 });

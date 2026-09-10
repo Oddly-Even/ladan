@@ -97,9 +97,9 @@ import { slugify } from "@/lib/text/slug";
 import {
   IMPLICIT_CAPABILITIES,
   isExplicitOnlyCapability,
-  PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES,
   type Capability,
 } from "@/lib/mcp/tools/capabilities";
+import { publicChannelBlockers } from "@/lib/services/capability-groups";
 import { collectionMaxSensitivity } from "@/lib/confidentiality/sql";
 import { actorFields } from "./audit";
 import { assertWithinCallerCeiling, createApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
@@ -129,7 +129,6 @@ import {
 } from "@/lib/services/channel-upstream";
 import type { ServiceChannelCredentialMode } from "@/lib/schemas/service";
 import {
-  resolveServiceAccessBoundaryGuidance,
   serviceEndpointAuthModes,
   serviceUserSurfaceRequirement,
 } from "@/lib/integrations/registry";
@@ -209,6 +208,20 @@ export async function updateServiceCommand(
           capabilities: patch.capabilities as Capability[],
           surfaces: ["mcp"],
         });
+        // The publish gate in reverse: a live anonymous channel would inherit
+        // the new capability set through the sync below, so session intake
+        // may not be switched on while one exists.
+        const intake = publicChannelBlockers(patch.capabilities as Capability[]);
+        const publicLive = existing.channels.some(
+          (channel) => channel.credentialMode === "none" && !channel.grantRevoked,
+        );
+        if (intake.length > 0 && publicLive) {
+          throw new ServiceCommandError(
+            "PUBLIC_CHANNEL_CAPABILITY_LIVE",
+            { capabilities: intake.join(", ") },
+            `the service has a live public channel — unpublish it before enabling session-intake capabilities (${intake.join(", ")})`,
+          );
+        }
       }
       const row = await updateService(existing.id, normalized);
       if (!row) throw serviceNotFound(slug);
@@ -728,17 +741,7 @@ export async function saveServiceSetupStateCommand(
       params: { slug, ...input },
     },
     async () => {
-      const setupState = input.publicationDraft?.accessAcknowledgedAt
-        ? {
-            ...input,
-            publicationDraft: {
-              ...input.publicationDraft,
-              accessAcknowledgedAt: new Date().toISOString(),
-              accessAcknowledgedBy: authz.actorRef ?? "operator",
-            },
-          }
-        : input;
-      const row = await saveServiceSetupState(existing.id, setupState);
+      const row = await saveServiceSetupState(existing.id, input);
       if (!row) throw serviceNotFound(slug);
       return requireService(slug);
     },
@@ -825,9 +828,9 @@ export type ServicePublishResult = {
  *
  *  1. Mint a DEDICATED grant scoped to exactly the service's collections and
  *     capabilities (least privilege; never widens or reuses an existing grant).
- *  2. Attach the channel with the publication intent + the operator's access
- *     acknowledgment persisted — BEFORE any external call, so a crash or
- *     failure leaves a visible, retryable channel instead of nothing.
+ *  2. Attach the channel with the publication intent persisted — BEFORE any
+ *     external call, so a crash or failure leaves a visible, retryable channel
+ *     instead of nothing.
  *  3. `integration` destinations then provision downstream — failure is
  *     recorded on the channel (`lastOperationError`) and audited, never
  *     swallowed. `direct_mcp` destinations are inbound-only: no external call,
@@ -879,9 +882,6 @@ export async function publishServiceChannelCommand(
       `this service's behavior needs a ${missingPrereqs.join(" and ")} model, but its runtime policy resolves none (not registered on the deployment, or disabled for this service) — those tools would never materialize`,
     );
   }
-  if (input.acknowledgeAccess !== true) {
-    throw new ServiceCommandError("ACCESS_ACK_REQUIRED");
-  }
   const destination = input.destination;
 
   // No endpoint-reachability pre-flight any more: the channel's runtime URL
@@ -902,9 +902,7 @@ export async function publishServiceChannelCommand(
   if (destination.kind === "public_mcp") {
     // An anonymous surface must not carry session intake: uploads onto a
     // public channel are an open write path (storage, transcription spend).
-    const intake = (existing.capabilityScope ?? []).filter((capability) =>
-      PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES.has(capability),
-    );
+    const intake = publicChannelBlockers(existing.capabilityScope ?? []);
     if (intake.length > 0) {
       throw new ServiceCommandError(
         "PUBLIC_CHANNEL_CAPABILITY",
@@ -1048,8 +1046,6 @@ export async function publishServiceChannelCommand(
                 publicationPresentation: destination.presentation,
               }
             : {}),
-          accessAcknowledgedAt: new Date(),
-          accessAcknowledgedBy: authz.actorRef,
         },
       );
       return { channelGrantId: grant.id, channelRef: attached.channelRef };
@@ -1385,7 +1381,6 @@ export async function createDirectServiceCommand(
   }
   return publishServiceChannelCommand(authz, draft.slug, {
     destination: { kind: "direct_mcp" },
-    acknowledgeAccess: input.acknowledgeAccess,
   });
 }
 
@@ -1701,15 +1696,6 @@ export async function confirmServiceMigrationCommand(
     !ProvisionTargetSchema.safeParse(channel.publicationTarget).success
   ) {
     throw new ServiceCommandError("MIGRATION_DESTINATION_REQUIRED");
-  }
-  if (
-    channel.mode === "managed_integration" &&
-    channel.publicationTarget &&
-    resolveServiceAccessBoundaryGuidance(channel.publicationTarget)?.kind ===
-      "external-membership" &&
-    !channel.accessAcknowledgedAt
-  ) {
-    throw new ServiceCommandError("MIGRATION_ACCESS_ACK_REQUIRED");
   }
   return withAudit(
     {

@@ -23,14 +23,9 @@ import {
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { authorize } from "@/lib/auth/authz";
-import { loadUserById } from "@/lib/auth/users";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listAllIntegrationConnections } from "@/lib/integrations/registry";
-import {
-  integrationHubHref,
-  resolveServiceAccessBoundaryGuidance,
-  resolveServiceLaunchTarget,
-} from "@/lib/integrations/registry";
+import { integrationHubHref, resolveServiceLaunchTarget } from "@/lib/integrations/registry";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
@@ -326,20 +321,6 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     ? await resolveServiceLaunchTarget(publishedChannel.publicationTarget)
     : null;
 
-  // The acknowledgment stores an audit actor ref (a user id for sessions) —
-  // resolve it to a display name so the channel row never shows a raw UUID.
-  const ackNameByRef = new Map<string, string>();
-  for (const channel of channels) {
-    const ref = channel.accessAcknowledgedBy;
-    if (!ref || ackNameByRef.has(ref)) continue;
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref)) {
-      const ackUser = await loadUserById(ref);
-      ackNameByRef.set(ref, ackUser?.displayName ?? ref);
-    } else {
-      ackNameByRef.set(ref, ref);
-    }
-  }
-
   const queryStats =
     (
       await loadServiceQueryStats([
@@ -581,13 +562,6 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               detail.channels.length === 1 &&
               (detail.channels[0]?.mode !== "managed_integration" ||
                 detail.channels[0]?.publicationTarget !== null),
-            access:
-              detail.channels.length === 1 &&
-              (detail.channels[0]?.mode !== "managed_integration" ||
-                !detail.channels[0]?.publicationTarget ||
-                resolveServiceAccessBoundaryGuidance(detail.channels[0].publicationTarget)?.kind !==
-                  "external-membership" ||
-                detail.channels[0]?.accessAcknowledgedAt !== null),
           }}
         />
       ) : null}
@@ -804,6 +778,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           <ServiceBehaviorSwitches
             slug={detail.slug}
             capabilities={detail.capabilityScope}
+            publicChannelLive={liveChannels.some((c) => c.credentialMode === "none")}
             disabled={!canManage}
           />
           <div className="text-muted-foreground bg-surface-2/50 border-border-subtle flex items-center gap-2 border-t px-5 py-2.5 text-[12px]">
@@ -885,6 +860,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                 slug={detail.slug}
                 serviceName={detail.name}
                 integrations={publishIntegrations}
+                capabilities={detail.capabilityScope}
               />
             </div>
           ) : null}
@@ -902,6 +878,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                     slug={detail.slug}
                     serviceName={detail.name}
                     integrations={publishIntegrations}
+                    capabilities={detail.capabilityScope}
                   />
                 ) : undefined
               }
@@ -1010,20 +987,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                             actually differs between channels. Composed once so
                             `title` carries the full text when it truncates. */}
                         {(() => {
-                          const meta = [
-                            channelLine(channel.channel, t, channel.mode),
-                            channel.accessAcknowledgedAt
-                              ? t("detail.accessAcknowledged", {
-                                  time: format.relativeTime(channel.accessAcknowledgedAt),
-                                  actor: channel.accessAcknowledgedBy
-                                    ? (ackNameByRef.get(channel.accessAcknowledgedBy) ??
-                                      channel.accessAcknowledgedBy)
-                                    : "?",
-                                })
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ");
+                          const meta = channelLine(channel.channel, t, channel.mode);
                           return (
                             <p className="text-muted-foreground truncate text-[12px]" title={meta}>
                               {meta}

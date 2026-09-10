@@ -1233,6 +1233,13 @@
       "when": 1787068469294,
       "tag": "0174_curly_lockjaw",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1789037531912,
+      "tag": "0175_brief_la_nuit",
+      "breakpoints": true
     }
   ]
 }

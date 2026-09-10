@@ -22,9 +22,10 @@ export type ServiceCommandErrorCode =
   | "RUNTIME_PREREQ_MISSING"
   | "NO_DOCUMENTS"
   | "NO_USABLE_DOCUMENTS"
-  | "ACCESS_ACK_REQUIRED"
   /** A public (anonymous) channel with a session-intake capability declared. */
   | "PUBLIC_CHANNEL_CAPABILITY"
+  /** A session-intake capability enabled while a live public channel exists. */
+  | "PUBLIC_CHANNEL_CAPABILITY_LIVE"
   /** A public (anonymous) channel over content classified above `public`. */
   | "PUBLIC_CHANNEL_SENSITIVITY"
   /** REST intake needs the service to declare the `ingest` capability. */
@@ -35,7 +36,6 @@ export type ServiceCommandErrorCode =
   | "MIGRATION_PURPOSE_REQUIRED"
   | "MIGRATION_AUDIENCE_REQUIRED"
   | "MIGRATION_DESTINATION_REQUIRED"
-  | "MIGRATION_ACCESS_ACK_REQUIRED"
   | "MIGRATION_AMBIGUOUS_DELIVERY"
   /** A generic grant mutation hit a grant that is a service channel. */
   | "GRANT_SERVICE_OWNED"
